@@ -1,9 +1,15 @@
 import {downloadReadonly,section,table} from './store-readonly-export.mjs';
 import {parseFocus,tasks,families,standing} from './focus-tasks-core.mjs';
+import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
 const bands=['落後','全部','優異'];
 const cacheKey='north12b.focus-tasks.v1';
-let report, reportToken, revision=0;
+const getProof=()=>verifiedBattleProof('panel-focus-tasks');
+const proof=getProof();
+const localReport=openLocalReport('focus-tasks',getProof);
+const initialStatus=$('status').textContent;
+let report,revision=0;
+const isCurrent=version=>!!proof && version===revision && getProof()?.token===proof.token;
 const pct=v=>v==null?'—':(100*v).toLocaleString('zh-TW',{maximumFractionDigits:1})+'%';
 function el(tag,value,cls) {
   const n=document.createElement(tag);
@@ -96,7 +102,7 @@ for(const [key,label] of Object.entries(families))$('family').add(new Option(lab
 $('band').oninput=renderPeople;$('store').onchange=renderPeople;$('family').onchange=renderInventory;
 
 $('exportReadonly').onclick=()=>{
-  if(!report || activeProof()?.token!==reportToken){
+  if(!report || !isCurrent(revision)){
     $('status').textContent='請重新登入 KPI 戰情後匯出。';return;
   }
   const code=$('store').value;
@@ -139,33 +145,87 @@ $('exportReadonly').onclick=()=>{
   downloadReadonly('重點任務進度',scope,report.dates.join(' ～ '),report.dates[1],sections);
 };
 
-function activeProof() {
-  if(!window.frameElement?.closest('#panel-focus-tasks') || !parent.DashboardB?.active())return null;
-  const proof=JSON.parse(sessionStorage.getItem('north12b_password_session_v1')||'null');
-  return proof?.token && (proof.battleExpiresAt||proof.expiresAt)>Date.now()?proof:null;
+function showReport(value, message) {
+  display(value.report);
+  $('clearLocal').hidden=false;
+  $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。';
+}
+function resetReport(message) {
+  report=null;
+  $('period').textContent='北一二B';$('status').textContent=message;
+  $('report').hidden=true;$('exportReadonly').hidden=true;$('clearLocal').hidden=true;
+  for(const id of ['metrics','shops','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
+}
+async function restoreReport() {
+  const version=++revision;
+  $('file').disabled=true;
+  resetReport('正在讀回上次匯入的重點任務報表…');
+  try {
+    const saved=await localReport?.read().catch(()=>({unreadable:true}));
+    if(!isCurrent(version))return;
+    const previous=saved?.cleared?null:readPreviousFocusReport(proof);
+    if(saved?.value?.report)showReport(saved.value,'已讀回上次匯入');
+    else if(previous)showReport({report:previous},'已讀回此登入的報表');
+    else if(saved?.unreadable){
+      $('clearLocal').hidden=false;
+      $('status').textContent='上次的本機重點任務報表無法讀取，請重新選取原報。';
+    } else $('status').textContent=localReport?'此瀏覽器尚無這個帳號的重點任務報表。'+initialStatus:initialStatus;
+  }catch{
+    if(isCurrent(version))resetReport('無法讀回本機重點任務報表，請重新選取原報。');
+  }finally{
+    if(isCurrent(version))$('file').disabled=false;
+  }
 }
 function boot(){
-  const proof=activeProof();
   if(!proof){$('importBox').hidden=true;$('status').textContent='請從 KPI 戰情登入後開啟重點任務進度。';return;}
-  reportToken=proof.token;
-  try {
-    const old=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
-    if(old?.token===proof.token){display(old.report);$('status').textContent='';}
-    else sessionStorage.removeItem(cacheKey);
-  }catch{sessionStorage.removeItem(cacheKey);}
+  $('clearLocal').onclick=async()=>{
+    const version=++revision;
+    $('file').disabled=true;
+    try {
+      await localReport?.clear();
+      if(!isCurrent(version))return;
+      sessionStorage.removeItem(cacheKey);
+      resetReport('本機重點任務報表已清除。');
+    }catch{
+      if(isCurrent(version))$('status').textContent='無法清除本機重點任務報表，請再試一次。';
+    }finally{
+      if(isCurrent(version))$('file').disabled=false;
+    }
+  };
   $('file').onchange=async()=>{
-    const version=++revision, file=$('file').files[0];
+    const file=$('file').files[0];
     if(!file)return;
+    const version=++revision;
     $('status').textContent='正在核對九店與個人明細…';
     try {
       const bytes=await file.arrayBuffer();
-      if(version!==revision || activeProof()?.token!==proof.token)return;
-      const next=parseFocus(window.XLSX.read(bytes,{type:'array'}),window.XLSX);
-      if(report && next.dates[1]<report.dates[1])throw Error('所選報表早於目前資料');
-      sessionStorage.setItem(cacheKey,JSON.stringify({token:proof.token,report:next}));
-      display(next);$('status').textContent='已更新本次登入的重點任務報表。';
-    }catch(e){if(version===revision)$('status').textContent='未更新：'+e.message;}
-    finally{if(version===revision)$('file').value='';}
+      if(!isCurrent(version))return;
+      const next={name:file.name,report:parseFocus(window.XLSX.read(bytes,{type:'array'}),window.XLSX)};
+      const replace=({value,cleared})=>{
+        const cutoff=value?.report.dates[1]||(cleared?null:report?.dates[1]);
+        if(cutoff && next.report.dates[1]<cutoff)throw Error('所選報表早於目前資料');
+        return next;
+      };
+      $('file').disabled=true;
+      if(localReport){
+        const result=await localReport.update(replace,()=>isCurrent(version));
+        if(!result || !isCurrent(version))return;
+        showReport(result.value,result.retained?'已更新本機報表':'本次已讀取，瀏覽器無法保留本次匯入');
+      }else{
+        replace({});
+        let retained=true;
+        try { sessionStorage.setItem(cacheKey,JSON.stringify({token:proof.token,report:next.report})); }
+        catch { retained=false; }
+        showReport(next,retained?'可在本次登入查看。若要跨次登入保留，請重新登入後匯入':'本次已讀取，瀏覽器無法保留本次匯入');
+      }
+    }catch(e){if(isCurrent(version))$('status').textContent='未更新：'+e.message;}
+    finally{if(isCurrent(version)){$('file').value='';$('file').disabled=false;}}
   };
+  window.addEventListener('pagehide',event=>{
+    revision++;
+    if(event.persisted)resetReport(initialStatus);
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted)void restoreReport();});
+  void restoreReport();
 }
 boot();

@@ -9,6 +9,7 @@ function createDashboardBClient(ownerExecUrl, options={}) {
     try {
       storage?.removeItem(storageKey);
       storage?.removeItem('north12b.conversion-report.v1');
+      storage?.removeItem('north12b.focus-tasks.v1');
     } catch {}
   }
   function sessionState(name){try{options.onSessionState?.(name);}catch{}}
@@ -112,7 +113,16 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       session={deviceId,token:result.token};expiresAt=result.expiresAt;
       if(expiresAt<=now()){clear();rejectLogin('expiry-past');}
       if(expiresAt>now()+1800000){clear();rejectLogin('expiry-future');}
-      if(storage){try{storage.setItem(storageKey,JSON.stringify({v:1,owner:ownerExecUrl,logoutEpoch:options.logoutEpoch?.()||'',...session,expiresAt,...(result.battleViewAvailable===true?{battleViewAvailable:true}:{})}));}
+      let localReportAccess;
+      if(options.localReports){
+        try{
+          const {sealLocalReportAccess}=await import('./battle-local-reports.mjs?v=20261129-local-reports');
+          localReportAccess=await sealLocalReportAccess({owner:ownerExecUrl,employeeId,deviceId,password,token:result.token});
+        }catch{ /* An unavailable local cache never prevents login. */ }
+        if(expected!==generation)rejectLogin('context');
+      }
+      if(expiresAt<=now()){clear();rejectLogin('expiry-past');}
+      if(storage){try{storage.setItem(storageKey,JSON.stringify({v:1,owner:ownerExecUrl,logoutEpoch:options.logoutEpoch?.()||'',...session,expiresAt,...(result.battleViewAvailable===true?{battleViewAvailable:true}:{}),localReportAccess}));}
         catch{try{await post({action:'employee_logout',...session});}finally{clear();}throw Error('B_STORAGE_UNAVAILABLE');}}
       return {expiresAt,trustSource:result.trustSource};
     },
