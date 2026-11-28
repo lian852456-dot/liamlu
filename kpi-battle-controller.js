@@ -382,13 +382,16 @@
     return Number.isFinite(number) ? `$${Math.round(number).toLocaleString('en-US')}` : '—';
   }
 
-  function kpiBattleTargetLine(metric, verbose) {
+  function kpiBattleTargetLine(metric, stacked = false) {
     if (!metric || metric.actual == null || metric.target == null) return '';
     const gap = metric.daily_gap == null ? NaN : Number(metric.daily_gap);
     const gapText = !Number.isFinite(gap) ? '進度差 —' : gap < -0.05 ? `尚差 ${formatNumber(Math.abs(gap))}` : gap > 0.05 ? `超前 ${formatNumber(gap)}` : '已達進度';
     const gapTone = gap > 0.05 ? 'up' : gap < -0.05 ? 'down' : '';
-    const separator = verbose ? '｜' : '｜';
-    return `<span class="kpi-sub" title="依資料截止日換算應達進度">實績 ${formatNumber(metric.actual)} ${separator} 月目標 ${formatNumber(metric.target)} ${separator} <span class="kpi-gap ${gapTone}">${gapText}</span></span>`;
+    const actual = `實績 ${formatNumber(metric.actual)}`;
+    const target = `月目標 ${formatNumber(metric.target)}`;
+    const gapLabel = `<span class="kpi-gap ${gapTone}">${gapText}</span>`;
+    const detail = stacked ? `<span>${actual}</span> <span>${target}</span> ${gapLabel}` : `${actual} ｜ ${target} ｜ ${gapLabel}`;
+    return `<span class="kpi-sub${stacked ? ' personal-kpi-target' : ''}" title="依資料截止日換算應達進度">${detail}</span>`;
   }
 
   function kpiBattleDod(value) {
@@ -414,10 +417,10 @@
     return `<span class="kpi-rate ${kpiBattleTone(value)}">${formatPercent(value)}</span>${kpiBattleDod(dod)}`;
   }
 
-  function kpiBattleMetricCell(metric, includeDod) {
+  function kpiBattleMetricCell(metric, includeDod, stacked = false) {
     if (!metric) return kpiPendingCell();
-    if (metric.rate == null) return `${kpiPendingCell()}${kpiBattleTargetLine(metric)}${includeDod ? kpiBattleDod(metric.dod) : ''}`;
-    return `<span class="kpi-rate ${kpiBattleTone(metric.rate)}">${formatPercent(metric.rate)}</span>${kpiBattleTargetLine(metric)}${includeDod ? kpiBattleDod(metric.dod) : ''}`;
+    const rate = metric.rate == null ? kpiPendingCell() : `<span class="kpi-rate ${kpiBattleTone(metric.rate)}">${formatPercent(metric.rate)}</span>`;
+    return `${rate}${kpiBattleTargetLine(metric, stacked)}${includeDod ? kpiBattleDod(metric.dod) : ''}`;
   }
 
   function kpiBattleAwardCell(row) {
@@ -805,7 +808,7 @@
         <div class="section-divider">各項 KPI 達成</div>
         <div class="card">
           <div class="kpi-battle-filter"><label>選擇區／店點<select id="kpiBattleStoreSelect">${rows.map(row => `<option value="${row.store}" ${row.store === selected?.store ? 'selected' : ''}>${row.isDistrict ? '🏢 ' : ''}${displayStoreName(row.store)}</option>`).join('')}</select></label></div>
-          <div class="kpi-metric-grid">${Object.entries(selected?.metrics || {}).map(([name, metric]) => `<div class="kpi-metric-card"><div class="label">${name}</div><div class="value kpi-rate ${kpiBattleTone(metric.rate)}">${formatPercent(metric.rate)}</div>${kpiBattleTargetLine(metric, true)}${kpiBattleDod(metric.dod)}</div>`).join('')}</div>
+          <div class="kpi-metric-grid">${Object.entries(selected?.metrics || {}).map(([name, metric]) => `<div class="kpi-metric-card"><div class="label">${name}</div><div class="value kpi-rate ${kpiBattleTone(metric.rate)}">${formatPercent(metric.rate)}</div>${kpiBattleTargetLine(metric)}${kpiBattleDod(metric.dod)}</div>`).join('')}</div>
         </div>`;
     }
 
@@ -817,15 +820,30 @@
       const role = doc.getElementById('kpiBattlePersonalRole')?.value || 'all';
       const rows = people.filter(row => (store === 'all' || row.store === store) && (role === 'all' || row.category === role))
         .sort((left, right) => Number(right.overall_rate || -1) - Number(left.overall_rate || -1));
+      const metrics = Object.keys(KPI_BATTLE_PERSONAL_KEYS);
+      const columns = ['姓名', '總達成率', 'KPI排名', '個人台獎', '保險搭售率', '店點', '職類', ...metrics];
+      const compact = config.compactOverview;
+      const tableRows = rows.map(row => {
+        const insurance = row.insurance_attach_rate == null ? kpiPendingCell()
+          : `<span class="kpi-rate rate-only">${formatPercent(row.insurance_attach_rate)}</span><span class="kpi-sub">個人搭售率</span>`;
+        const values = [row.name, kpiBattleRate(row.overall_rate, row.overall_rate_dod),
+          `${row.rank ?? kpiPendingCell()}${kpiBattleRankDod(row.rank_dod)}`, kpiBattleAwardCell(row), insurance,
+          displayStoreName(row.store), row.role || '—', ...metrics.map(metric => kpiBattleMetricCell(row.metrics?.[metric], false, compact))];
+        const cells = values.map((value, index) => {
+          const label = compact ? `<span class="personal-kpi-label" hidden aria-hidden="true">${columns[index]}</span>` : '';
+          return `<td role="cell"${index === 0 ? ' class="store-name"' : ''}>${label}${value}</td>`;
+        });
+        return `<tr role="row">${cells.join('')}</tr>`;
+      }).join('');
       return `
-        <div class="card"><div class="kpi-battle-filter">
+        <div class="card personal-kpi-filter"><div class="kpi-battle-filter">
           <label>店點<select id="kpiBattlePersonalStore"><option value="all">全部店點</option>${storeOptions.map(value => `<option value="${value}" ${value === store ? 'selected' : ''}>${displayStoreName(value)}</option>`).join('')}</select></label>
           <label>職類<select id="kpiBattlePersonalRole"><option value="all">全部職類</option>${roleOptions.map(value => `<option value="${value}" ${value === role ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
           <span class="kpi-battle-note">共 ${rows.length} 人｜姓名已遮罩</span>
         </div></div>
-        <div class="card" style="padding:14px 10px;"><div class="table-wrap"><table>
-          <thead><tr><th style="text-align:left">姓名</th><th>總達成率</th><th>KPI排名</th><th>個人台獎</th><th>保險搭售率</th><th>店點</th><th>職類</th><th>A999</th><th>A1399</th><th>好速</th><th>R1399</th><th>R999</th><th>RT</th><th>特維</th><th>配件</th><th>包膜</th></tr></thead>
-          <tbody>${rows.map(row => `<tr><td class="store-name">${row.name}</td><td>${kpiBattleRate(row.overall_rate, row.overall_rate_dod)}</td><td>${row.rank ?? kpiPendingCell()}${kpiBattleRankDod(row.rank_dod)}</td><td>${row.phone_award_actual == null && row.phone_award_projected == null ? kpiPendingCell() : kpiBattleAwardCell(row)}</td><td>${row.insurance_attach_rate == null ? kpiPendingCell() : `<span class="kpi-rate rate-only">${formatPercent(row.insurance_attach_rate)}</span><span class="kpi-sub">個人搭售率</span>`}</td><td>${displayStoreName(row.store)}</td><td>${row.role || '—'}</td><td>${kpiBattleMetricCell(row.metrics?.A999, false)}</td><td>${kpiBattleMetricCell(row.metrics?.A1399, false)}</td><td>${kpiBattleMetricCell(row.metrics?.好速, false)}</td><td>${kpiBattleMetricCell(row.metrics?.R1399, false)}</td><td>${kpiBattleMetricCell(row.metrics?.R999, false)}</td><td>${kpiBattleMetricCell(row.metrics?.RT, false)}</td><td>${kpiBattleMetricCell(row.metrics?.特維, false)}</td><td>${kpiBattleMetricCell(row.metrics?.配件, false)}</td><td>${kpiBattleMetricCell(row.metrics?.包膜, false)}</td></tr>`).join('') || '<tr><td colspan="16" class="val-dim">目前篩選條件沒有資料</td></tr>'}</tbody>
+        <div class="card personal-kpi-card"${compact ? '' : ' style="padding:14px 10px;"'}><div class="table-wrap"><table class="personal-kpi-table" role="table" aria-label="個績排名">
+          <thead role="rowgroup"><tr role="row">${columns.map((label, index) => `<th scope="col" role="columnheader"${index === 0 ? ' style="text-align:left"' : ''}>${label}</th>`).join('')}</tr></thead>
+          <tbody role="rowgroup">${tableRows || `<tr role="row" class="personal-kpi-empty"><td role="cell" colspan="${columns.length}" class="val-dim">目前篩選條件沒有資料</td></tr>`}</tbody>
         </table></div></div>`;
     }
 
