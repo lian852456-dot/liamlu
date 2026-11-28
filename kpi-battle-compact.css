@@ -53,11 +53,13 @@
 }
 .battle-compact .personal-kpi-table .store-name{font-size:16px;text-align:left}
 .battle-compact .personal-kpi-table .kpi-rate,.battle-compact .personal-kpi-table .kpi-award-val{font-size:19px}
+.battle-compact .personal-kpi-table .kpi-rate{display:inline-block;max-width:100%}
 .battle-compact .personal-kpi-table .kpi-sub,.battle-compact .personal-kpi-table .kpi-dod,.battle-compact .personal-kpi-table .kpi-award-meta{
   margin-top:2px;font-size:13px;line-height:1.3;
 }
 .battle-compact .personal-kpi-target>span{display:block}
 @media(min-width:1280px){
+  .battle-compact .personal-kpi-table td:nth-child(n+8){padding-inline:3px}
   .battle-compact .personal-kpi-table td:nth-child(n+8) .kpi-rate{font-size:clamp(16px,1.22vw,19px)}
   .battle-compact .personal-kpi-table thead th:nth-child(1){width:6%}
   .battle-compact .personal-kpi-table thead th:nth-child(2){width:8%}

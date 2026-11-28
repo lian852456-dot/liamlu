@@ -48,6 +48,7 @@ test('personal ranking fits all metrics without horizontal scrolling and preserv
  const f = await start(page);
  const items = Object.fromEntries(keys.map(key => [key, {a:12, t:15, reportRate:1.25}]));
  items['AQ V+D 999 (含)以上'] = {a:9, t:1, reportRate:2.5};
+ items['好速案銷售點數'] = {a:100, t:1, reportRate:100};
  items['配件及其他營收'] = {a:12345.67, t:23456.78, reportRate:.5263};
  items['包膜與保貼營收'] = {a:0, t:12, reportRate:null};
  f.kpi.persons = [
@@ -80,15 +81,16 @@ test('personal ranking fits all metrics without horizontal scrolling and preserv
    const cells = [...node.tBodies[0].rows[0].cells];
    const percentage = document.createRange();
    percentage.selectNodeContents(cells[7].querySelector('.kpi-rate'));
+   const fragments = [...percentage.getClientRects()];
    return {
     panelWidth: node.closest('main').offsetWidth,
     fits: wrap.scrollWidth <= wrap.clientWidth && document.documentElement.scrollWidth <= innerWidth,
     cellsFit: cells.every(cell => cell.scrollWidth <= cell.clientWidth && cell.getBoundingClientRect().right <= innerWidth),
     oneLine: cells[0].offsetTop === cells.at(-1).offsetTop,
-    percentLines: percentage.getClientRects().length,
+    percentFitsLine: fragments.length > 0 && fragments.every(rect => rect.top < fragments[0].bottom && rect.bottom > fragments[0].top),
    };
   });
-  expect(layout).toEqual({panelWidth:width, fits:true, cellsFit:true, oneLine:width >= 1280, percentLines:1});
+  expect(layout).toEqual({panelWidth:width, fits:true, cellsFit:true, oneLine:width >= 1280, percentFitsLine:true});
   const lastLabel = first.locator('td').last().locator('.personal-kpi-label');
   if (width >= 1280) await expect(lastLabel).toBeHidden();
   else await expect(lastLabel).toBeVisible();
