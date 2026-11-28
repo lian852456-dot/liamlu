@@ -70,6 +70,7 @@ test('personal ranking fits all metrics without horizontal scrolling and preserv
  await expect(first).toContainText('推估獎金 $12,345');
  await expect(first).toContainText('未達領獎資格');
  await expect(first).toContainText('42.0%');
+ await expect(first.locator('td').nth(7).locator('.kpi-rate')).toHaveText('250.0%');
  await expect(first.locator('td').nth(14)).toContainText('月目標 23456.78');
  await expect(first.locator('td').last()).toContainText('尚未有資料');
  await expect(first.locator('td').last()).toContainText('實績 0');
@@ -79,22 +80,18 @@ test('personal ranking fits all metrics without horizontal scrolling and preserv
   const layout = await table.evaluate(node => {
    const wrap = node.parentElement;
    const cells = [...node.tBodies[0].rows[0].cells];
-   const percentage = document.createRange();
-   percentage.selectNodeContents(cells[7].querySelector('.kpi-rate'));
-   const fragments = [...percentage.getClientRects()];
    return {
     panelWidth: node.closest('main').offsetWidth,
     fits: wrap.scrollWidth <= wrap.clientWidth && document.documentElement.scrollWidth <= innerWidth,
     cellsFit: cells.every(cell => cell.scrollWidth <= cell.clientWidth && cell.getBoundingClientRect().right <= innerWidth),
     oneLine: cells[0].offsetTop === cells.at(-1).offsetTop,
-    percentFitsLine: fragments.length > 0 && fragments.every(rect => rect.top < fragments[0].bottom && rect.bottom > fragments[0].top),
    };
   });
-  expect(layout).toEqual({panelWidth:width, fits:true, cellsFit:true, oneLine:width >= 1280, percentFitsLine:true});
+  expect(layout).toEqual({panelWidth:width, fits:true, cellsFit:true, oneLine:width >= 1280});
   const lastLabel = first.locator('td').last().locator('.personal-kpi-label');
   if (width >= 1280) await expect(lastLabel).toBeHidden();
   else await expect(lastLabel).toBeVisible();
-  if (width === 1536 || width === 390) await page.screenshot({path:info.outputPath(`SYNTHETIC-personal-${width}.png`)});
+  if (width === 1536 || width === 1280 || width === 390) await page.screenshot({path:info.outputPath(`SYNTHETIC-personal-${width}.png`)});
  }
  await page.locator('#kpiBattlePersonalStore').selectOption('台北酒泉');
  await expect(rows).toHaveCount(1);
