@@ -5,8 +5,13 @@ const Conversion=require('../../readonly-dashboard-core.js');
 const root=path.join(__dirname,'../..'),origin='https://kpi-compact.test';
 const names=['酒泉','永吉','復興南','杭州南','萬大','通化','大稻埕','三創','六張犁'];
 const keys=['AQ V+D 999 (含)以上','AQ V+D 1399 (含)以上','好速案銷售點數','RT V+D 999 (含)以上','RT V+D 1399 (含)以上','RT上線點數','5G銷售數','TTL AQ上線點數','預付卡開卡面額','特殊維繫用戶續約數','高高特維用戶續約數','自退數','解約後NP OUT','解約後NP OUT(督導績)','Device專案銷售數','重點Device銷售量','換約淨新增金額','空機、3C、物聯網及門市購營收','配件及其他營收','包膜與保貼營收','手機保險服務點數','HBO Max&Disney+&Prime Video銷售數','Netflix多享組銷售數','MyVideo&KKBOX','Apple&Google服務及雜誌週刊開通數'];
+async function login(page,account='SYNTHETIC'){
+ await page.locator('[data-b-employee]').fill(account);await page.locator('[data-b-password]').fill('SYNTHETIC_PASSWORD');
+ await page.locator('[data-b-submit]').click();
+}
 async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unknown=false,missingMetric=false,conversion}={}){
- const calls=[],errors=[],control={fail:failInitial,denied:false,delay:false},expiresAt=Date.now()+ttl;
+ const calls=[],errors=[],control={fail:failInitial,denied:false,delay:false,clockOffset:0};
+ let expiresAt,loginCount=0;
  page.on('pageerror',error=>errors.push(error.message));
  const kpi={meta:{month:'2026-11',snapshotDay:8,monthDays:30,period:'2026/11/01 ~ 11/08',sourceFile:'1109.xlsx'},
   items:keys.map(key=>({key})),aggregateRates:Object.fromEntries(keys.map(key=>[key,1.23])),
@@ -19,12 +24,13 @@ async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unk
  await page.context().route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
   if(url.origin===origin){
-   const name=path.basename(url.pathname),file=path.join(root,name);
+   const name=url.pathname==='/assets/vendor/xlsx.full.min.js'?'assets/vendor/xlsx.full.min.js':path.basename(url.pathname),file=path.join(root,name);
    if(!fs.existsSync(file)||!['.html','.js','.mjs','.css'].includes(path.extname(name)))return route.abort();
    return route.fulfill({contentType:name.endsWith('.html')?'text/html; charset=utf-8':name.endsWith('.css')?'text/css':'text/javascript',body:fs.readFileSync(file)});
   }
   if(url.hostname!=='script.google.com')return route.abort();
   const {action}=request.postDataJSON();calls.push(action);
+  if(action==='employee_login'){expiresAt=Date.now()+ttl+control.clockOffset-500;loginCount++;}
   if(action==='employee_dashboard_read'){
    if(control.delay)await new Promise(resolve=>setTimeout(resolve,400));
    if(control.fail)return route.fulfill({status:503,body:'synthetic unavailable'});
@@ -32,13 +38,12 @@ async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unk
   }
   const proof={profile:{role:'employee',isTrusted:false},trustSource:'password-bound'};
   const result=action==='employee_status'?{status:'ok',enabled:true,passwordAvailable:true}
-   :action==='employee_login'?{status:'ok',token:'B1_a_'+'a'.repeat(64),expiresAt,battleViewAvailable:battleView,trustSource:'password-bound'}
+   :action==='employee_login'?{status:'ok',token:'B1_a_'+loginCount.toString(16).padStart(64,'0'),expiresAt,battleViewAvailable:battleView,trustSource:'password-bound'}
    :action==='employee_dashboard_read'?{status:'ok',expiresAt,...(battleView && request.postDataJSON().battleView?{battleExpiresAt:expiresAt-1800000+86400000}:{}),trustSource:'password-bound',phoneEligible:false,privateResult:{status:'ok',...proof,snapshot:{kpiBattle:snapshot,...conversion}},kpiResult:{status:'ok',...proof,data:kpi}}:{status:'ok'};
   return route.fulfill({json:result});
  });
  await page.goto(origin+'/kpi-battle.html');
- await page.locator('[data-b-employee]').fill('SYNTHETIC');await page.locator('[data-b-password]').fill('SYNTHETIC_PASSWORD');
- await page.locator('[data-b-submit]').click();
+ await login(page);
  await expect(page.locator('#dashboard-b-access')).toHaveAttribute('data-state',failInitial?'pending':'active');
  return {calls,control,errors,kpi,snapshot};
 }
@@ -363,12 +368,12 @@ test('KPI 締結率報表離頁後還原，保留有效批次及匯出範圍',as
  await expect(report.locator('#export')).toBeDisabled();
 });
 
-for(const end of ['戰情到期','首頁登出'])test('締結率報表在'+end+'後不會跨次登入還原',async({page})=>{
+for(const end of ['戰情到期','首頁登出'])test('締結率報表在'+end+'後鎖定並在同帳號重新登入後還原',async({page})=>{
  await page.route('**/assets/vendor/xlsx.full.min.js',route=>route.fulfill({
   contentType:'text/javascript',body:fs.readFileSync(path.join(root,'assets/vendor/xlsx.full.min.js'))
  }));
  await page.clock.install();
- await start(page,{ttl:1800000,battleView:true});
+ const {control}=await start(page,{ttl:1800000,battleView:true});
  const access=page.locator('#dashboard-b-access'),entry=page.getByRole('button',{name:'締結率',exact:true});
  const report=page.frameLocator('#panel-conversion iframe');
  await entry.click();
@@ -379,26 +384,68 @@ for(const end of ['戰情到期','首頁登出'])test('締結率報表在'+end+'
  await expect(report.locator('#status')).toContainText('verified.xlsx');
  await expect(report.locator('#view')).toBeVisible();
  if(end==='戰情到期'){
-  await page.clock.fastForward(24*60*60*1000+5000);
+  control.clockOffset=24*60*60*1000+5000;
+  await page.clock.fastForward(control.clockOffset);
   await expect(access).toHaveAttribute('data-state','locked');
   await expect(page.locator('#panel-conversion iframe')).toHaveCount(0);
  }else{
   await page.getByRole('link',{name:'返回智慧營運中心'}).click();
   await expect(page).toHaveURL(/\/home\.html$/);
   page.once('dialog', dialog=>dialog.accept());
-  const reloaded=page.waitForEvent('load');
+  const reloaded=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame());
   await page.getByRole('button',{name:'登出營運中心網頁'}).click();
   await reloaded;
+  await expect(access).toHaveAttribute('data-state','locked');
  }
- expect(await page.evaluate(()=>sessionStorage.getItem('north12b.conversion-report.v1'))).toBeNull();
  await page.goto(origin+'/kpi-battle.html#conversion');
  await expect(access).toHaveAttribute('data-state','locked');
+ expect(await page.evaluate(()=>sessionStorage.getItem('north12b.conversion-report.v1'))).toBeNull();
  await expect(page.locator('#panel-conversion iframe')).toHaveCount(0);
- if(end==='首頁登出'){
-  await page.locator('[data-b-employee]').fill('SYNTHETIC');
-  await page.locator('[data-b-password]').fill('SYNTHETIC_PASSWORD');
-  await page.locator('[data-b-submit]').click();
-  await expect(access).toHaveAttribute('data-state','active');
-  await expect(report.locator('#status')).toContainText('請選取本機');
- }
+ await login(page);
+ await expect(access).toHaveAttribute('data-state','active');
+ await expect(report.locator('#status')).toContainText('verified.xlsx');
+ await expect(report.locator('#view')).toBeVisible();
+});
+
+test('重點任務以同一瀏覽器和帳號讀回，拒絕舊報表並可清除',async({page})=>{
+ const {errors}=await start(page,{ttl:1800000,battleView:true});
+ const access=page.locator('#dashboard-b-access');
+ const frame=page.frameLocator('#panel-focus-tasks iframe');
+ const sample=name=>({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:require('./focus-tasks-workbook.cjs').workbook(names,name.includes('old')?2:3)});
+ await page.locator('[data-b-module="focus-tasks"]').click();
+ await expect(frame.locator('#file')).toBeEnabled();
+ await frame.locator('#file').setInputFiles(sample('focus.xlsx'));
+ await expect(frame.locator('#status')).toContainText('已更新本機報表');
+ await expect(frame.locator('#shops tr')).toHaveCount(9);
+ await expect(frame.locator('#people')).toContainText('測＊一');
+ await page.getByRole('link',{name:'返回智慧營運中心'}).click();
+ await page.locator('.quick-card[href="kpi-battle.html"]').click();
+ await page.locator('[data-b-module="focus-tasks"]').click();
+ await expect(frame.locator('#status')).toContainText('已讀回上次匯入');
+
+ const newTab=await page.context().newPage();
+ await newTab.goto(origin+'/kpi-battle.html#focus-tasks');
+ const newAccess=newTab.locator('#dashboard-b-access'),newFrame=newTab.frameLocator('#panel-focus-tasks iframe');
+ await expect(newAccess).toHaveAttribute('data-state','locked');
+ await expect(newTab.locator('#panel-focus-tasks iframe')).toHaveCount(0);
+ await login(newTab,'OTHER01');
+ await expect(newAccess).toHaveAttribute('data-state','active');
+ await expect(newFrame.locator('#status')).toContainText('尚無這個帳號');
+ await expect(newFrame.locator('#people tr')).toHaveCount(0);
+ await newTab.locator('.b-more summary').click();await newTab.locator('[data-b-logout]').click();
+ await expect(newTab.locator('#panel-focus-tasks iframe')).toHaveCount(0);
+ await login(newTab);
+ await expect(newFrame.locator('#status')).toContainText('focus.xlsx');
+ await expect(newFrame.locator('#status')).toContainText('2026-11-03');
+ await expect(newFrame.locator('#people')).toContainText('測＊一');
+ await newFrame.locator('#file').setInputFiles(sample('old.xlsx'));
+ await expect(newFrame.locator('#status')).toContainText('所選報表早於目前資料');
+ await newTab.reload();
+ await expect(newFrame.locator('#status')).toContainText('focus.xlsx');
+ await newFrame.locator('#clearLocal').click();
+ await expect(newFrame.locator('#status')).toContainText('已清除');
+ await newTab.reload();
+ await expect(newFrame.locator('#report')).toBeHidden();
+ await expect(newFrame.locator('#status')).toContainText('尚無這個帳號');
+ expect(errors).toEqual([]);
 });

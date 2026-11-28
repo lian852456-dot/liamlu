@@ -12,10 +12,13 @@
     labelBattleReport();
     $('status').textContent='請選取本機 AQ／RT 原報，查看北一二B與各店表現。';
     $('export').textContent='匯出所選範圍 HTML';
+    $('clear').textContent='清除本機資料';
   }
   const importSession = battleRegion && !offline ? window.North12OfficerSession?.open() : null;
   const initialStatus = $('status').textContent;
-  if (importSession) $('retentionNote').textContent='已核對資料會保留在本機瀏覽器，返回首頁後可在同一次戰情登入內繼續查看。';
+  const localReport = importSession ? import('./battle-local-reports.mjs?v=20261129-local-reports')
+    .then(({openLocalReport,verifiedBattleProof})=>openLocalReport('conversion',()=>verifiedBattleProof('panel-conversion')))
+    .catch(()=>null) : null;
   let history=new Map(),sessionBatch='',model=null,scope=T.ALL,generation=0,packet=null,compact=false;
   let options={ch:'rt',base:'office',kind:'level',period:'wow',heatMetric:'rate',tierSource:'store',threshold:30};
   const option=(v,label=v)=>'<option value="'+esc(v)+'">'+esc(label)+'</option>';
@@ -111,6 +114,17 @@
     return data;
   }
   const isCurrent = token => token === generation && (!importSession || importSession.valid());
+  async function prepareImport(earlier, loaded) {
+    const next=T.apply(earlier,loaded);
+    const ids=T.unique([...next.values()].map(p=>p.period_start+'|'+p.region+'|'+Object.values(p.tierSnapshots||{}).map(s=>s.sha256).sort().join(','))).sort().join('\n');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ids));
+    const batch=Array.from(new Uint8Array(digest).slice(0,6),v=>v.toString(16).padStart(2,'0')).join('');
+    return {batch,history:[...next]};
+  }
+  function showImport(value) {
+    history=new Map(value.history);sessionBatch=value.batch;
+    document.body.classList.remove('import-error');populate();
+  }
   function resetImport(status) {
     history=new Map();sessionBatch='';model=null;$('view').hidden=true;$('export').disabled=true;
     for(const id of ['overview','summary','sourceBody','chart','comparison','tierBody','advice','legend','region','store','month'])$(id).replaceChildren();
@@ -121,12 +135,21 @@
     $('files').disabled = true;
     resetImport('正在還原本機締結率資料…');
     try {
-      const saved = await importSession.read();
+      const report = await localReport;
       if (!isCurrent(token)) return;
-      if (saved?.history.size) {
-        history=saved.history;sessionBatch=saved.batch;populate();
+      $('retentionNote').textContent=report
+        ? '已核對資料保留在此瀏覽器。同一帳號重新登入 KPI 戰情後，可直接查看上次匯入。'
+        : '目前的登入可跨頁讀回。若要跨次登入保留，請重新登入後匯入原報。';
+      const stored = await report?.read().catch(()=>({unreadable:true}));
+      const previous = !stored?.value && !stored?.cleared ? await importSession.read() : null;
+      if (!isCurrent(token)) return;
+      const saved = stored?.value || previous;
+      if (saved && /^[a-f\d]{12}$/.test(saved.batch) && new Map(saved.history).size) {
+        showImport(saved);
+      } else if (stored?.unreadable) {
+        $('status').textContent='上次的本機締結率資料無法讀取，請重新選取原報。';
       } else {
-        $('status').textContent=initialStatus;
+        $('status').textContent=report ? '此瀏覽器尚無這個帳號的締結率報表。'+initialStatus : initialStatus;
       }
     } catch {
       if (isCurrent(token)) resetImport('無法還原本機締結率資料，請重新選取原報。');
@@ -141,24 +164,27 @@
     try{
       for(const file of files){filename=file.name;loaded.push(await parseFile(file));if(!isCurrent(token))return;}
       if(battleRegion&&!loaded.some(d=>d.stores.some(s=>s.region===battleRegion)))throw Error('選取的來源缺少北一二B門市');
-      const next=T.apply(history,loaded);
-      const ids=T.unique([...next.values()].map(p=>p.period_start+'|'+p.region+'|'+Object.values(p.tierSnapshots||{}).map(s=>s.sha256).sort().join(','))).sort().join('\n');
-      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ids));
+      const report = await localReport;
       if(!isCurrent(token))return;
-      const batch=Array.from(new Uint8Array(digest).slice(0,6),v=>v.toString(16).padStart(2,'0')).join('');
-      let retained = true;
-      if (importSession) {
-        $('files').disabled = true;
-        try {
-          await importSession.save(next, batch, () => isCurrent(token));
-        } catch {
-          retained = false;
-        } finally {
-          if (token === generation) $('files').disabled = false;
+      let saved, retained=true;
+      $('files').disabled = true;
+      try {
+        if (report) {
+          const result = await report.update(({value,cleared})=>prepareImport(value || cleared ? new Map(value?.history) : history,loaded),()=>isCurrent(token));
+          if (!result) return;
+          ({value:saved,retained}=result);
+        } else {
+          saved=await prepareImport(history,loaded);
+          if (importSession && isCurrent(token)) {
+            try { await importSession.save(new Map(saved.history),saved.batch,()=>isCurrent(token)); }
+            catch { retained=false; }
+          }
         }
+      } finally {
+        if (token === generation) $('files').disabled = false;
       }
       if(!isCurrent(token))return;
-      sessionBatch=batch;history=next;document.body.classList.remove('import-error');populate();
+      showImport(saved);
       if (!retained) $('status').textContent += ' ｜ 瀏覽器無法保留本次匯入，離頁前可先匯出 HTML。';
     }catch(error){
       if(!isCurrent(token))return;document.body.classList.add('import-error');
@@ -167,16 +193,19 @@
   };
   if($('clear'))$('clear').onclick=async()=>{
     const token = ++generation;
-    resetImport('本次來源與分析資料已清除。');
-    $('files').disabled = false;
+    resetImport('本機締結率資料已清除。');
+    $('files').disabled = true;
     try {
-      await importSession?.clear();
+      const report = await localReport;
+      if (isCurrent(token)) await Promise.all([report?.clear(),importSession?.clear()]);
     } catch {
       if (isCurrent(token)) $('status').textContent='已清除畫面，但無法清除瀏覽器內的資料。';
+    } finally {
+      if (token === generation) $('files').disabled = false;
     }
   };
   if($('export'))$('export').onclick=()=>{
-    if(!model)return;
+    if(!model||!isCurrent(generation))return;
     try{
       const models=[model,...model.comparisons.filter(r=>r.id!==model.scope&&r.summary.stores).map(r=>R.build(history,model.end,r.id,model.whole))];
       const value={schema:'north12-trend-snapshot/v1',entry:battleRegion?'kpi-b':'department',batch:sessionBatch,models,options};

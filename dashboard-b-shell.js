@@ -186,8 +186,11 @@ async function answerHomeQuestion(topic,question,signal){
   let local=null;
   if(topic==='op')local=JSON.parse(scope.localStorage.getItem('north12b.op-series.v1')||'null');
   if(topic==='focus'){
-   const cached=JSON.parse(scope.sessionStorage.getItem('north12b.focus-tasks.v1')||'null');
-   if(cached?.token===acceptedProof.token)local=cached.report;
+   const {openLocalReport,readPreviousFocusReport}=await import('./battle-local-reports.mjs?v=20261129-local-reports');
+   if(!valid())return {login:true};
+   const saved=await openLocalReport('focus-tasks',()=>valid()?currentProof():null)?.read().catch(()=>null);
+   if(!valid())return {login:true};
+   local=saved?.value?.report||(saved?.cleared?null:readPreviousFocusReport(acceptedProof));
   }
   return answerReport(topic,question,bundle,local);
  }catch(error){
@@ -303,7 +306,7 @@ function navigateVerified(module){guarded=true;try{host.navigate(module);}finall
 function configure(value){host=value;if(ready)mount();}
 function mount(){if(!host || panel || !DASHBOARD_B_CLIENT_ENABLED_)return;
  let storage,phoneStorage;try{storage=scope.sessionStorage;if(host.ownerPhone)phoneStorage=scope.localStorage;}catch{}
- client=createDashboardBClient(OWNER,{storage,phoneStorage,battleView:host.battleView===true,onAuthRejection:category=>timing('reject:employee_login:'+category,0,'error'),onRequest:row=>timing('request:'+row.action,row.ms,row.outcome),onServerTiming:row=>timing('server:'+row.action+':'+row.name,row.ms),onSessionState:name=>timing('session:'+name,0),logoutEpoch:()=>{try{return JSON.parse(scope.localStorage.getItem('north12b_portal_logout_event_v1')||'null')?.id||'';}catch{return '';}}});panel=document.createElement('section');panel.id='dashboard-b-access';panel.setAttribute('aria-label','指定密碼登入');panel.dataset.state='locked';
+ client=createDashboardBClient(OWNER,{storage,phoneStorage,battleView:host.battleView===true,localReports:host.battleView===true||host.noriQuestions===true,onAuthRejection:category=>timing('reject:employee_login:'+category,0,'error'),onRequest:row=>timing('request:'+row.action,row.ms,row.outcome),onServerTiming:row=>timing('server:'+row.action+':'+row.name,row.ms),onSessionState:name=>timing('session:'+name,0),logoutEpoch:()=>{try{return JSON.parse(scope.localStorage.getItem('north12b_portal_logout_event_v1')||'null')?.id||'';}catch{return '';}}});panel=document.createElement('section');panel.id='dashboard-b-access';panel.setAttribute('aria-label','指定密碼登入');panel.dataset.state='locked';
  panel.innerHTML=`<h2>員編與密碼登入</h2>
  <form data-b-form><label>員工編號<input data-b-employee required autocomplete="username" autocapitalize="characters" maxlength="12" placeholder="輸入員工編號"></label><label>指定密碼<input data-b-password required type="password" autocomplete="off" maxlength="1024" placeholder="輸入指定密碼"></label><button data-b-submit type="submit">登入這台裝置</button></form>
  <p data-b-message role="status">同仁首次登入會綁定這台裝置；已授權督導可跨裝置登入。</p>

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <script src="portal-logout.js?v=20261128-entry"></script>
-  <script src="GasBClient.js?v=20261127-conversion-session" defer></script>
-  <script src="dashboard-b-shell.js?v=20261128-entry" defer></script>
+  <script src="portal-logout.js?v=20261129-local-reports"></script>
+  <script src="GasBClient.js?v=20261129-local-reports" defer></script>
+  <script src="dashboard-b-shell.js?v=20261129-local-reports" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -371,14 +371,14 @@
     if (conversion && !conversionPanel.firstChild) {
       const frame = document.createElement('iframe');
       frame.title = '北一二B締結率、來客趨勢與 Tier 洞察';
-      frame.src = 'north12-officer.html?view=kpi-b&v=20261127-session';
+      frame.src = 'north12-officer.html?view=kpi-b&v=20261129-local-reports';
       conversionPanel.append(frame);
     }
     focusPanel.hidden = !focus;
     if (focus && !focusPanel.firstChild) {
       const frame = document.createElement('iframe');
       frame.title = '重點任務九店與個人進度';
-      frame.src = 'focus-tasks.html';
+      frame.src = 'focus-tasks.html?v=20261129-local-reports';
       focusPanel.append(frame);
     }
     opPanel.hidden = !op;
@@ -439,7 +439,6 @@
         conversionPanel.replaceChildren();
         opPanel.replaceChildren();
         focusPanel.replaceChildren();
-        try { sessionStorage.removeItem('north12b.focus-tasks.v1'); } catch {}
         if (!conversionPanel.hidden || !opPanel.hidden || !focusPanel.hidden) showPanel('kpi');
         kpiController.failClosed(note || '請重新驗證登入。'); awardsController.failClosed(note || '請重新驗證登入。'); },
       showLegacyAccess() {
