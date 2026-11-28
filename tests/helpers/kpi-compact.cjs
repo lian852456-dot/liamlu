@@ -49,6 +49,68 @@ async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unk
 }
 async function update(page){await page.locator('#kpiBattleContentReadStatus [data-private-dashboard-action="refresh"]').click();}
 
+test('personal ranking fits all metrics without horizontal scrolling and preserves filters', async ({page}, info) => {
+ const f = await start(page);
+ const items = Object.fromEntries(keys.map(key => [key, {a:12, t:15, reportRate:1.25}]));
+ items['AQ V+D 999 (含)以上'] = {a:9, t:1, reportRate:2.5};
+ items['好速案銷售點數'] = {a:100, t:1, reportRate:100};
+ items['配件及其他營收'] = {a:12345.67, t:23456.78, reportRate:.5263};
+ items['包膜與保貼營收'] = {a:0, t:12, reportRate:null};
+ f.kpi.persons = [
+  {pname:'甲＊員', role:'業務代表(I)', store:'DNB0', official:1.25, items},
+  {pname:'乙＊員', role:'副店長', store:'DNB1', official:.8, items:{}},
+ ];
+ f.snapshot.personal = [{name:'甲＊員', store:'台北酒泉', rank:8, rank_dod:2, overall_rate_dod:.012,
+  phone_award_actual:0, phone_award_projected:12345, phone_award_rank:23, phone_award_eligible:'N', insurance_attach_rate:.42}];
+ await page.locator('[data-b-module="personal"]').click();
+ await expect(page.locator('#battleHeading')).toHaveText('個績排名');
+ await update(page);
+ const table = page.getByRole('table', {name:'個績排名'});
+ const rows = table.locator('tbody tr');
+ const first = rows.first();
+ await expect(rows).toHaveCount(2);
+ await expect(first).toContainText('甲＊員');
+ await expect(first.locator('td').nth(2)).toContainText('DOD ↑ 2名');
+ await expect(first.locator('.kpi-award-val')).toHaveText('$0');
+ await expect(first).toContainText('推估獎金 $12,345');
+ await expect(first).toContainText('未達領獎資格');
+ await expect(first).toContainText('42.0%');
+ await expect(first.locator('td').nth(7).locator('.kpi-rate')).toHaveText('250.0%');
+ await expect(first.locator('td').nth(14)).toContainText('月目標 23456.78');
+ await expect(first.locator('td').last()).toContainText('尚未有資料');
+ await expect(first.locator('td').last()).toContainText('實績 0');
+ await expect(rows.last()).toContainText('尚未有資料');
+ for (const width of [1536, 1280, 1024, 390, 320]) {
+  await page.setViewportSize({width, height:844});
+  const layout = await table.evaluate(node => {
+   const wrap = node.parentElement;
+   const cells = [...node.tBodies[0].rows[0].cells];
+   return {
+    panelWidth: node.closest('main').offsetWidth,
+    fits: wrap.scrollWidth <= wrap.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+    cellsFit: cells.every(cell => cell.scrollWidth <= cell.clientWidth && cell.getBoundingClientRect().right <= innerWidth),
+    oneLine: cells[0].offsetTop === cells.at(-1).offsetTop,
+   };
+  });
+  expect(layout).toEqual({panelWidth:width, fits:true, cellsFit:true, oneLine:width >= 1280});
+  const lastLabel = first.locator('td').last().locator('.personal-kpi-label');
+  if (width >= 1280) await expect(lastLabel).toBeHidden();
+  else await expect(lastLabel).toBeVisible();
+  if (width === 1536 || width === 1280 || width === 390) await page.screenshot({path:info.outputPath(`SYNTHETIC-personal-${width}.png`)});
+ }
+ await page.locator('#kpiBattlePersonalStore').selectOption('台北酒泉');
+ await expect(rows).toHaveCount(1);
+ await page.locator('#kpiBattlePersonalRole').selectOption('副店長');
+ await expect(rows).toHaveText('目前篩選條件沒有資料');
+ await page.locator('#kpiBattlePersonalStore').selectOption('all');
+ await expect(rows).toContainText('乙＊員');
+ await page.locator('#kpiBattleStoreBtn').click();
+ await expect(page.locator('.compact-matrix')).toBeVisible();
+ await page.setViewportSize({width:1536, height:844});
+ await expect(page.locator('#panel-kpi-battle')).toHaveCSS('max-width', '1240px');
+ expect(f.errors).toEqual([]);
+});
+
 for(const width of [1920,1366,1180,1024,390,320])test(width+'px approved matrix, real target fields and store controls',async({page},info)=>{
  await page.setViewportSize({width,height:828});const f=await start(page);
  await expect(page.locator('.compact-summary .sc-label')).toHaveText(['全區 KPI','公司排名','附掛得分','保險搭售']);

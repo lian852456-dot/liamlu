@@ -147,7 +147,9 @@ test('各項達成率直接沿用正式報表欄位，實績／目標／差異�
   assert.equal(missingView.aggregate.metrics['好速案銷售點數'].rate, null);
   assert.equal(missingView.aggregate.metrics['好速案銷售點數'].actual, 8);
   assert.equal(missingView.aggregate.metrics['好速案銷售點數'].target, 15);
-  assert.match(functionBody(controllerSource, 'kpiBattleMetricCell'), /metric\.rate == null[^;]+kpiBattleTargetLine\(metric\)/);
+  const metricCell = functionBody(controllerSource, 'kpiBattleMetricCell');
+  assert.match(metricCell, /metric\.rate == null \? kpiPendingCell\(\)/);
+  assert.match(metricCell, /kpiBattleTargetLine\(metric, stacked\)/);
 });
 
 test('0805.xlsx 統計至 0804，未合併快照時不可偽裝成 0805 戰報', () => {
