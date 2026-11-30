@@ -1,5 +1,5 @@
 import {downloadReadonly,section,table} from './store-readonly-export.mjs';
-import {parseFocus,tasks,families,standing} from './focus-tasks-core.mjs';
+import {parseFocus,tasks,families,standing} from './focus-tasks-core.mjs?v=20261130-focus-import';
 import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
 const bands=['落後','全部','優異'];

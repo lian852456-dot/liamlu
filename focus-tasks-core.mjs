@@ -42,6 +42,11 @@ export function parseFocus(book,XLSX) {
   verifyHeader(staff[ph-1],[[9,'iphone系列'],[16,'Mac'],[22,'充電多'],[24,'AI眼鏡套裝'],[26,'vivoX500']]);
   verifyHeader(staff[ph],[[1,'督導區'],[2,'代碼'],[5,'員編'],[6,'名字'],[8,'未動店項目數'],[15,'i18未動店'],[20,'合計'],[21,'未動店'],[22,'上線數'],[23,'未動店'],[24,'上線數'],[25,'未動店'],[26,'上線數'],[27,'未動店']]);
   verifyHeader(staff[ph+1],[[13,'i18'],[14,'合計']]);
+  const actualColumns=[13,20,22,24,26], flagColumns=[15,21,23,25,27];
+  const hasGta6=clean(staff[ph-1][28])==='GTA6';
+  if(hasGta6)verifyHeader(staff[ph],[[28,'上線數'],[29,'未動店']]);
+  const sourceActualColumns=hasGta6 ? [...actualColumns,28] : actualColumns;
+  const sourceFlagColumns=hasGta6 ? [...flagColumns,29] : flagColumns;
   function progress(r) {
     return {actual:[11,18,20,23,28].map(i=>count(r[i])),
       targets:[5,13,21,24,29].map(i=>r[i]==null?null:count(r[i])),
@@ -61,19 +66,25 @@ export function parseFocus(book,XLSX) {
   check(area.actual.every((n,i)=>n===stores.reduce((a,s)=>a+s.actual[i],0)) &&
     area.x500Missing===stores.filter(s=>!s.x500Met).length,'九店與區彙總不一致');
   const ids=new Set();
-  const people=staff.slice(ph+2).filter(r=>r[1]===region).map(r=>{
+  const staffRows=staff.slice(ph+2).filter(r=>r[1]===region);
+  const people=staffRows.map(r=>{
     const code=clean(r[2]), id=clean(r[5]), rawName=clean(r[6]);
     check(byCode.has(code) && id && rawName && !ids.has(id),'同仁歸戶缺漏或員編重複');
     ids.add(id);
-    const idle=count(r[8]), flags=[15,21,23,25,27].map(i=>r[i]);
-    check(flags.every(f=>['Y','N'].includes(f)) && flags.filter(f=>f==='N').length===idle,'個人五項動店紀錄不一致');
+    const sourceActual=sourceActualColumns.map(i=>count(r[i]));
+    const flags=sourceFlagColumns.map(i=>r[i]);
+    check(flags.every((flag,i)=>flag===(sourceActual[i]>0?'Y':'N')) &&
+      flags.filter(flag=>flag==='N').length===count(r[8]),'個人動店紀錄不一致');
+    // The source total can include GTA6. The dashboard grades the original five items.
+    const actual=sourceActual.slice(0,actualColumns.length);
+    const idle=actual.filter(n=>n===0).length;
     const name=/[*＊○]/.test(rawName)?rawName:rawName[0]+'＊'+(rawName.length>2?rawName.slice(-1):'');
-    return {name,code,idle,iphone:count(r[14]),actual:[13,20,22,24,26].map(i=>count(r[i]))};
+    return {name,code,idle,iphone:count(r[14]),actual};
   });
   const staffDistrict=staff.slice(0,ph).find(r=>r[4]===region);
   check(staffDistrict && people.length>0,'個人表缺少北一二B紀錄');
-  check([14,13,20,22,24,26].every((col,i)=>staffDistrict[col]===people.reduce((a,p)=>a+(i?p.actual[i-1]:p.iphone),0)) &&
-    [15,21,23,25,27].every((col,i)=>staffDistrict[col]===people.filter(p=>p.actual[i]===0).length),'個人明細與個人區彙總不一致');
+  check([14,...sourceActualColumns].every(col=>staffDistrict[col]===staffRows.reduce((sum,r)=>sum+r[col],0)) &&
+    sourceFlagColumns.every(col=>staffDistrict[col]===staffRows.filter(r=>r[col]==='N').length),'個人明細與個人區彙總不一致');
   for (const key of Object.keys(families)) {
     const data=rows(key), h=data.findIndex(r=>r.includes('店點代碼'));
     check(h>=2,'找不到機型明細 '+key);
