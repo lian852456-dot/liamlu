@@ -664,6 +664,59 @@
     }
   ]
 };
+  // December battle catalogue only; monetary values stay in the authenticated snapshot.
+  const DECEMBER = [
+    {
+      "modelId": "pixel-11-pro-10a-family",
+      "shortName": "Pixel11P/XL/Fold/10a",
+      "sourceName": "Google Pixel 11 Pro/Pro XL/11 Pro Fold/10a"
+    },
+    {
+      "modelId": "xiaomi-18-pro-xperia-1-viii",
+      "shortName": "小米18 Pro／Xperia 1 VIII",
+      "sourceName": "Xiaomi 18 Pro & SONY Xperia 1 VIII"
+    },
+    {
+      "modelId": "pixel-11",
+      "shortName": "Pixel 11",
+      "sourceName": "Google Pixel 11"
+    },
+    {
+      "modelId": "vivo-v80-lite-family",
+      "shortName": "vivo V80／V80 Lite",
+      "sourceName": "vivo V80 & vivo V80 Lite"
+    },
+    {
+      "modelId": "oppo-r16f",
+      "shortName": "Reno16 F",
+      "sourceName": "OPPO Reno16 F"
+    },
+    {
+      "modelId": "s26-256g",
+      "shortName": "S26 256G",
+      "sourceName": "Samsung S26 256G"
+    },
+    {
+      "modelId": "s26-fold8-flip8-a57-excl-256g",
+      "shortName": "S26/Fold8/Flip8/A57（不含256G）",
+      "sourceName": "Samsung S26系列／Z Fold8系列／Z Flip8／A57（不含S26 256G）"
+    },
+    {
+      "modelId": "vivo-y32",
+      "shortName": "vivo Y32",
+      "sourceName": "vivo Y32"
+    },
+    {
+      "modelId": "oppo-a6x-a7pro",
+      "shortName": "A6x 6G/128G／A7 Pro",
+      "sourceName": "OPPO A6x 6G/128G & OPPO A7 Pro"
+    },
+    {
+      "modelId": "pixel-watch-4-5",
+      "shortName": "Pixel Watch 4／5",
+      "sourceName": "Google Pixel Watch 4/Watch 5"
+    }
+  ];
   const SEPTEMBER = [
     ['pixel-10a','Pixel 10a'], ['s26u-zfold8-family','S26 Ultra／Z Fold8／Z Fold8 Ultra'],
     ['pixel-11-pro-family','Pixel 11 Pro／11 Pro XL／11 Pro Fold'], ['s26-256g','S26 256G'],
@@ -683,9 +736,24 @@
     if (monthOf(date) === '2026-09') return SEPTEMBER.map(row=>({...row}));
     return null;
   }
-  function expectedCount(date) { return definitions(date)?.length || 13; }
+  function battleDefinitions(date) {
+    return monthOf(date) === '2026-12' ? DECEMBER.map(row=>({...row})) : definitions(date);
+  }
+  function expectedCount(date) { return battleDefinitions(date)?.length || 13; }
   const normalize = name => String(name || '').replace(/Google|Samsung|Galaxy|OPPO|vivo/gi,'').replace(/[\s/／&＆+]/g,'').toLowerCase();
   function selectionMatches(items,date) {
+    if (monthOf(date) === '2026-12') {
+      if (!Array.isArray(items) || items.length !== DECEMBER.length) return false;
+      const resolve = item => {
+        const names = [item?.name, item?.sourceName, item?.display_name, item?.modelId]
+          .filter(name => name != null && name !== '');
+        const ids = names.map(name => DECEMBER.find(group =>
+          [group.sourceName, group.shortName, group.modelId].some(key => normalize(key) === normalize(name)))?.modelId);
+        return ids.length && ids.every(id => id && id === ids[0]) ? ids[0] : undefined;
+      };
+      const names = items.map(resolve);
+      return names.every(Boolean) && new Set(names).size === DECEMBER.length;
+    }
     if (monthOf(date) === '2026-11') {
       if (!Array.isArray(items) || items.length !== 10) return false;
       const resolve = item => {
@@ -710,5 +778,5 @@
     const names=items.map(resolve);
     return names.every(Boolean) && new Set(names).size===10;
   }
-  return { october:OCTOBER, november:NOVEMBER, definitions, expectedCount, selectionMatches };
+  return { october:OCTOBER, november:NOVEMBER, definitions, battleDefinitions, expectedCount, selectionMatches };
 });

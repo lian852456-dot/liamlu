@@ -169,6 +169,7 @@
     const district = selected === data.overall;
     const threshold = district ? '80%' : '50%';
     const list = novemberPriorities(data, selected);
+    const december = String(data.data_as_of_date || data.report_date || '').startsWith('2026-12-');
     const gaps = selected.items.map(item => {
       const actual = valueNumber(item.actual), goal = valueNumber(item.target), firstGoal = valueNumber(item.threshold_target);
       return { item, actual, goal, firstGoal,
@@ -200,7 +201,7 @@
       <section aria-label="優先追蹤機款">
         <div class="award-store-selector"><h2 class="section-divider">優先追蹤機款</h2><label>查看 <select id="awardsStoreSelect">${units.map(row => `<option value="${escapeText(row.store)}"${row === selected ? ' selected' : ''}>${escapeText(displayStoreName(row.store))}</option>`).join('')}</select></label></div>
         <div class="award-priority-grid">${list?.length ? list.map((item, i) => `<div class="award-priority-card"><span>順位 ${i + 1}</span><br>${priorityText(item)}</div>`).join('') : `<p>${list ? '目前沒有符合優先順位的機款' : '當月優先清單或規則尚待核對'}</p>`}</div>
-        <details class="award-calculation"><summary>計算與資料說明</summary><p>依當月單款店長與督導最高獎階金額合計排序，超過 100% 由下一順位遞補。門檻台數無條件進位。十一月依公告第 1 頁試算，首階以下以 $0 起算。預估為單款獎階差額，店長各項競賽獎金合計除以 2 屬總額口徑，實領依完整資格與 D+30 結算。</p></details>
+        <details class="award-calculation"><summary>計算與資料說明</summary><p>依當月單款店長與督導最高獎階金額合計排序，超過 100% 由下一順位遞補。門檻台數無條件進位。${december ? '十二月依黃底 10 組與本期正式資料呈現，缺值不以 0 補算。' : '十一月依公告第 1 頁試算，首階以下以 $0 起算。'}預估為單款獎階差額，${december ? "共店店長依正式辦法將各項競賽獎金核算結果除以 2" : "店長各項競賽獎金合計除以 2 屬總額口徑"}，實領依完整資格與 D+30 結算。</p></details>
         <h3>未達標機款</h3><p>${escapeText(displayStoreName(selected.store))} · ${threshold} 門檻未達 ${firstCount} 款 · 100% 門檻未達 ${fullCount} 款${missing ? ` · 待確認 ${missing} 款` : ''}</p>
         <div class="award-table-wrap"><table><thead><tr><th>機款</th><th>實際台數</th><th>${threshold} 門檻</th><th>距 ${threshold} 還差</th><th>距 100% 還差</th></tr></thead><tbody>${gapRows.map(row => `<tr><th scope="row">${escapeText(row.item.display_name)}</th><td>${quantity(row.actual)}</td><td>${quantity(row.firstGoal)}</td><td>${gapText(row.first)}</td><td>${gapText(row.full)}（門檻 ${quantity(row.goal)}）</td></tr>`).join('') || '<tr><td colspan="5">所有機款已達 100% 門檻。</td></tr>'}</tbody></table></div>
       </section>
@@ -269,6 +270,10 @@
 
     // 依來源截止月份選方案，避免十月一日的九月收官套用十月機款。
     const modelDate = awardsCutoff || awardsDate;
+    const december = modelDate.startsWith('2026-12-');
+    if (december && (data.config_version !== '2026-12-v1' || !/^[a-f0-9]{64}$/.test(data.config_hash || ''))) {
+      return { ok: false, reason: '十二月台獎規則版本尚待核對，不顯示舊版獎金' };
+    }
     const expectedPhoneItems = Catalog.expectedCount(modelDate);
     const phoneItems = Number(data.phone_items);
     const storeRows = Number(data.store_rows);
@@ -375,7 +380,7 @@
         ? data.overall
         : (stores.find(row => row.store === selectedBefore) || data.overall);
       const note = doc.getElementById('awardsBattleSourceNote');
-      if (note) note.textContent = `${phoneItems} 款重點機款｜${storeRows} 列店點與整體資料｜發布日期 ${data.report_run_date || data.report_date}｜資料截至 ${data.data_as_of_date || data.report_date}｜前三台依本月最高台獎順位；達成率超過 100% 由下一順位遞補｜店點差異數以 50% 目標無條件進位計算｜資料僅供受保護預覽`;
+      if (note) note.textContent = `${String(data.data_as_of_date || data.report_date || '').startsWith('2026-12-') ? '12 月黃底機款｜' : ''}${phoneItems} 款重點機款｜${storeRows} 列店點與整體資料｜發布日期 ${data.report_run_date || data.report_date}｜資料截至 ${data.data_as_of_date || data.report_date}｜前三台依本月最高台獎順位；達成率超過 100% 由下一順位遞補｜店點差異數以 50% 目標無條件進位計算｜資料僅供受保護預覽`;
       const content = doc.getElementById('awardsBattleContent');
       if (!content) return;
       const summary = `
