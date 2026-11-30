@@ -7,7 +7,7 @@ const path=require('node:path');
 const test=require('node:test');
 const vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'../gas/Code.gs'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../patrol-gas/PatrolCode.gs'),'utf8');
 const start=source.indexOf("const SUPERVISOR_INTERVIEW_SHEET = '督導面談紀錄'");
 const end=source.indexOf('// 每週一巡店週報',start);
 assert.ok(start>=0&&end>start,'supervisor interview GAS block not found');
