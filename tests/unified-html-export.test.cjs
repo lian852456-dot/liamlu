@@ -20,7 +20,14 @@ test('KPI and awards include all authorized stores, people and model rows, with 
  assert.ok(!html.includes('</script><img'));assert.ok(html.includes('&lt;img'));
  for(const row of s.data.personal)assert.ok(html.includes(H.escape(row.name)));
  for(const row of s.data.stores)for(const metric of Object.keys(row.metrics))assert.ok(html.includes(H.escape(metric)));
- assert.equal((s.html.awards.match(/<h2>[^<]+｜(?:督導|店長)/g)||[]).length,10);
+ assert.equal((s.html.awards.match(/<summary>[^<]+｜(?:督導|店長) /g)||[]).length,10);
+ assert.ok(s.html.awards.indexOf('id="priorities"')<s.html.awards.indexOf('id="models"'));
+ const person=s.data.personal[0], personal=B.buildPersonal(s.data,{store:person.store,role:person.category});
+ inspect(personal);
+ assert.ok(personal.includes(H.escape(person.name)));
+ assert.ok(!personal.includes('id="stores"'));
+ for(const r of s.data.personal.filter(r=>r.store!==person.store))assert.ok(!personal.includes(H.escape(r.name)));
+ assert.ok(!personal.includes('DO_NOT_EXPORT_SECRET'));
  assert.ok(s.html.awards.includes('尚未有資料'));assert.throws(()=>B.buildKpi(null));assert.throws(()=>B.buildAwards({}));
 });
 test('TOP3/BOT3 keep zero, exclude unknowns, report ties and never mutate data',async()=>{

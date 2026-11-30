@@ -1,4 +1,4 @@
-import {downloadReadonly,section,table} from './store-readonly-export.mjs';
+import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261130-report-export';
 import {parseFocus,tasks,families,standing} from './focus-tasks-core.mjs?v=20261130-focus-import';
 import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
@@ -8,7 +8,7 @@ const getProof=()=>verifiedBattleProof('panel-focus-tasks');
 const proof=getProof();
 const localReport=openLocalReport('focus-tasks',getProof);
 const initialStatus=$('status').textContent;
-let report,revision=0;
+let report,sourceName,revision=0;
 const isCurrent=version=>!!proof && version===revision && getProof()?.token===proof.token;
 const pct=v=>v==null?'—':(100*v).toLocaleString('zh-TW',{maximumFractionDigits:1})+'%';
 function el(tag,value,cls) {
@@ -74,15 +74,17 @@ function shopCells(s) {
     hint.append(progress(s,i));block.append(hint);return block;
   })];
 }
+function taskCards(current) {
+  return tasks.map((task,i)=>{
+    const card=el('div',null,'metric');
+    card.append(el('small',task),el('strong',numbers(current,i)),progress(current,i));
+    return card;
+  });
+}
 function display(r) {
   report=r;
   $('period').textContent='北一二B ｜ '+r.dates.join(' ～ ')+' ｜ 九店・'+r.people.length+' 位同仁';
-  $('metrics').replaceChildren();$('shops').replaceChildren();
-  for(const [i,task] of tasks.entries()) {
-    const card=el('div',null,'metric');
-    card.append(el('small',task),el('strong',numbers(r.area,i)),progress(r.area,i));
-    $('metrics').append(card);
-  }
+  $('metrics').replaceChildren(...taskCards(r.area));$('shops').replaceChildren();
   const previous=$('store').value;
   $('store').replaceChildren(new Option('北一二B 全區',''));
   for(const s of r.stores) {
@@ -108,31 +110,32 @@ $('exportReadonly').onclick=()=>{
   const code=$('store').value;
   const stores=report.stores.filter(s=>!code || s.code===code);
   const scope=code?stores[0].name:'全區';
-  const sections=[];
-  if(!code){
-    const area=section('全區任務');
-    area.append($('metrics').cloneNode(true));sections.push(area);
-  }
-  const shops=section(code?'門市進度':'九店進度');
+  const lead=el('div',null,'metrics');
+  lead.append(...taskCards(code?stores[0]:report.area));
+  const shops=section(code?'門市進度':'九店進度',false,'store-progress');
   const overview=table(['門市',...tasks]);
   for(const s of stores)row(overview.body,shopCells(s));
-  shops.append(overview.wrapper);sections.push(shops);
-  const staff=section('同仁表現');
+  shops.append(el('p','各格顯示實績／目標。無門市目標的項目以「—」標示目標。'),overview.wrapper);
+
+  const staff=section('同仁表現',false,'staff');
   const band=bands[+$('band').value];
-  staff.append(el('p','表現篩選：'+band+'。完成 3～5 項為優異，2 項為一般，0～1 項為落後。'));
+  const peopleInScope=report.people.filter(p=>!code||p.code===code);
+  const selectedCount=filteredPeople(peopleInScope,band).length;
+  staff.append(el('p','表現篩選為「'+band+'」，共 '+selectedCount+'／'+peopleInScope.length+
+    ' 位。完成 3～5 項為優異，2 項為一般，0～1 項為落後。'));
   for(const s of stores){
-    const all=report.people.filter(p=>p.code===s.code);
+    const all=peopleInScope.filter(p=>p.code===s.code);
     const people=filteredPeople(all,band);
     const group=section(s.name+' · '+people.length+'／'+all.length+' 位',true);
-    group.open=!!code;
-    const grid=table(Array.from($('personHead').rows[0].cells,cell=>cell.textContent));
-    for(const p of people)row(grid.body,personCells(p,s));
+    group.open=!!code||band!=='全部'&&people.length>0;
+    const grid=table(['同仁','表現','已動項目','iPhone 合計','i18',...tasks.slice(1)]);
+    for(const p of people)row(grid.body,personCells(p,s).slice(1));
     group.append(people.length?grid.wrapper:el('p',all.length?'此門市沒有符合條件的同仁。':'個人表未列此門市同仁。'));
     staff.append(group);
   }
   if(!code)staff.append(el('p',$('coverage').textContent));
-  sections.push(staff);
-  const inventory=section('機型庫存與銷量');
+
+  const inventory=section('機型庫存與銷量',false,'inventory');
   for(const [key,label] of Object.entries(families)){
     const group=section(label,true), grid=table(['門市','庫存','銷量','去化率']);
     for(const s of stores){
@@ -141,17 +144,20 @@ $('exportReadonly').onclick=()=>{
     }
     group.append(grid.wrapper);inventory.append(group);
   }
-  sections.push(inventory);
-  downloadReadonly('重點任務進度',scope,report.dates.join(' ～ '),report.dates[1],sections);
+  downloadReadonly({
+    title:'重點任務進度',scope,period:report.dates.join(' ～ '),cutoff:report.dates[1],
+    metadata:[['來源',sourceName||'本機重點機型報表'],['同仁篩選',band]],lead,sections:[shops,staff,inventory]
+  });
 };
 
 function showReport(value, message) {
+  sourceName=value.name;
   display(value.report);
   $('clearLocal').hidden=false;
   $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。';
 }
 function resetReport(message) {
-  report=null;
+  report=null;sourceName=null;
   $('period').textContent='北一二B';$('status').textContent=message;
   $('report').hidden=true;$('exportReadonly').hidden=true;$('clearLocal').hidden=true;
   for(const id of ['metrics','shops','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
