@@ -10,7 +10,7 @@
   const PREVIEW_LIMIT = 5;
   const NORMALIZED_PREVIEW_LIMIT = 50;
   const GRADE_ORDER = Object.freeze(['S', 'A', 'B', 'C']);
-  const PARSER_VERSION = '2026.10.01-source-format-4';
+  const PARSER_VERSION = '2026.11.30-source-format-5';
   const PROVIDERS = Object.freeze(['點子行動','FutureDial（FDI）','愛鋒派']);
   const UNGRADED = '未分級';
   function providerGrades(provider){return provider==='愛鋒派'?GRADE_ORDER.concat(UNGRADED):GRADE_ORDER.slice();}
@@ -453,16 +453,20 @@
     return null;
   }
 
-  // The four-column source is a different layout from the legacy vendor matrix.
-  // Product suffixes supply explicit identities; no grade/provider is guessed.
+  // The price-setting export has three required columns and an optional note.
+  // Product suffixes supply explicit identities for the provider and grade.
   function analyseTradeInFlat(matrix,sheetName){
     const base=analyseMatrix(matrix,'tradein');
-    if(base.errors.length||base.fields.length!==4)return null;
+    if(base.errors.length||![3,4].includes(base.fields.length))return null;
     const fields=base.fields,sku=fields.find(field=>field.recognized?.key==='sku'),product=fields.find(field=>field.recognized?.key==='product'),price=fields.find(field=>field.recognized?.key==='tradeInPrice');
     const range=price&&text(price.sourceName).match(/\d{1,2}[/.]\d{1,2}\s*[-~～至]\s*\d{1,2}[/.]\d{1,2}/)?.[0];
     if(!sku||!product||!range)return null;
     const extra=fields.find(field=>![sku,product,price].includes(field));
     const noteColumn=extra&&(!text(extra.sourceName)||extra.recognized?.key==='note'||/未命名欄位/.test(extra.sourceName))&&base.rawRows.every(record=>!text(record.values[extra.name])||/^\d{1,2}[/.]\d{1,2}新增$/.test(text(record.values[extra.name])));
+    const unknownFields = extra && !noteColumn ? [extra.sourceName] : [];
+    const errors = base.errors.slice();
+    if (unknownFields.length) errors.push('四欄來源的補充欄尚未確認為日期新增備註，保留原值並阻擋發布。');
+    if (base.overflowRowCount) errors.push('有 '+base.overflowRowCount+' 筆資料含超出表頭的值，請核對補充欄。');
     const mapped=base.fieldMapping.map(field=>({...field}));
     mapped.push({sourceName:product.sourceName,key:'sourceModel',label:'原始機型（品名明確尾綴拆分）',grade:'',status:'mapped'});
     if(noteColumn){const field=mapped.find(field=>field.sourceName===extra.sourceName);Object.assign(field,{key:'note',label:'來源異動備註（無表頭欄）',status:'mapped'});}
@@ -488,7 +492,7 @@
       return {sourceRowNumber:record.rowNumber,sourceSheet:sheetName||'',grade,sourceGrade:graded?graded[3]:'',vendor,brand,code:'',sku:text(record.values[sku.name]),sourceModel:identity,model:identity,colorlessModel:colorlessModel(identity),product:rawProduct,category:'',retailPrice:'',tradeInPrice:priceText(rawPrice),note:noteColumn?text(record.values[extra.name]):'',store:'',date:range,promotion:'',sourceSyntaxWarnings:graded&&!rawProduct.startsWith('(舊機)')?['舊機前綴缺少右括號；依完整回收商與等級尾綴解析，原品名保留。']:[],status:issues.length?'partial':'success',issues,rawValues:record.values};
     });
     const summary=summaryForRows(base.rawRows.length,rows);
-    return Object.assign({},base,{errors:noteColumn?base.errors:base.errors.concat('四欄來源的補充欄尚未確認為日期新增備註，保留原值並阻擋發布。'),sheetName:sheetName||'',rowType:'flat-product-quotes',fieldMapping:mapped,unknownFields:noteColumn?[]:[extra.sourceName],invalidCurrencyCount,sourceProviders:Array.from(new Set(rows.map(row=>row.vendor).filter(Boolean))),unmappedQuoteRows:rows.filter(row=>row.status!=='success').length,sourceNoteColumn:noteColumn?extra.name:null,standardized:{mapping:mapped,rows,summary,previewRows:rows.slice(0,NORMALIZED_PREVIEW_LIMIT)},acceptance:{rawModelRows:base.rawRows.length,expandedGradeRows:rows.length,invalidCurrencyCount,unrecognized:summary.unrecognized}});
+    return Object.assign({},base,{errors,sheetName:sheetName||'',rowType:'flat-product-quotes',fieldMapping:mapped,unknownFields,invalidCurrencyCount,sourceProviders:Array.from(new Set(rows.map(row=>row.vendor).filter(Boolean))),unmappedQuoteRows:rows.filter(row=>row.status!=='success').length,sourceNoteColumn:noteColumn?extra.name:null,standardized:{mapping:mapped,rows,summary,previewRows:rows.slice(0,NORMALIZED_PREVIEW_LIMIT)},acceptance:{rawModelRows:base.rawRows.length,expandedGradeRows:rows.length,invalidCurrencyCount,unrecognized:summary.unrecognized}});
   }
 
   function sourceColumnName(columnIndex) {
@@ -1091,7 +1095,14 @@
   function buildPublishSnapshot(kind, result) {
     const candidate = buildPrepublishCandidate(kind, result);
     const metadata = candidate.metadata || {};
-    if (metadata.publication && metadata.publication.disabled) throw new Error('候選未通過發布 gate。');
+    if (metadata.publication && metadata.publication.disabled) {
+      const reasons = metadata.blockers.length ? metadata.blockers : [metadata.publication.reason];
+      const rowDetails = (result?.standardized?.rows || [])
+        .filter(row => row.status !== 'success' && row.issues?.length)
+        .slice(0, PREVIEW_LIMIT)
+        .map(row => `${row.sourceSheet || result.sheetName || '來源工作表'} 第 ${row.sourceRowNumber} 列：${row.issues.join('、')}`);
+      throw new Error(['來源檔案未通過發布檢查。', ...reasons, ...rowDetails].join('\n'));
+    }
     if (!metadata.sourceVersionDate) throw new Error('來源檔名版本日期無效。');
     const standardizedRows = result && result.standardized && result.standardized.rows || [];
     const presentation = kind === 'shopping' ? shoppingNoPricePresentation(result) : null;
