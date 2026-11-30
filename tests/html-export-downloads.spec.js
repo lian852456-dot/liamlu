@@ -26,6 +26,7 @@ async function battle(page,entry){
  const f=fixture();await route(page,p=>p.action==='private_access'?f.privateResult:p.action==='kpicalc_access'?f.kpiResult:{status:'error',message:'synthetic unrelated read'});
  await page.goto(base+'/'+entry.page.split('#')[0]);
  if(entry.page.startsWith('index'))await page.getByRole('button',{name:/KPI戰情/}).click();
+ if(entry.page.startsWith('kpi-battle'))await page.locator('.b-more > summary').click();
  await page.locator('[data-b-a]').click();const area=entry.page.startsWith('awards')?'awardsBattleContent':'kpiBattleContent';await page.locator('#'+area+' #privateEmployeeId').fill('SYNTH01');await page.locator('#'+area+' [data-private-dashboard-action=login]').click();
  if(entry.kind==='awards'&&!entry.page.startsWith('awards')){if(entry.page.startsWith('index'))await page.getByRole('button',{name:/台獎戰情/}).click();else await page.evaluate(()=>location.hash='awards');}
  await expect(page.locator(entry.control)).toBeEnabled();

@@ -49,7 +49,7 @@ for(const width of [1280,390])for(const kind of ['kpi','awards','store','departm
 test('KPI and awards download from verified memory and stop after logout',async({page})=>{
  const bundle=fixture(),calls=[];
  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===base)return route.continue();if(u.hostname!=='script.google.com')return route.abort();const payload=route.request().postDataJSON();calls.push(payload.action);return route.fulfill({json:payload.action==='private_access'?bundle.privateResult:bundle.kpiResult});});
- await page.goto(base+'/kpi-battle.html');await page.locator('[data-b-a]').click();await page.locator('#kpiBattleContent #privateEmployeeId').fill('SYNTH01');await page.locator('#kpiBattleContent [data-private-dashboard-action="login"]').click();await expect(page.locator('[data-battle-html-export="kpi"]')).toBeVisible();
+ await page.goto(base+'/kpi-battle.html');await page.locator('.b-more > summary').click();await page.locator('[data-b-a]').click();await page.locator('#kpiBattleContent #privateEmployeeId').fill('SYNTH01');await page.locator('#kpiBattleContent [data-private-dashboard-action="login"]').click();await expect(page.locator('[data-battle-html-export="kpi"]')).toBeVisible();
  for(const kind of ['kpi','awards']){
   if(kind==='awards')await page.evaluate(()=>location.hash='awards');
   const pending=page.waitForEvent('download');await page.locator('[data-battle-html-export="'+kind+'"]').click();const download=await pending,text=await fs.readFile(await download.path(),'utf8');expect(text).toContain('north12-single-html/v1');expect(text).not.toContain('B1_a_');expect(text).not.toContain('SYNTHETIC_DEVICE');
