@@ -17,7 +17,32 @@ for(const width of [1280,390])for(const kind of ['kpi','awards','store','departm
  if(kind==='patrol'){await page.locator('#query').fill('合成缺失');await expect(page.locator('#visible')).toContainText('1');}
  if(kind==='officer'){await page.locator('[data-tab="insights"]').click();await expect(page.locator('#status')).toContainText('資料已載入');}
  if(kind==='tradein'){await page.locator('#query').fill('合＊0');await expect(page.locator('#count')).toHaveText('顯示 1／9 人');await page.locator('#query').fill('');}
- if(kind==='kpi'||kind==='awards'){await page.locator('#search').fill('不存在的合成條件');await expect(page.locator('section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
+ if(kind==='awards'){await page.locator('#search').fill('不存在的合成條件');await expect(page.locator('section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
+ if(kind==='kpi'){
+  await expect(page.locator('#stores tbody tr')).toHaveCount(10);
+  await expect(page.locator('#core tbody tr')).toHaveCount(10);
+  await page.locator('#detail-group').selectOption('core');
+  const haosu=page.locator('#store-details tbody tr:visible').filter({has:page.getByRole('rowheader',{name:'好速案銷售點數',exact:true})});
+  await expect(haosu.locator('td').nth(3)).toContainText('9 點／日');
+  await page.locator('#detail-store').selectOption({index:1});
+  await expect(haosu.locator('td').nth(3)).toHaveText('1 點／日');
+  await page.locator('#detail-store').selectOption({index:0});
+  await page.locator('#detail-group').selectOption('');
+  await page.locator('#search').fill('測＊員');
+  await expect(page.locator('#people-summary tbody tr:visible')).toHaveCount(1);
+  await page.locator('#people-metrics summary').click();
+  await expect(page.locator('#people-metrics tbody tr:visible')).toHaveCount(9);
+  await expect(page.locator('#people-metrics tbody tr:visible th').first()).toContainText('測＊員');
+  await page.locator('#search').fill('不存在的合成條件');
+  await expect(page.locator('#no-people')).toBeVisible();
+  await expect(page.locator('#people-metrics tbody tr:visible')).toHaveCount(0);
+  await expect(page.locator('#stores tbody tr:visible')).toHaveCount(10);
+  await page.locator('#search').fill('');
+  await page.locator('#people-store').selectOption({index:1});
+  await expect(page.locator('#people-summary tbody tr:visible')).toHaveCount(1);
+  await page.locator('#people-store').selectOption('');
+  await page.locator('#people-metrics summary').click();
+ }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);expect(network).toEqual([]);expect(errors).toEqual([]);
  await page.screenshot({path:info.outputPath(kind+'-'+width+'.png'),fullPage:true});
 });

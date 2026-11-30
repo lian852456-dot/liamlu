@@ -11,7 +11,7 @@ async function openDownloadedOffline(browser,bytes,kind,info){
  // offline. No document URL, server, cached assets or blocked reference file is used.
  await page.setContent(html,{waitUntil:'load'});await expect(page.locator('h1').first()).toBeVisible();
  await expect(page.locator('script[src],link[href],iframe,form,input[type=file],input[type=password]')).toHaveCount(0);
- if(kind==='kpi'||kind==='awards'){await page.locator('#search').fill('找不到的合成值');await expect(page.locator('section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
+ if(kind==='kpi'||kind==='awards'){await page.locator('#search').fill('找不到的合成值');await expect(page.locator(kind==='kpi'?'#personal tbody tr:visible':'section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
  if(kind==='store'){await page.locator('[data-tab=traffic]').click();await page.locator('#store').selectOption({index:1});}
  if(kind==='officer'){await page.locator('[data-tab=insights]').click();await expect(page.locator('#content')).toContainText('Tier A～F');}
  if(kind==='department'){await page.locator('[data-tab=gold]').click();await expect(page.locator('#peopleBody')).toContainText('測＊員');}
