@@ -348,12 +348,13 @@
 <main id="panel-op-series" data-battle-panel aria-label="OP系列" hidden></main>
 
 <script src="readonly-dashboard-core.js?v=20261113-conversion-1"></script>
-<script src="kpi-battle-controller.js?v=20261129-personal-layout"></script>
+<script src="kpi-battle-controller.js?v=20261130-report-export"></script>
 <script src="award-model-catalog.js?v=20261105-awards-gap-id-1"></script>
 <link rel="stylesheet" href="awards-battle-integrated.css?v=20261108-1">
 <script src="awards-battle-controller.js?v=20261118-person-ranking-2"></script>
 <script src="offline-html.js?v=20261105-1"></script>
-<script src="battle-html-export.js?v=20261130-kpi-layout"></script>
+<script src="readonly-report-layout.js?v=20261130-report-export"></script>
+<script src="battle-html-export.js?v=20261130-report-export"></script>
 <script>
   const panel = document.getElementById('panel-kpi-battle');
   const awardsPanel = document.getElementById('panel-awards-battle');
@@ -378,14 +379,14 @@
     if (focus && !focusPanel.firstChild) {
       const frame = document.createElement('iframe');
       frame.title = '重點任務九店與個人進度';
-      frame.src = 'focus-tasks.html?v=20261130-focus-import';
+      frame.src = 'focus-tasks.html?v=20261130-report-export';
       focusPanel.append(frame);
     }
     opPanel.hidden = !op;
     if (op && !opPanel.firstChild) {
       const frame = document.createElement('iframe');
       frame.title = 'OP 全系列九店進度與上線結構';
-      frame.src = 'op-series.html?view=battle';
+      frame.src = 'op-series.html?view=battle&v=20261130-report-export';
       opPanel.append(frame);
     }
     awardsPanel.hidden = !awards;

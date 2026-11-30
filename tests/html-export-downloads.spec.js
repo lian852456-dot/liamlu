@@ -1,4 +1,5 @@
 const {test,expect}=require('@playwright/test'),fs=require('node:fs/promises'),http=require('node:http'),path=require('node:path'),crypto=require('node:crypto');
+const redesigned=['awards','personal','focus-tasks','op-series'];
 const inventory=require('../html-export-inventory.json'),{fixture}=require('./helpers/readonly-dashboard-fixture.cjs'),D=require('./helpers/department-readonly-synthetic.cjs'),X=require('../assets/vendor/xlsx.full.min.js'),{source}=require('./helpers/renewal-detail-workbook.cjs'),{createRuntime,parsed,OPERATOR}=require('./helpers/tradein-synthetic-runtime.cjs');
 let server,base;const results=[];
 test.beforeAll(async()=>{const root=path.resolve(__dirname,'..');server=http.createServer(async(req,res)=>{try{const f=path.resolve(root,'.'+new URL(req.url,'http://local').pathname);if(path.relative(root,f).startsWith('..'))throw Error();const b=await fs.readFile(f);res.writeHead(200,{'Content-Type':({'.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2'}[path.extname(f)]||'text/html')+';charset=utf-8'});res.end(b);}catch{res.writeHead(404).end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;});
@@ -11,7 +12,56 @@ async function openDownloadedOffline(browser,bytes,kind,info){
  // offline. No document URL, server, cached assets or blocked reference file is used.
  await page.setContent(html,{waitUntil:'load'});await expect(page.locator('h1').first()).toBeVisible();
  await expect(page.locator('script[src],link[href],iframe,form,input[type=file],input[type=password]')).toHaveCount(0);
- if(kind==='kpi'||kind==='awards'){await page.locator('#search').fill('找不到的合成值');await expect(page.locator(kind==='kpi'?'#personal tbody tr:visible':'section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
+ if(kind==='kpi'){
+  await page.locator('#search').fill('找不到的合成值');
+  await expect(page.locator('#personal tbody tr:visible')).toHaveCount(0);
+  await page.locator('#search').fill('');
+ }
+ if(redesigned.includes(kind)){
+  const search=page.locator('#search');
+  const visibleRows=page.locator('section tbody tr:visible');
+  await search.fill('找不到的合成值');
+  await expect(visibleRows).toHaveCount(0);
+  await expect(page.locator('#search-status')).toHaveText('沒有符合的資料');
+  await search.fill('');
+  expect(await visibleRows.count()).toBeGreaterThan(0);
+  const mobileLayout=await visibleRows.first().evaluate(row=>({
+   type:getComputedStyle(row).display,label:getComputedStyle(row.cells[1],'::before').content,
+   fits:[...document.querySelectorAll('.scroll')].every(el=>el.scrollWidth<=el.clientWidth)
+  }));
+  expect(mobileLayout).toMatchObject({type:'grid',fits:true});
+  expect(mobileLayout.label).not.toBe('none');
+  if(kind==='awards'){
+   const group=page.locator('#models details',{hasText:'店長'}).first();
+   await expect(group).not.toHaveAttribute('open','');
+   await group.locator('summary').click();
+   await expect(group.locator('tbody tr').first()).toBeVisible();
+  }
+  if(kind==='personal'){
+   await expect(page.locator('#performance tbody tr')).toHaveCount(1);
+   await expect(page.locator('#personal-awards tbody tr')).toHaveCount(1);
+  }
+  if(kind==='focus-tasks'){
+   await expect(page.locator('#staff')).toContainText('表現篩選為「落後」，共 1／2 位');
+   await expect(page.locator('#staff')).toContainText('個人表未列此門市同仁');
+   await expect(page.locator('#staff')).not.toContainText('測＊一');
+   await expect(page.locator('#staff')).toContainText('測＊二');
+  }
+  if(kind==='op-series'){
+   await expect(page.locator('#store-progress tbody tr')).toHaveCount(1);
+   await expect(page.locator('#store-progress')).toContainText('差 3 件');
+   await expect(page.locator('#structure')).not.toContainText('合成另一商品');
+   await search.fill('合成商品');
+   await expect(page.locator('#structure tbody tr:visible')).toHaveCount(1);
+   await search.fill('');
+  }
+  await page.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0);});
+  await page.setViewportSize({width:1440,height:960});
+  await expect(visibleRows.first()).toHaveCSS('display','table-row');
+  expect(await page.locator('.scroll').evaluateAll(tables=>tables.every(table=>table.scrollWidth<=table.clientWidth))).toBe(true);
+  await page.screenshot({path:info.outputPath('offline-desktop.png')});
+  await page.setViewportSize({width:390,height:900});
+ }
  if(kind==='store'){await page.locator('[data-tab=traffic]').click();await page.locator('#store').selectOption({index:1});}
  if(kind==='officer'){await page.locator('[data-tab=insights]').click();await expect(page.locator('#content')).toContainText('Tier A～F');}
  if(kind==='department'){await page.locator('[data-tab=gold]').click();await expect(page.locator('#peopleBody')).toContainText('測＊員');}
@@ -22,14 +72,68 @@ async function openDownloadedOffline(browser,bytes,kind,info){
  return {offlineBeforeLoad:true,externalRequests:0,pageErrors:0,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
 }
 const book=()=>({name:'SYNTHETIC-full-renewal.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(X.write(source(),{bookType:'xlsx',type:'buffer'}))});
+async function passwordBattle(page,f){
+ const expiresAt=Date.now()+1800000,token='B1_a_'+'a'.repeat(64);
+ await route(page,p=>{
+  if(p.action==='employee_login')return {status:'ok',token,expiresAt,battleViewAvailable:true,trustSource:'password-bound'};
+  if(p.action==='employee_dashboard_read')return {
+   status:'ok',expiresAt,battleExpiresAt:expiresAt-1800000+86400000,trustSource:'password-bound',phoneEligible:false,...f
+  };
+  return {status:'ok',enabled:true,passwordAvailable:true};
+ });
+ await page.goto(base+'/kpi-battle.html');
+ await page.locator('[data-b-employee]').fill('SYNTH01');
+ await page.locator('[data-b-password]').fill('SYNTH_PASSWORD');
+ await page.locator('[data-b-submit]').click();
+ await expect(page.locator('#dashboard-b-access')).toHaveAttribute('data-state','active');
+}
 async function battle(page,entry){
- const f=fixture();await route(page,p=>p.action==='private_access'?f.privateResult:p.action==='kpicalc_access'?f.kpiResult:{status:'error',message:'synthetic unrelated read'});
- await page.goto(base+'/'+entry.page.split('#')[0]);
- if(entry.page.startsWith('index'))await page.getByRole('button',{name:/KPI戰情/}).click();
- if(entry.page.startsWith('kpi-battle'))await page.locator('.b-more > summary').click();
- await page.locator('[data-b-a]').click();const area=entry.page.startsWith('awards')?'awardsBattleContent':'kpiBattleContent';await page.locator('#'+area+' #privateEmployeeId').fill('SYNTH01');await page.locator('#'+area+' [data-private-dashboard-action=login]').click();
- if(entry.kind==='awards'&&!entry.page.startsWith('awards')){if(entry.page.startsWith('index'))await page.getByRole('button',{name:/台獎戰情/}).click();else await page.evaluate(()=>location.hash='awards');}
+ const f=fixture();
+ const compact=entry.page.startsWith('kpi-battle');
+ if(compact){
+  await passwordBattle(page,f);
+  if(entry.kind!=='kpi')await page.locator('[data-b-module='+entry.kind+']').click();
+ }else{
+  await route(page,p=>p.action==='private_access'?f.privateResult:p.action==='kpicalc_access'?f.kpiResult:{status:'error',message:'synthetic unrelated read'});
+  await page.goto(base+'/'+entry.page);
+  if(entry.page.startsWith('index'))await page.getByRole('button',{name:/KPI戰情/}).click();
+  await page.locator('[data-b-a]').click();
+  const area=entry.page.startsWith('awards')?'awardsBattleContent':'kpiBattleContent';
+  await page.locator('#'+area+' #privateEmployeeId').fill('SYNTH01');
+  await page.locator('#'+area+' [data-private-dashboard-action=login]').click();
+  if(entry.kind==='personal')await page.locator('#kpiBattlePersonalBtn').click();
+  if(entry.kind==='awards'&&entry.page.startsWith('index'))await page.getByRole('button',{name:/台獎戰情/}).click();
+ }
+ if(entry.kind==='personal')await page.locator('#kpiBattlePersonalStore').selectOption({index:1});
  await expect(page.locator(entry.control)).toBeEnabled();
+}
+async function focusTasks(page,entry){
+ await passwordBattle(page,fixture());
+ await page.locator('[data-b-module=focus-tasks]').click();
+ const frame=page.frameLocator('#panel-focus-tasks iframe');
+ await expect(frame.locator('#file')).toBeEnabled();
+ const {workbook}=require('./helpers/focus-tasks-workbook.cjs');
+ const stores=['酒泉','永吉','復興南','杭州南','萬大','通化','大稻埕','三創','六張犁'];
+ await frame.locator('#file').setInputFiles({name:'SYNTHETIC-focus.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook(stores,3)});
+ await expect(frame.locator('#status')).toContainText('SYNTHETIC-focus.xlsx');
+ await frame.getByRole('slider').press('Home');
+ return frame.locator(entry.control);
+}
+async function opSeries(page,entry){
+ await page.addInitScript(()=>{
+  const first={name:'酒泉',code:'A',qty:[2,0,0,0],total:2,target:5,rate:.6,idle:2};
+  const second={name:'永吉',code:'B',qty:[0,1,0,0],total:1,target:0,rate:null,idle:0};
+  localStorage.setItem('north12b.op-series.v1',JSON.stringify({
+   date:'2026-11-03',area:{...first,qty:[2,1,0,0],total:3,rate:.9},stores:[first,second],
+   people:[{store:'A',name:'測＊一'},{store:'B',name:'測＊二'}],sales:[
+    {store:'A',category:0,product:'合成商品',tariff:'999',person:0,qty:2},
+    {store:'B',category:1,product:'合成另一商品',tariff:'1399',person:1,qty:1}
+   ]
+  }));
+ });
+ await page.goto(base+'/'+entry.page);
+ await page.locator('#store').selectOption('A');
+ return page.locator(entry.control);
 }
 async function readonly(page){
  const f=fixture(),expiresAt=Date.now()+1800000;await page.addInitScript(({expiresAt})=>{localStorage.setItem('north12b_private_dashboard_device_id','SYNTHETIC_DEVICE_123456');sessionStorage.setItem('north12b_password_session_v1',JSON.stringify({v:1,owner:'https://script.google.com/macros/s/AKfycbxVAnQy9VnKF03CwZlwCENHs-GVAwpS4yGXjhFIn-t0jAon5nKcp-pRVFBZjUBogdW6/exec',deviceId:'SYNTHETIC_DEVICE_123456',token:'B1_a_'+'a'.repeat(64),logoutEpoch:'',expiresAt}));},{expiresAt});
@@ -51,12 +155,15 @@ async function tradein(page){
  await page.locator('#reminderPriceDate').fill('2026-11-05');await page.locator('#reminderPriceDate').dispatchEvent('change');await page.locator('#reminderPriceFile').setInputFiles({name:'SYNTHETIC-price.html',mimeType:'text/html',buffer:Buffer.from('<script type="application/json" id="DATA">'+JSON.stringify({recycle:raw})+'</script>')});await expect(page.locator('#reminderPriceStatus')).toContainText('已載入');await expect(page.locator('#reminderText')).toHaveValue(/合成高價機 128G｜1,000 元/);
 }
 for(const entry of inventory.entries)test(entry.id+' downloads its real HTML and opens in a fresh offline browser',async({page,browser},info)=>{
- if(['kpi','awards'].includes(entry.kind))await battle(page,entry);
+ let control=page.locator(entry.control);
+ if(['kpi','awards','personal'].includes(entry.kind))await battle(page,entry);
+ else if(entry.kind==='focus-tasks')control=await focusTasks(page,entry);
+ else if(entry.kind==='op-series')control=await opSeries(page,entry);
  else if(entry.id==='store-readonly'){await readonly(page);}
  else if(entry.id==='officer-renewal'){await page.goto(base+'/north12-officer.html');await page.locator('#files').setInputFiles(book());await expect(page.locator('#export')).toBeEnabled();}
  else if(entry.kind==='department')await department(page);
  else if(entry.kind==='patrol')await patrol(page);
  else if(entry.kind.startsWith('query-')){const F=require('./threec-search-fixture.cjs');await route(page,p=>F[p.kind]());await page.goto(base+'/'+entry.page);await expect(page.locator(entry.control)).toBeEnabled();}
  else await tradein(page);
- const pending=page.waitForEvent('download');await page.locator(entry.control).click();const download=await pending;expect(download.suggestedFilename()).toMatch(/\.html$/);const bytes=await fs.readFile(await download.path());await download.saveAs(info.outputPath(entry.id+'.html'));const checks=await openDownloadedOffline(browser,bytes,entry.kind,info);if(entry.kind==='tradein'){await page.locator('#reminderPriceDate').fill('2026-11-15');await page.locator('#reminderPriceDate').dispatchEvent('change');await expect(page.locator('#reminderText')).not.toHaveValue(/1,000 元/);await expect(page.locator('#reminderText')).toHaveValue(/無有效且完整/);const wait=page.waitForEvent('download');await page.locator(entry.control).click();const expired=await wait;expect(await fs.readFile(await expired.path(),'utf8')).not.toContain('1,000 元');}results.push({...entry,...checks,bytes:bytes.length,downloadedFilename:download.suggestedFilename(),status:'passed'});
+ const pending=page.waitForEvent('download');await control.click();const download=await pending;expect(download.suggestedFilename()).toMatch(/\.html$/);const bytes=await fs.readFile(await download.path());await download.saveAs(info.outputPath(entry.id+'.html'));const checks=await openDownloadedOffline(browser,bytes,entry.kind,info);if(entry.kind==='tradein'){await page.locator('#reminderPriceDate').fill('2026-11-15');await page.locator('#reminderPriceDate').dispatchEvent('change');await expect(page.locator('#reminderText')).not.toHaveValue(/1,000 元/);await expect(page.locator('#reminderText')).toHaveValue(/無有效且完整/);const wait=page.waitForEvent('download');await page.locator(entry.control).click();const expired=await wait;expect(await fs.readFile(await expired.path(),'utf8')).not.toContain('1,000 元');}results.push({...entry,...checks,bytes:bytes.length,downloadedFilename:download.suggestedFilename(),status:'passed'});
 });

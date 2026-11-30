@@ -1,4 +1,4 @@
-import {downloadReadonly,section,table} from './store-readonly-export.mjs';
+import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261130-report-export';
 import {categories} from './op-series-core.mjs';
 if (window.parent !== window && new URLSearchParams(location.search).get('view') === 'battle') {
   document.querySelector('main > nav').hidden = true;
@@ -109,11 +109,13 @@ function render() {
   for (const g of entries) tr($('breakRows'),[g.label,g.qty,percent(current.total ? g.qty/current.total : null)]);
   if (!entries.length) tr($('breakRows'),['此範圍尚無上線',0,'—']);
 }
-function structureSection(code,label) {
-  const group=section(label+'｜上線結構',true);
+function structureSection(code,label,open) {
+  const group=section(label,true);
+  group.open=open;
   const current=report.stores.find(s=>s.code===code) || report.area;
   for(const dim of labels){
     const part=section(dim,true);
+    part.open=dim==='系列';
     const grid=table([dim,'上線件數','占比']);
     const entries=breakdown(code,dim);
     for(const entry of entries)tr(grid.body,[entry.label,entry.qty,percent(current.total?entry.qty/current.total:null)]);
@@ -128,21 +130,38 @@ $('exportReadonly').onclick=()=>{
   const code=$('store').value;
   const stores=report.stores.filter(s=>!code || s.code===code);
   const scope=code?stores[0].name:'全區';
-  const summary=section(scope+'進度');
-  summary.append($('metrics').cloneNode(true));
-  const progress=section(code?'門市進度':'九店進度');
-  const headers=document.querySelectorAll('.overview thead th');
-  const grid=table(Array.from(headers,th=>th.textContent));
-  for(const s of stores){
-    const row=tr(grid.body,storeCells(s));
-    if(s.rate!=null)row.cells[2].className=s.rate>=1?'on':'behind';
+  const current=code?stores[0]:report.area;
+  const gap=s=>!s.target?'未設目標':s.total>=s.target?'已達標':'差 '+(s.target-s.total)+' 件';
+  const pace=s=>s.rate==null?'—':(s.rate>=1?'達進度 ':'落後 ')+percent(s.rate);
+  const lead=element('div');
+  lead.className='metrics';
+  for(const [label,value] of [
+    ['累計上線',current.total+' 件'],['月目標',current.target?current.target+' 件':'未設目標'],
+    ['進度達成率',pace(current)],['月目標達成率',percent(current.target?current.total/current.target:null)],
+    ['距月目標',gap(current)]
+  ]){
+    const card=element('div');
+    card.className='metric';
+    card.append(element('small',label),element('strong',value));lead.append(card);
   }
-  progress.append(grid.wrapper);
-  const sections=[summary,progress];
-  if(!code)sections.push(structureSection('','全區'));
-  for(const s of stores)sections.push(structureSection(s.code,s.name));
-  if(code)sections.at(-1).open=true;
-  downloadReadonly('OP系列',scope,$('period').textContent,report.date,sections);
+  const progress=section(code?'門市進度':'九店進度',false,'store-progress');
+  const grid=table(['店點','合計／月目標','距月目標','進度達成率',...categories,'連續未動店']);
+  for(const s of stores){
+    const row=tr(grid.body,[s.name,s.total+'／'+s.target,gap(s),pace(s),...s.qty,s.idle+' 天']);
+    if(s.rate!=null){
+      const badge=element('span',pace(s));
+      badge.className=s.rate>=1?'on':'behind';
+      row.cells[3].replaceChildren(badge);
+    }
+  }
+  progress.append(element('p','進度達成率沿用原報表，距月目標以月目標減累計上線件數。'),grid.wrapper);
+  const structure=section('上線結構',false,'structure');
+  if(!code)structure.append(structureSection('','全區',true));
+  for(const s of stores)structure.append(structureSection(s.code,s.name,!!code));
+  downloadReadonly({
+    title:'OP系列',scope,period:report.date.slice(0,7)+'-01 ～ '+report.date,cutoff:report.date,
+    metadata:[['來源','OP 劇院遊戲機達成率報表'],['認列範圍','OP 全系列，排除空機']],lead,sections:[progress,structure]
+  });
 };
 function show(value) {
   const selected = report ? $('store').value : value.stores.find(s => s.name === helperRequest)?.code;

@@ -1,13 +1,17 @@
 {
   "profile": "north12-single-html/v1",
   "scope": "Active one-click readonly HTML download routes in this website; historical fixtures, print/PDF and native PNG/XLSX/PPTX are not HTML downloads.",
-  "producers": ["kpi-battle-controller.js", "readonly-dashboard.js", "north12-officer.js", "department-readonly-browser.js", "patrol.html", "tradein-export-ui.mjs", "threec-readonly-export.js"],
+  "producers": ["kpi-battle-controller.js", "readonly-dashboard.js", "north12-officer.js", "department-readonly-browser.js", "patrol.html", "tradein-export-ui.mjs", "threec-readonly-export.js", "store-readonly-export.mjs"],
   "entries": [
     {"id":"battle-kpi","page":"kpi-battle.html","control":"[data-battle-html-export=kpi]","kind":"kpi"},
     {"id":"battle-awards","page":"kpi-battle.html#awards","control":"[data-battle-html-export=awards]","kind":"awards"},
     {"id":"awards-standalone","page":"awards-battle.html","control":"[data-battle-html-export=awards]","kind":"awards"},
     {"id":"report-kpi","page":"index.html","control":"[data-battle-html-export=kpi]","kind":"kpi"},
     {"id":"report-awards","page":"index.html","control":"[data-battle-html-export=awards]","kind":"awards"},
+    {"id":"battle-personal","page":"kpi-battle.html#personal","control":"[data-battle-html-export=personal]","kind":"personal"},
+    {"id":"report-personal","page":"index.html","control":"[data-battle-html-export=personal]","kind":"personal"},
+    {"id":"focus-tasks","page":"kpi-battle.html#focus-tasks","control":"#exportReadonly","kind":"focus-tasks"},
+    {"id":"op-series","page":"op-series.html","control":"#exportReadonly","kind":"op-series"},
     {"id":"store-readonly","page":"readonly-dashboard.html","control":"#store-export","kind":"store"},
     {"id":"officer-renewal","page":"north12-officer.html","control":"#export","kind":"officer"},
     {"id":"department-scores-gold","page":"department-ops.html","control":"#departmentExportHTML","kind":"department"},

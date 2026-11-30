@@ -1,18 +1,15 @@
 (function(root,factory){
   const node=typeof module==='object'&&module.exports;
-  const api=factory(node?require('./offline-html.js'):root.OfflineHtml,node?require('./kpi-battle-controller.js'):root.KpiBattleController);
+  const api=factory(
+    node?require('./offline-html.js'):root.OfflineHtml,
+    node?require('./kpi-battle-controller.js'):root.KpiBattleController,
+    node?require('./readonly-report-layout.js'):root.ReadonlyReportLayout
+  );
   if(node)module.exports=api;
   if(root)root.BattleHtmlExport=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(H,K){
+})(globalThis,function(H,K,L){
   'use strict';
   const e=H.escape,n=K.formatNumber,pct=K.formatPercent,money=K.formatMoney;
-  const value=v=>v==null||v===''?'尚未有資料':n(v);
-  const table=(headers,rows)=>'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+e(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-  const source=d=>table(['戰報日期','發布日期','資料截止','來源檔','統計區間'],[[d.report_date||'未提供',d.report_run_date||d.report_date||'未提供',d.data_as_of_date||d.source_as_of_date||'未提供',d.source_file||'未提供',d.source_date_range||'未提供']]);
-  const css='*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#182333;font:16px/1.65 system-ui,"Microsoft JhengHei",sans-serif}main{max-width:1440px;margin:auto;padding:24px}h1{border-left:5px solid #ff6900;padding-left:16px}section,details{background:white;padding:20px;border:1px solid #dce3ea;border-radius:12px;margin:20px 0}h2{margin-top:0}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #dce3ea;white-space:nowrap}input{font:inherit;padding:8px;max-width:100%}[hidden]{display:none!important}@media(max-width:600px){main{padding:12px}section{padding:12px}}@media print{label,input{display:none}main{max-width:none;padding:0}.scroll{overflow:visible}table{font-size:10px}td,th{white-space:normal;padding:5px}}';
-  function document(title,data,body){
-    return H.create({title,css,body:'<main><h1>'+e(title)+'</h1><p>已授權資料的離線唯讀快照｜匯出 '+e(new Date().toISOString())+'。不會自動更新；持有此檔即可查看，請妥善保管。</p>'+source(data)+'<label>搜尋店點／人員／機款 <input id="search" type="search"></label>'+body+'</main>',script:'const q=document.getElementById("search"),rows=[...document.querySelectorAll("section tbody tr")];q.addEventListener("input",()=>{for(const r of rows)r.hidden=!r.textContent.toLocaleLowerCase().includes(q.value.toLocaleLowerCase());});'});
-  }
   const kpiCss = `
     * { box-sizing: border-box; }
     :root { color-scheme: light; --ink: #202939; --muted: #516074; --line: #d8e0e9; --accent: #b5410c; --soft: #fff5eb; }
@@ -263,18 +260,106 @@
     </main>`;
     return H.create({ title: '北一二B KPI 戰情', css: kpiCss, body: html, script: kpiScript });
   }
+  const missing='尚未有資料';
+  const cell=(text,note='',tone='')=>({text,note,tone});
+  const reportRate=v=>cell(pct(v),'',numeric(v)?(Number(v)>=1?'good':'behind'):'');
+  const eligibility=v=>v==='Y'?cell('可領獎','','good'):v==='N'?cell('未達資格','','bad'):cell(v||missing);
+  const reportChange=(v,unit)=>numeric(v)?(Number(v)>0?'+':'')+n(v)+unit:'';
+  const rateChange=v=>numeric(v)?reportChange(Number(v)*100,' 個百分點'):'';
+  function table(headers,rows,textColumns=[]) {
+    if(!rows.length)return '<p class="note">此區沒有資料。</p>';
+    return '<div class="scroll"><table role="table"><thead role="rowgroup"><tr role="row">'+headers.map((h,i)=>
+      '<th scope="col" role="columnheader"'+(textColumns.includes(i)?' class="text-col"':'')+'>'+e(h)+'</th>').join('')+
+      '</tr></thead><tbody role="rowgroup">'+rows.map(row=>'<tr role="row">'+row.map((v,i)=>{
+        const {text,note,tone}=typeof v==='object'&&v!==null?v:cell(v);
+        return '<td role="cell" data-label="'+e(headers[i])+'"'+(textColumns.includes(i)?' class="text-col text-wide"':'')+'>'+
+          (tone?'<span class="'+e(tone)+'">'+e(text)+'</span>':e(text))+(note?'<small>'+e(note)+'</small>':'')+'</td>';
+      }).join('')+'</tr>').join('')+'</tbody></table></div>';
+  }
+
+  const tiles=items=>'<dl class="metrics">'+items.map(([label,value,tone])=>
+    '<div class="metric"><dt>'+e(label)+'</dt><dd><strong'+(tone?' class="'+e(tone)+'"':'')+'>'+e(value)+'</strong></dd></div>'
+  ).join('')+'</dl>';
+  const section=(id,title,body)=>'<section id="'+id+'"><h2>'+e(title)+'</h2>'+body+'</section>';
+  const detail=(title,body,open=false)=>'<details'+(open?' open':'')+'><summary>'+e(title)+'</summary>'+body+'</details>';
+  const paragraph=text=>'<p class="note">'+e(text)+'</p>';
+  function reportDocument(title,data,links,body,lead,note,metadata=[],scope='北一二B'){
+    return L.create({title,scope,cutoff:data.data_as_of_date||data.source_as_of_date||'未提供',
+      period:data.source_date_range||'未提供',metadata:[
+        ...metadata,
+        ['來源檔',data.source_file||'未提供'],
+        ['戰報日期',data.report_date||'未提供'],
+        ['發布日期',data.report_run_date||data.report_date||'未提供']
+      ],links,body,lead,note});
+  }
+
+  function metrics(rows) {
+    return table(['店點／人員','指標','實績','目標','達成率','日均差異','較前日'],rows.flatMap(row=>
+      Object.entries(row.metrics||{}).map(([key,m])=>[
+        row.name?row.name+'｜'+storeName(row):storeName(row),key,n(m?.actual),n(m?.target),reportRate(m?.rate),n(m?.daily_gap),rateChange(m?.dod)||'—'
+      ])),[1]);
+  }
+
+  function orderedPeople(people) {
+    return [...people].sort(byRate('overall_rate'));
+  }
+  function personalSections(people) {
+    const stores=[...new Set(people.map(r=>r.store))];
+    const performance=table(['姓名','店點','職類','總達成率','KPI 排名','保險搭售率'],people.map(r=>[
+      r.name,storeName(r),r.role||r.category||'—',
+      cell(pct(r.overall_rate),rateChange(r.overall_rate_dod),reportRate(r.overall_rate).tone),
+      cell(n(r.rank),reportChange(r.rank_dod,' 名')),pct(r.insurance_attach_rate)
+    ]));
+    const awards=table(['姓名','店點','實際獎金','推估獎金','台獎排名','領獎資格'],people.map(r=>[
+      r.name,storeName(r),money(r.phone_award_actual),money(r.phone_award_projected),n(r.phone_award_rank),eligibility(r.phone_award_eligible)
+    ]));
+    const details=stores.map(store=>detail(store,metrics(people.filter(r=>r.store===store)),stores.length===1)).join('');
+    return section('performance','個績排名',performance)+section('personal-awards','個人台獎',awards)+
+      section('personal-metrics','個人全部 KPI 指標',details||paragraph('此範圍沒有個人明細。'));
+  }
+  const personalLinks=[['performance','個績排名'],['personal-awards','個人台獎'],['personal-metrics','個人 KPI 明細']];
+  const kpiNote=data=>data.supplement_status||'缺項沿用來源的尚未有資料狀態。';
+
+  function buildPersonal(data,{store='all',role='all'}={}){
+    if(!Array.isArray(data?.personal))throw Error('個績來源尚未核對');
+    const people=orderedPeople(data.personal.filter(r=>(store==='all'||r.store===store)&&(role==='all'||r.category===role)));
+    const filters=[['店點範圍',store==='all'?'全部店點':storeName({store})],['職類篩選',role==='all'?'全部職類':role]];
+    const scope=['北一二B',store==='all'?'':filters[0][1],role==='all'?'':role].filter(Boolean).join(' ｜ ');
+    const ranked=people.filter(r=>numeric(r.rank)).length;
+    return reportDocument('個績排名',data,personalLinks,personalSections(people),
+      tiles([['匯出人數',people.length+' 人'],['已有 KPI 排名',ranked+' 人']]),
+      '姓名沿用來源遮罩。'+kpiNote(data),filters,scope);
+  }
+
   function buildAwards(data){
     if(!data?.supervisor||!data.overall||!Array.isArray(data.stores)||!data.stores.length)throw Error('台獎來源尚未核對');
-    const units=[data.overall,...data.stores];
-    const award=r=>[money(r.actual_total),money(r.projected),value(r.rank),r.award??'尚未有資料'];
-    const eligibleKnown=data.stores.every(r=>r.award&&['Y','N'].includes(r.award.award)),eligible=data.stores.filter(r=>r.award?.award==='Y').length;
-    let body='<section><h2>台獎摘要</h2>'+table(['重點機款','店點及整體列數','有領獎店','未領獎店'],[[value(data.phone_items),value(data.store_rows),eligibleKnown?value(eligible):'尚未有資料',eligibleKnown?value(data.stores.length-eligible):'尚未有資料']])+'</section><section><h2>督導區台獎</h2>'+table(['實際獎金','推估獎金','排名','領獎資格'],[award(data.supervisor)])+'</section><section><h2>區／店獎金</h2>'+table(['店點','實際獎金','推估獎金','排名','領獎資格'],units.map(r=>[r.store,...award(r.award||{})]))+'</section>';
-    for(const [i,r] of units.entries()){
+    const units=[{...data.overall,store:data.overall.store||'北一二B整體'},...data.stores];
+    const award=r=>[money(r.actual_total),money(r.projected),n(r.rank),eligibility(r.award)];
+    const [actual,projected,rank,status]=award(data.supervisor);
+    const eligible=data.stores.filter(r=>r.award?.award==='Y').length;
+    const eligibleKnown=data.stores.every(r=>['Y','N'].includes(r.award?.award));
+    const lead=tiles([['督導區實際獎金',actual],['督導區推估獎金',projected],['督導區排名',rank],['督導區領獎資格',status.text,status.tone]]);
+    const storeAward=section('store-awards','區／店獎金',
+      paragraph('重點機款 '+n(data.phone_items)+' 項｜店點及整體 '+n(data.store_rows)+' 列｜有領獎店 '+n(eligibleKnown?eligible:null)+
+        '｜未領獎店 '+n(eligibleKnown?data.stores.length-eligible:null))+
+      table(['店點','實際獎金','推估獎金','排名','領獎資格'],units.map(r=>[storeName(r),...award(r.award||{})])));
+    const priorities=units.map((r,i)=>detail(storeName(r),
+      table(['機款','實際','目標','達成率','差異','增加獎金','下一獎階'],(r.priorities||[]).map(m=>[
+        m.display_name,n(m.actual),n(m.target),reportRate(m.rate),n(m.difference??m.gap),money(m.incremental_award),m.next_label||'—'
+      ])),i===0)).join('');
+    const models=units.map((r,i)=>{
       if(!Array.isArray(r.items))throw Error('台獎機款明細尚未核對');
       const district=i===0;
-      body+='<section><h2>'+e(r.store)+'｜'+(district?'督導80%／100%':'店長50%／100%')+'</h2>'+table(['機款','實際','目標','達成率','差異','門檻目標',district?'80%獎金':'50%獎金','100%獎金'],r.items.map(m=>[m.display_name,value(m.actual),value(m.target),pct(m.rate),value(m.difference??m.gap),value(m.threshold_target),money(district?m.district_reward_80:m.store_reward_50),money(district?m.district_reward_100:m.store_reward_100)]))+'<h3>原前三優先機款</h3>'+table(['機款','實際','目標','達成率','差異','增加獎金','下一獎階'],(r.priorities||[]).map(m=>[m.display_name,value(m.actual),value(m.target),pct(m.rate),value(m.difference??m.gap),money(m.incremental_award),m.next_label||'—']))+'</section>';
-    }
-    return document('台獎｜北一二B',data,body);
+      return detail(storeName(r)+'｜'+(district?'督導 80%／100%':'店長 50%／100%'),
+        table(['機款','實際','目標','達成率','差異','門檻目標',district?'80% 獎金':'50% 獎金','100% 獎金'],r.items.map(m=>[
+          m.display_name,n(m.actual),n(m.target),reportRate(m.rate),n(m.difference??m.gap),n(m.threshold_target),
+          money(district?m.district_reward_80:m.store_reward_50),money(district?m.district_reward_100:m.store_reward_100)
+        ])));
+    }).join('');
+    const links=[['priorities','優先追分機款'],['store-awards','區／店獎金'],['models','全部機款']];
+    const body=section('priorities','優先追分機款',paragraph('沿用台獎報表各區／店的前三優先機款。')+priorities)+
+      storeAward+section('models','全部機款明細',models);
+    return reportDocument('台獎戰情',data,links,body,lead);
   }
-  return Object.freeze({buildKpi,buildAwards});
+  return Object.freeze({buildKpi,buildPersonal,buildAwards});
 });

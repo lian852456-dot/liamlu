@@ -492,6 +492,8 @@
     const state = { data: null, conversion: null, view: 'stores', profile: null, adminSecret: '', loading: false, store: '', metricGroup: 'all' };
     function updateNotice(message) {
       const compactRefresh=doc.querySelector('.compact-refresh');if(compactRefresh)compactRefresh.disabled=!state.data||state.loading;
+      const personalExport=doc.querySelector('[data-battle-html-export="personal"]');
+      if(personalExport)personalExport.disabled=!state.data||state.loading;
       for (const id of ['kpiBattleContent','awardsBattleContent']) {
         const content=doc.getElementById(id);if(!content)continue;
         let notice=doc.getElementById(id+'ReadStatus');
@@ -508,19 +510,33 @@
           const kind=id==='kpiBattleContent'?'kpi':'awards',data=kind==='kpi'?state.data:getAwardsData();
           if(data){
             const exportButton=doc.createElement('button');exportButton.type='button';exportButton.textContent=kind==='kpi'?'一鍵匯出 KPI HTML':'一鍵匯出台獎 HTML';exportButton.disabled=state.loading;exportButton.dataset.battleHtmlExport=kind;
-            exportButton.addEventListener('click',()=>{
-              try{
-                win.PortalLogout?.assertActive();
-                if(state.loading||doc.hidden||!state.data||!state.profile||!(privateDashboardSessionEmployeeId()||win.DashboardB?.active()))throw Error('請先完成登入與資料核對。');
-                const current=kind==='kpi'?state.data:getAwardsData();if(!current)throw Error('來源已清除，請重新讀取。');
-                const html=kind==='kpi'?win.BattleHtmlExport.buildKpi(current):win.BattleHtmlExport.buildAwards(current);
-                win.OfflineHtml.download(html,'北一二B_'+(kind==='kpi'?'KPI個績':'台獎')+'_'+String(current.data_as_of_date||current.report_date||'快照')+'.html',doc);
-                text.textContent='HTML 已交給瀏覽器下載，包含目前已授權的完整明細，可離線開啟。';
-              }catch(error){text.textContent='匯出停止：'+error.message;}
-            });notice.append(exportButton);
+            exportButton.addEventListener('click',()=>exportReport(kind));notice.append(exportButton);
           }
         }
 
+      }
+    }
+
+    function exportReport(kind) {
+      const contentId=kind==='awards'?'awardsBattleContent':'kpiBattleContent';
+      const status=doc.querySelector('#'+contentId+'ReadStatus [role="status"]');
+      try {
+        win.PortalLogout?.assertActive();
+        if(state.loading||doc.hidden||!state.data||!state.profile||!(privateDashboardSessionEmployeeId()||win.DashboardB?.active()))throw Error('請先完成登入與資料核對。');
+        const current=kind==='awards'?getAwardsData():state.data;
+        if(!current)throw Error('來源已清除，請重新讀取。');
+        const exporter=win.BattleHtmlExport;
+        const filters={
+          store:doc.getElementById('kpiBattlePersonalStore')?.value,
+          role:doc.getElementById('kpiBattlePersonalRole')?.value
+        };
+        const html=kind==='personal'?exporter.buildPersonal(current,filters):
+          kind==='awards'?exporter.buildAwards(current):exporter.buildKpi(current);
+        const label={kpi:'KPI個績',personal:'個績排名',awards:'台獎'}[kind];
+        win.OfflineHtml.download(html,'北一二B_'+label+'_'+String(current.data_as_of_date||current.report_date||'快照')+'.html',doc);
+        if(status)status.textContent='HTML 已交給瀏覽器下載，可離線開啟。';
+      }catch(error){
+        if(status)status.textContent='匯出停止：'+error.message;
       }
     }
 
@@ -840,6 +856,7 @@
           <label>店點<select id="kpiBattlePersonalStore"><option value="all">全部店點</option>${storeOptions.map(value => `<option value="${value}" ${value === store ? 'selected' : ''}>${displayStoreName(value)}</option>`).join('')}</select></label>
           <label>職類<select id="kpiBattlePersonalRole"><option value="all">全部職類</option>${roleOptions.map(value => `<option value="${value}" ${value === role ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
           <span class="kpi-battle-note">共 ${rows.length} 人｜姓名已遮罩</span>
+          ${win.BattleHtmlExport?.buildPersonal&&win.OfflineHtml?'<button type="button" data-battle-html-export="personal"'+(state.loading?' disabled':'')+'>一鍵匯出個績 HTML</button>':''}
         </div></div>
         <div class="card personal-kpi-card"${compact ? '' : ' style="padding:14px 10px;"'}><div class="table-wrap"><table class="personal-kpi-table" role="table" aria-label="個績排名">
           <thead role="rowgroup"><tr role="row">${columns.map((label, index) => `<th scope="col" role="columnheader"${index === 0 ? ' style="text-align:left"' : ''}>${label}</th>`).join('')}</tr></thead>
@@ -929,7 +946,7 @@
         updateNotice(retain?`更新失敗，仍顯示上次資料（${state.data.fetchedAt}），請稍後手動更新。`:undefined);
       } finally {
         state.loading=false;
-        for(const id of ['kpiBattleContentReadStatus','awardsBattleContentReadStatus'])doc.getElementById(id)?.querySelectorAll('button').forEach(button=>button.removeAttribute('disabled'));
+        doc.querySelectorAll('#kpiBattleContentReadStatus button, #awardsBattleContentReadStatus button, [data-battle-html-export="personal"]').forEach(button=>button.removeAttribute('disabled'));
       }
     }
 
@@ -1021,6 +1038,10 @@
     }
 
     function handleClick(event) {
+      if(event.target.closest('[data-battle-html-export="personal"]')){
+        exportReport('personal');
+        return;
+      }
       const detail=event.target.closest('[data-kpi-detail-tab]');
       if(detail){state.metricGroup=detail.dataset.kpiDetailTab;render();return;}
       const actionElement = event.target.closest('[data-private-dashboard-action]');
