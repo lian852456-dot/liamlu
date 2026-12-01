@@ -37,6 +37,20 @@ async function start(page,{intercept,seed=false,bytes=csv()}={}){
  return {runtime,calls,responses,source,prepare};
 }
 
+test('an invalid SAR74 date range explains the correction before any admin request',async({page})=>{
+ const {calls,runtime,prepare}=await start(page);
+ const invalid=Buffer.from(csv().toString('utf8').replace('115/10/01 - 115/10/07','115/10/02 - 115/10/07'));
+ await prepare(invalid);await page.locator('#previewUpload').click();
+ await expect(page.locator('#uploadMessage')).toContainText('2026-10-02 ～ 2026-10-07 未從月首開始，請改為 2026-10-01 ～ 2026-10-07');
+ await expect(page.locator('#publishUpload')).toBeDisabled();
+ expect(calls).not.toContain('tradein_performance_preview');
+
+ await prepare();await page.locator('#previewUpload').click();
+ await expect(page.locator('#uploadMessage')).toContainText('預覽核對完成');
+ await expect(page.locator('#publishUpload')).toBeEnabled();
+ expect(runtime.writes).toEqual([]);
+});
+
 test('preview recovers from a transient HTTP 404 before enabling sync',async({page})=>{
  let failed=false;
  const {calls,runtime,prepare}=await start(page,{intercept:async({route,payload})=>{
