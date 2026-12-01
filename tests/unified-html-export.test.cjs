@@ -64,9 +64,23 @@ test('trade-in trends use reconciled store days, preserve verified zeroes and re
  inspect(html);
  assert.ok(html.includes('萬大｜11/03｜2 台'));
  assert.ok(!html.includes('DO_NOT_EXPORT_ID'));
+ assert.match(html,/店點累計回收進度/);
+ assert.match(html,/store-column-actual" style="height:0%"/);
+ assert.match(html,/尚缺 3 台/);
+ assert.match(html,/<details class="store-trend-details"><summary>查看各店日動能/);
+ const pending=R.createTradeinHtml({...all,storeTrend:null,stores:[
+  {store:'萬大',actual:null,target:3},{store:'杭州南',actual:4,target:3},{store:'三創',actual:2,target:null}
+ ]});
+ assert.equal((pending.match(/class="store-column-actual"/g)||[]).length,2);
+ assert.equal((pending.match(/class="store-column-marker"/g)||[]).length,2);
+ assert.match(pending,/133\.3%/);
+ assert.match(pending,/超標 1 台/);
+ assert.match(pending,/差距待核/);
  assert.deepEqual(E.buildExportModel(context,'current',rules).storeTrend.series,[{store:'萬大',daily:[0,2,0]}]);
  assert.equal(E.buildExportModel({...context,countFilterLabel:'回收 1 筆'},'current',rules).storeTrend,null);
- assert.equal(E.buildExportModel(context,'all',{...rules,selectedDate:'2026-11-03'}).storeTrend,null);
+ const singleDay=E.buildExportModel(context,'all',{...rules,selectedDate:'2026-11-03'});
+ assert.equal(singleDay.storeTrend,null);
+ assert.doesNotMatch(R.createTradeinHtml(singleDay),/id="store-progress-title"/);
  const legacy={...context,storeDaySource:{...context.storeDaySource,stores:storeSummaries}};
  assert.deepEqual(E.buildExportModel(legacy,'all',rules).storeTrend.series,[
   {store:'萬大',daily:null},{store:'杭州南',daily:[1,0,0]},{store:'三創',daily:[0,0,0]}

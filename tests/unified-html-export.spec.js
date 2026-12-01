@@ -66,9 +66,26 @@ test('trade-in HTML includes all rows while reminder is concise; month change di
  try{
   const exported=await offline.newPage(),offlineErrors=[];
   exported.on('pageerror',error=>offlineErrors.push(error.message));
-  const file=info.outputPath('tradein-trend-offline.html');await d.saveAs(file);
+  const file=info.outputPath('tradein-progress-offline.html');await d.saveAs(file);
   await exported.goto(require('node:url').pathToFileURL(file).href);
+  const chart=exported.getByRole('region',{name:'九店累計回收進度'});
   const trend=exported.locator('#trend'),daily=trend.locator('[data-trend-pane="daily"]'),total=trend.locator('[data-trend-pane="cumulative"]');
+  await expect(chart.getByRole('listitem')).toHaveCount(9);
+  const wanda=chart.getByRole('listitem').filter({hasText:'萬大'});
+  await expect(wanda.locator('.store-column-label')).toHaveText('累計回收 3 台');
+  await expect(wanda.locator('.store-column-actual')).toBeVisible();
+  await expect(wanda).toContainText('目標 18 台');
+  await expect(wanda).toContainText('16.7%');
+  await expect(wanda).toContainText('尚缺 15 台');
+  const readColumns=()=>chart.locator('.store-columns').evaluate(list=>getComputedStyle(list).gridTemplateColumns.split(' ').length);
+  expect(await readColumns()).toBe(3);
+  await expect(trend).toBeHidden();
+  await chart.screenshot({path:info.outputPath('tradein-columns-390.png')});
+  await exported.setViewportSize({width:1280,height:900});
+  expect(await readColumns()).toBe(9);
+  await chart.screenshot({path:info.outputPath('tradein-columns-1280.png')});
+  await exported.setViewportSize({width:390,height:900});
+  await exported.getByText('查看各店日動能',{exact:true}).click();
   await expect(trend.getByRole('checkbox')).toHaveCount(9);
   await expect(daily.locator('svg g[data-trend-series]:visible')).toHaveCount(9);
   await trend.getByRole('button',{name:'清除',exact:true}).click();
@@ -84,9 +101,6 @@ test('trade-in HTML includes all rows while reminder is concise; month change di
   expect(offlineErrors).toEqual([]);
   await trend.getByRole('button',{name:'全選',exact:true}).click();
   await trend.getByRole('button',{name:'每日回收',exact:true}).click();
-  await exported.screenshot({path:info.outputPath('tradein-trend-390.png'),fullPage:true});
-  await exported.setViewportSize({width:1280,height:900});
-  await exported.screenshot({path:info.outputPath('tradein-trend-1280.png'),fullPage:true});
  }finally{await offline.close();}
  await page.setViewportSize({width:390,height:900});await page.locator('#reminderPreview').evaluate(el=>el.open=true);await page.screenshot({path:info.outputPath('tradein-live-reminder-390.png'),fullPage:true});
  await page.locator('#periodMonth').fill('2026-11');await page.locator('#periodMonth').dispatchEvent('change');await expect(page.locator('#reminderText')).toHaveValue('');await expect(page.locator('#downloadReminderHtml')).toBeDisabled();expect(errors).toEqual([]);

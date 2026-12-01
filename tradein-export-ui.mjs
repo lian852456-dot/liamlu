@@ -1,5 +1,5 @@
 import {parsePriceSource,buildPriceTop3} from './tradein-price-top3.mjs?v=20261105-1';
-import {reminderBrief,createTradeinHtml} from './tradein-reminder.mjs?v=20261120-store-trend';
+import {reminderBrief,createTradeinHtml} from './tradein-reminder.mjs?v=20261201-store-columns';
 import {rulesForMonth,hasMonthlySource,buildExportModel,reminderText,createReminderCanvas,createXlsx} from './tradein-export-core.mjs?v=20261120-store-trend';
 import {copyReminderText} from './tradein-clipboard.mjs?v=20261010-copy-recovery-1';
 const $=id=>document.getElementById(id);
