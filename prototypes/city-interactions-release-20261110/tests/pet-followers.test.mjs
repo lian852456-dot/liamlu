@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { GameStore } from '../runtime/core/game-store.mjs';
+import { Presence } from '../runtime/core/presence.mjs';
 
 test('legacy follow selection expands to all owned pets and survives restart', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pet-followers-'));
@@ -63,8 +64,45 @@ test('followers find distinct positions even when a wall blocks the trail behind
       assert.ok(Math.hypot(point.x - other.x, point.z - other.z) >= 1.2);
     }
   }
+  for (let i = 0; i < 20; i++) {
+    group.select(structuredClone({ followers }));
+    group.update(frame);
+  }
+  assert.equal(group.state().created, 4);
+  assert.equal(group.state().disposed, 0);
   group.select({ followers: followers.slice(1) });
   assert.equal(group.state().activeModels, 3);
   group.select(null);
   assert.equal(group.state().disposed, 4);
+});
+
+test('presence resolves each visible pet selection once per tick and refreshes it next tick', () => {
+  const ids = ['a', 'b', 'c', 'd', 'home'];
+  const reads = [];
+  let revision = 1;
+  const messages = new Map();
+  const presence = {
+    clients: new Map(ids.map(uid => [uid, { uid, token: uid, ws: { readyState: 1 } }])),
+    playground: { snapshot: () => ({ players: [] }) },
+    position: uid => ({ scene: uid === 'home' ? 'home' : 'outdoor', zone: 'jiuquan', x: 0, z: 0 }),
+    store: {
+      authenticate() {},
+      user: id => ({ id }),
+      get: () => ({ version: 0 }),
+      petCompanion(id) { reads.push(id); return { revision }; }
+    },
+    now: () => 4000,
+    send: (client, snapshot) => messages.set(client.uid, snapshot)
+  };
+  for (revision = 1; revision <= 2; revision++) {
+    reads.length = 0;
+    messages.clear();
+    Presence.prototype.tick.call(presence);
+    assert.deepEqual(reads.sort(), ['a', 'b', 'c', 'd']);
+    for (const uid of ids.slice(0, 4)) {
+      const seen = messages.get(uid).nearby;
+      assert.equal(seen.length, 3);
+      assert.ok(seen.every(peer => peer.id !== 'home' && peer.petCompanion.revision === revision));
+    }
+  }
 });

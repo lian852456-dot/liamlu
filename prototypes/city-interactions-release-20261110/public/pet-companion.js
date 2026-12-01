@@ -1,14 +1,22 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.CozyPetCompanion=api;})(typeof window==='undefined'?null:window,function(){'use strict';
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
  function createFollower({makePet,nav}){
-  let selected=null,model=null,trail=[],lastOwner=null,sceneKey='',position=null,created=0,disposed=0,lastRepath=-Infinity,detour=[];
-  function reset(){if(model){model.dispose?.();model=null;disposed++;}trail=[];detour=[];position=null;lastOwner=null;sceneKey='';}
+  let selected=null,model=null,trail=[],trailLength=0,lastOwner=null,sceneKey='',position=null,created=0,disposed=0,lastRepath=-Infinity,detour=[];
+  function reset(){
+   if(!model)return;
+   model.dispose?.();model=null;disposed++;
+   trail=[];trailLength=0;detour=[];position=null;lastOwner=null;sceneKey='';
+  }
+  function dropTrailHead(){
+   const first=trail.shift();
+   trailLength=trail.length>1?Math.max(0,trailLength-distance(first,trail[0])):0;
+  }
   function select(value){
    if(model && selected?.variant!==value.variant)model.setVariant?.(value.variant||null);
    if(model && selected?.accessoryStyle!==value.accessoryStyle)model.setAccessory?.(value.accessoryStyle||null);
    selected=value;
   }
-  function update({scene,zone,owner,heading=0,dt=0,phase=0,active=true,obstacles,bounds,speed=3.4,now=0,occupied=[]}){
+  function update({scene,zone,heading=0,dt=0,phase=0,active=true,obstacles,bounds,speed=3.4,now=0},owner,occupied){
    if(!selected||!active){if(model)reset();return;}const key=scene+':'+zone;if(model&&sceneKey!==key)reset();
    if(!model){
     position={x:owner.x,z:owner.z};
@@ -23,9 +31,16 @@
      }
     }
     model=makePet(selected.kind,selected.variant,selected.artVersion);created++;model.setVariant?.(selected.variant||null);model.setAccessory?.(selected.accessoryStyle||null);sceneKey=key;lastOwner={...owner};trail=[{...owner}];}
-   if(distance(lastOwner,owner)>.23){trail.push({x:owner.x,z:owner.z});lastOwner={...owner};if(trail.length>64)trail.shift();}
-   const arc=()=>trail.reduce((total,p,i)=>total+distance(i?trail[i-1]:position,p),0);let length=arc(),moved=0;
-   if(length>1.38&&trail.length){let target=detour[0]||trail[0];while(trail.length>1&&distance(position,trail[0])<.16){trail.shift();target=detour[0]||trail[0];}
+   const ownerStep=distance(lastOwner,owner);
+   if(ownerStep>.23){
+    lastOwner={x:owner.x,z:owner.z};
+    trail.push(lastOwner);
+    trailLength+=ownerStep;
+    if(trail.length>64)dropTrailHead();
+   }
+   const length=trailLength+distance(position,trail[0]);
+   let moved=0;
+   if(length>1.38){let target=detour[0]||trail[0];while(trail.length>1&&distance(position,trail[0])<.16){dropTrailHead();target=detour[0]||trail[0];}
     const d=distance(position,target),step=Math.min(Math.max(0,length-1.32),Math.max(0,Math.min(dt,.05))*Math.min(12,speed+1.6),d);if(d>.001&&step>.001){const next=nav.move(position,{x:(target.x-position.x)/d*step,z:(target.z-position.z)/d*step},obstacles,bounds);moved=distance(position,next);if(moved>.001){heading=Math.atan2(next.x-position.x,next.z-position.z);position=next;}else if(now-lastRepath>1200){lastRepath=now;detour=nav.route(position,trail[0],obstacles,bounds).slice(0,24);}if(detour.length&&distance(position,detour[0])<.16)detour.shift();}
    }
    model.group.visible=distance(position,owner)<14;model.group.position.set(position.x,.02,position.z);if(moved>.001)model.group.rotation.y=heading;model.animate?.(phase,moved>.001);model.group.position.y+=.025;
@@ -50,11 +65,14 @@
    }
    flock=next;
   }
+  const occupied=[];
   function update(frame){
+   if(!flock.size)return;
    let owner=frame.owner;
-   const occupied=[owner];
+   occupied.length=0;
+   occupied.push(owner);
    for(const follower of flock.values()){
-    follower.update({...frame,owner,occupied});
+    follower.update(frame,owner,occupied);
     owner=follower.position||owner;
     occupied.push(owner);
    }

@@ -236,7 +236,7 @@
     } else if (app.room.status === 'settled') {
       inviteStatus.textContent = '這一局已由裁判結算。';
     } else {
-      inviteStatus.textContent = '這個房間已取消。';
+      inviteStatus.textContent = app.room.reason==='DISCONNECT_TIMEOUT'?'連線中斷超過 20 秒，本場已取消。':'這個房間已取消。';
     }
     renderScoreboard();
     renderActions();

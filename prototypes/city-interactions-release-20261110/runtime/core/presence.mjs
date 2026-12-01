@@ -151,6 +151,7 @@ export class Presence {
  }
  tick(){
   const playground=this.playground.snapshot().players;
+  const petsThisTick=new Map();
   for(const c of this.clients.values()){
    try{this.store.authenticate(c.token)}catch{c.ws.close(1008,'SESSION_EXPIRED');continue;}
    const own=this.position(c.uid),nearby=[],coarse=[];
@@ -159,7 +160,10 @@ export class Presence {
     let u;try{this.store.authenticate(other.token);u=this.store.user(other.uid)}catch{continue;}
     const pose=this.position(other.uid);if(own.scene==='home'||pose.scene==='home')continue;const base={id:u.id,nickname:u.nickname,scene:pose.scene,zone:pose.zone};
     const near=own.scene===pose.scene&&(own.scene==='indoor'?own.zone===pose.zone:distance(own,pose)<=R.nearRadius);
-    if(near)nearby.push({id:u.id,nickname:u.nickname,character:u.character,skin:u.skin,hair:u.hair,outfit:u.outfit,car:u.car,petCompanion:this.store.petCompanion(u.id),...(u.avatarPreset?{avatarPreset:u.avatarPreset}:{}),pose});else coarse.push(base);
+    if(near){
+     if(!petsThisTick.has(u.id))petsThisTick.set(u.id,this.store.petCompanion(u.id));
+     nearby.push({id:u.id,nickname:u.nickname,character:u.character,skin:u.skin,hair:u.hair,outfit:u.outfit,car:u.car,petCompanion:petsThisTick.get(u.id),...(u.avatarPreset?{avatarPreset:u.avatarPreset}:{}),pose});
+    }else coarse.push(base);
    }
    const spaceVersion=own.scene==='forest'?0:(this.store.get('SELECT version FROM spaces WHERE id=?',own.scene==='home'?'home:'+c.uid:'store:'+own.zone)?.version||0);
    const payload={type:'snapshot',nearby,coarse,zone:own.zone,spaceVersion,...(own.scene==='forest'?{playground}:{}),...(this.supervisor?{supervisor:this.supervisor.snapshot()}:{})},key=JSON.stringify(payload);

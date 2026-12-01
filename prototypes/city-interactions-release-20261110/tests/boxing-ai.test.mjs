@@ -75,6 +75,8 @@ test('invalid levels, AI losses, cancellations and disconnects do not earn prize
   assert.equal(call('cancel',{roomId:cancel.id,requestId:randomUUID()}).room.status,'cancelled');
   const disconnect=start();
   advance(64000);
+  // On waking, the browser can send a heartbeat before its state poll.
+  beat();
   assert.equal(call('state?roomId='+disconnect.id).room.reason,'DISCONNECT_TIMEOUT');
   assert.deepEqual(store.wallet(uid),before);
 });
