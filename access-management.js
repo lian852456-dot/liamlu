@@ -8,7 +8,7 @@
  async function rpc(action,args={}){const response=await fetch(OWNER,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,adminSecret:secret,...args}),signal:controller.signal});const data=await response.json();if(!response.ok||data.status==='error')throw Error('管理者驗證或操作未通過；請確認狀態後再試。');return data;}
  const cell=text=>{const e=document.createElement('td');e.textContent=text;return e;};
  function button(label,run){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;return b;}
- async function operate(question,action,args){if(!confirm(question))return;const expected=epoch;document.querySelectorAll('#management button').forEach(b=>b.disabled=true);try{await rpc(action,args);if(expected!==epoch)return;await load();message('操作完成，已重新讀回。');}catch(e){if(expected===epoch){message(e.message);$('management').hidden=true;}}}
+ async function operate(question,action,args){if($('save-password').disabled||!confirm(question))return;const expected=epoch;document.querySelectorAll('#management button').forEach(b=>b.disabled=true);try{await rpc(action,args);if(expected!==epoch)return;await load();message('操作完成，已重新讀回。');}catch(e){if(expected===epoch){message(e.message);$('management').hidden=true;}}finally{if(expected===epoch)$('save-password').disabled=false;}}
  async function load(){const expected=epoch;const [data,pending]=await Promise.all([rpc('employee_admin_list'),rpc('private_admin_requests')]);if(expected!==epoch)return;
  passwordEpoch=data.passwordEpoch;$('password-version').textContent='目前密碼版本：'+passwordEpoch;
  const stamp=n=>new Date(n).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'});$('roster-status').textContent='名冊同步：'+stamp(data.roster.updatedAt)+'｜授權到期：'+stamp(data.roster.validUntil)+(data.roster.expired?'（已到期，需完成正式名冊同步）':'');
@@ -23,7 +23,7 @@
  $('requests').replaceChildren();for(const r of pending.requests||[]){const row=document.createElement('p');row.textContent=r.employeeId+'／'+r.requestedAt+' ';row.append(button('核准原通道裝置',()=>operate('核准這筆原員編通道裝置申請？','private_admin_approve',{requestId:r.requestId})));$('requests').append(row);}if(!(pending.requests||[]).length)$('requests').textContent='目前沒有待審核申請。';$('management').hidden=false;}
  $('unlock').onsubmit=async event=>{event.preventDefault();const value=$('secret').value;lock();secret=value;controller=new AbortController();const expected=epoch;message('驗證中…');try{await load();if(expected===epoch)message('已驗證，資料已讀回。');}catch(e){if(expected===epoch){lock();message(e.message);}}};$('lock').onclick=()=>{lock();message('管理區已鎖定。');};window.addEventListener('pagehide',lock);
  $('change-password').onsubmit=async event=>{
- event.preventDefault();let value=$('new-password').value;
+ event.preventDefault();if($('save-password').disabled)return;let value=$('new-password').value;
  if(value.length<10||value.length>128||value!==$('confirm-password').value){$('password-message').textContent='請輸入 10～128 個字元，兩次密碼必須相同。';value='';return;}
  if(!Number.isSafeInteger(passwordEpoch)||passwordEpoch<1){clearPasswords();value='';$('password-message').textContent='請重新驗證管理者後再變更。';return;}
  if(!confirm('確定變更全體同仁指定密碼？所有既有密碼登入將立即失效，裝置綁定與停權設定保留。')){value='';return;}
