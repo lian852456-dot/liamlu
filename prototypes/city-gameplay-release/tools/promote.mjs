@@ -205,6 +205,11 @@ export async function promote({live,stage,bundle,timeoutMs=45000,signal}){
           if(records.some(p=>Number.isInteger(p)&&p>1&&alive(p)))await stop(identity());
         }
         await stopped();active();
+        const modified=new Set(changed);
+        for(const [f,sums] of files){
+          assert(sha(read(path.join(live,f)))===(modified.has(f)?sums.after:sums.before),'Concurrent edit during rollback: '+f);
+          assert(sha(read(path.join(backupDir,f)))===sums.before,'Backup changed: '+f);
+        }
         for(const f of [...changed].reverse()){
           const sums=files.get(f),bytes=read(path.join(backupDir,f));
           assert(sha(bytes)===sums.before,'Backup changed: '+f);
