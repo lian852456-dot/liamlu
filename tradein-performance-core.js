@@ -271,7 +271,10 @@ var TradeinPerformanceCore = (function () {
     const header=rows.slice(0,h).flat().join(' '),ranges=Array.from(header.matchAll(/(\d{3}\/\d{2}\/\d{2})\s*-\s*(\d{3}\/\d{2}\/\d{2})/g));
     if(ranges.length!==1)throw new Error('SAR74 查詢期間缺漏或不唯一');
     const start=roc(ranges[0][1]),end=roc(ranges[0][2]),period=monthPeriod(start.slice(0,7));
-    if(start!==period.start || end<start || end>period.end)throw new Error('SAR74 必須為選定月首日起的單月查詢期間');
+    const range=start+' ～ '+end;
+    if(end<start)throw new Error('SAR74 查詢期間 '+range+' 的迄日早於起日，請重新匯出');
+    if(end>period.end)throw new Error('SAR74 查詢期間 '+range+' 跨月，請分月匯出，每份從該月 1 日開始');
+    if(start!==period.start)throw new Error('SAR74 查詢期間 '+range+' 未從月首開始，請改為 '+period.start+' ～ '+end+' 後重新匯出');
     const printed=header.match(/(\d{2})年(\d{2})月(\d{2})日\s+(\d{2}):(\d{2})/);
     const statusAsOf=printed?date('20'+printed[1]+'-'+printed[2]+'-'+printed[3]):end;
     if(statusAsOf<end || printed&&(Number(printed[4])>23||Number(printed[5])>59))throw new Error('SAR74 列印／取消核對日期無效');

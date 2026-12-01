@@ -80,11 +80,19 @@ test('synthetic cancellation merges against the same recycler key without subtra
  const p=C.parseSar74(csv([row(1),row(2,{11:'SYN-REC-1',17:'000SYN-ORDER-1',26:'1151008'})]));
  const s=build(p);assert.equal(s.summary.total_units,0);assert.equal(s.summary.cancelled_units,1);assert.equal(s.summary.duplicate_rows,1);
 });
-test('synthetic next-month cancellation reverses original month; query range cannot span months',()=>{
+test('synthetic next-month cancellation reverses original month',()=>{
  const p=C.parseSar74(csv([row(1,{26:'1151102'})],header(),'日期 :,115/10/01 - 115/10/31,列印日期 :,26年11月03日 11:23'));
  const s=build(p);assert.equal(s.period_key,'2026-10');assert.equal(s.summary.cancelled_units,1);assert.equal(s.summary.total_units,0);
- assert.throws(()=>C.parseSar74(csv([row()],header(),'日期 :,115/10/01 - 115/11/01')),/单月|單月/);
- assert.throws(()=>C.parseSar74(csv([row()],header(),'日期 :,115/10/02 - 115/10/09')),/月首/);
+});
+test('December 1 can be both endpoints; invalid queries explain which dates to re-export',()=>{
+ const parseRange=range=>C.parseSar74(csv([row(1,{4:'1151201'})],header(),'日期 :,'+range));
+ const source=parseRange('115/12/01 - 115/12/01');
+ assert.equal(source.month,'2026-12');
+ assert.equal(source.source_start,'2026-12-01');
+ assert.equal(source.source_end,'2026-12-01');
+ assert.throws(()=>parseRange('115/11/01 - 115/12/01'),/2026-11-01 ～ 2026-12-01 跨月，請分月匯出/);
+ assert.throws(()=>parseRange('115/12/02 - 115/12/09'),/2026-12-02 ～ 2026-12-09 未從月首開始，請改為 2026-12-01 ～ 2026-12-09/);
+ assert.throws(()=>parseRange('115/12/02 - 115/12/01'),/2026-12-02 ～ 2026-12-01 的迄日早於起日/);
 });
 test('invalid dates, reversed ranges and cancellation before sale/after as-of are rejected',()=>{
  for(const extra of [{4:'1150230'},{4:'1151000'},{4:'1150930'},{4:'1151010'},{4:'115/10/02'},{26:'1151001'},{26:'1151011'}])assert.throws(()=>C.parseSar74(csv([row(1,extra)])),/日期|七碼|期間/);
