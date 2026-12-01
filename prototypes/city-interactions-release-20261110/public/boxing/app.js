@@ -148,6 +148,7 @@
   }
 
   function roomModeLabel() {
+    if(app.room?.mode==='ai')return 'AI 挑戰賽 · '+(app.aiLevels?.find(level=>level.id===app.room.difficulty)?.label||'');
     if (app.room?.mode === 'synthetic' || app.mode === 'synthetic') return `測試練習 · ${number(app.room?.stake, app.stake)} 合成幣（100 合成幣測試）`;
     return '榮譽對戰 · 不押注';
   }
@@ -179,6 +180,7 @@
   }
 
   function presenceInfo(fighter) {
+    if(fighter?.presence==='computer')return {className:'green',label:'AI 拳手'};
     if (isNpc(fighter)) return { className: 'gray', label: '離線巡走 · 非真人' };
     const state = ['online', 'reconnecting', 'offline'].includes(fighter?.presence) ? fighter.presence : 'offline';
     return { className: state === 'online' ? 'green' : state === 'reconnecting' ? 'yellow' : 'gray', label: presenceNames[state] };
@@ -219,6 +221,7 @@
     if (!hasRoom) return;
 
     $('#roomCode').textContent = text(app.room.id, '—');
+    $('#copyBtn').hidden = app.room.mode==='ai';
     $('#roomModeLabel').textContent = roomModeLabel();
     $('#roomState').textContent = statusLabel(app.room.status);
     const accept = $('#acceptBtn');
@@ -233,7 +236,7 @@
     } else if (app.room.status === 'settled') {
       inviteStatus.textContent = '這一局已由裁判結算。';
     } else {
-      inviteStatus.textContent = '這個房間已取消。';
+      inviteStatus.textContent = app.room.reason==='DISCONNECT_TIMEOUT'?'連線中斷超過 20 秒，本場已取消。':'這個房間已取消。';
     }
     renderScoreboard();
     renderActions();
@@ -256,7 +259,7 @@
     const node = $('#resultBanner');
     if (!node || app.room?.status !== 'settled' || !app.room.result) { if (node) node.hidden = true; return; }
     const expiry = timestamp(app.room.result.expiresAt);
-    if (expiry && serverNow() >= expiry) {
+    if (app.room.mode!=='ai' && expiry && serverNow() >= expiry) {
       node.hidden = false;
       node.textContent = '這局結果展示已過期；結算紀錄由裁判保留。';
       return;
@@ -266,7 +269,7 @@
     const selfWon = winnerId && winnerId === idOf(app.self);
     const label = winner == null ? '平手' : selfWon ? '你贏了 · 🏆' : (winnerId ? '對手勝出 · ⭐' : '本局已結算');
     node.hidden = false;
-    node.textContent = label;
+    node.textContent = app.room.mode==='ai' ? (selfWon ? label+' · 小城錢包已入帳 '+app.room.result.rewardCoins+' 金幣' : label+' · 本場獎勵 0 金幣') : label;
   }
 
   function updateClock() {
@@ -352,10 +355,12 @@
       app.mode = document.querySelector('input[name="mode"]:checked')?.value || 'honor';
       const stake = app.mode === 'synthetic' ? app.stake : 0;
       await api('/api/boxing/enter',{method:'POST',body:{}});
-      const data = await api('/api/rooms', { method: 'POST', body: { mode: app.mode, stake } });
+      const options=app.mode==='ai'?{difficulty:$('#aiDifficulty').value}:{};
+      const data = await api('/api/rooms', { method: 'POST', body: { mode: app.mode, stake, ...options } });
       applyState(data);
       startStatePolling();
-      notice('房間已建立，複製邀請連結給第二位玩家。', 'success');
+      notice(app.mode==='ai'?'AI 拳手已就位，倒數結束後即可出拳。':'房間已建立，複製邀請連結給第二位玩家。', 'success');
+      if(app.mode==='ai')$('#arenaCard').scrollIntoView({block:'start'});
       log(`建立${roomModeLabel()}房間。`);
     } catch (error) { notice(friendlyError(error), 'error'); }
   }
@@ -425,6 +430,8 @@
     $$('input[name="mode"]').forEach(input => input.addEventListener('change', () => {
       app.mode = input.value;
       $$('[data-mode-label]').forEach(label => label.classList.toggle('selected', label.dataset.modeLabel === app.mode));
+      $('#difficultyRow').hidden=app.mode!=='ai';
+      $('#createBtn').textContent=app.mode==='ai'?'開始 AI 挑戰':'建立房間 →';
       const synthetic = app.mode === 'synthetic';
       $$('#stakeChoices [data-stake]').forEach(button => { button.disabled = !synthetic; });
       if (!synthetic) $$('#stakeChoices [data-stake]').forEach(button => button.classList.remove('selected'));
@@ -563,7 +570,28 @@
     const event=[...(app.room?.events||[])].reverse().find(e=>now-e.at>=0&&now-e.at<800);const cue=document.querySelector('#impactCue');if(cue){cue.hidden=!event;if(event)cue.textContent=(event.outcome==='miss'?'落空':event.outcome==='guard'?'格擋 +'+event.points:'命中 +'+event.points);}
     stage.renderer.render(stage.scene,stage.camera);
   }
-  async function resumeCitySession(){try{const data=await api('/api/session');app.self=data.self;app.csrf=data.csrf;await api('/api/boxing/enter',{method:'POST',body:{}});$('#nickname').value=data.self.name;$('#nickname').disabled=cityMode;if(cityMode&&data.identityScope==='same-origin-city-session')document.querySelector('.hero-copy').textContent='沿用此城市登入角色進擂台；只開放榮譽對戰。';startHeartbeat();}catch{if(cityMode)notice('登入已到期，請回小城重新登入。','error');}}
+  async function resumeCitySession(){
+    try{
+      const data=await api('/api/session');
+      app.self=data.self;
+      app.csrf=data.csrf;
+      app.aiLevels=data.aiLevels||[];
+      $('#aiDifficulty').replaceChildren(...app.aiLevels.map(level=>new Option(level.label+' · 勝利 '+level.coins+' 金幣',level.id)));
+      await api('/api/boxing/enter',{method:'POST',body:{}});
+      $('#nickname').value=data.self.name;
+      $('#nickname').disabled=cityMode;
+      document.querySelector('.hero-copy').textContent='挑戰 AI 拳手贏金幣，或邀請同伴進行 60 秒榮譽對戰。';
+      startHeartbeat();
+      const room=data.activeRoomId||new URLSearchParams(location.search).get('room');
+      if(room){
+        const state=await api('/api/state?roomId='+encodeURIComponent(room));
+        if([state.room?.a,state.room?.b].includes(app.self.id)){
+          applyState(state);
+          startStatePolling();
+        }
+      }
+    }catch(e){notice(friendlyError(e),'error');}
+  }
   document.querySelector('#returnCity').onclick=async()=>{try{await api('/api/boxing/leave',{method:'POST',body:{}});location.assign('/');}catch(e){notice(e.code==='FINISH_OR_CANCEL_FIRST'?'請先結束或取消對戰，再回城。':friendlyError(e),'error');}};
 
   initModeControls();

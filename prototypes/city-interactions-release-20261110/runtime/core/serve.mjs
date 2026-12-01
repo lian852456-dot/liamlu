@@ -98,6 +98,10 @@ export function createGameServer({dataDir=join(root,'.private-v42'),host='127.0.
    else if(method==='POST'&&path==='/api/home/enter'){if(Object.keys(body).length)throw new GameError('INVALID_FIELDS');result=presence.enterHome(uid);}
    else if(method==='POST'&&path==='/api/home/leave'){if(Object.keys(body).length)throw new GameError('INVALID_FIELDS');result=presence.leaveHome(uid);}
    else if(method==='GET'&&path==='/api/stores')result={stores:store.storeList(uid)};
+   else if(method==='POST'&&path==='/api/traffic/hit'){
+    const trafficHit=store.trafficHit(uid,body,presence.position(uid).scene);
+    response(res,200,{...bootstrap(uid),trafficHit});return;
+   }
    else if(method==='POST'&&path==='/api/exchange-gold')result=store.exchangeGold(uid,body);
    else if(method==='POST'&&path==='/api/task/start')result=store.startTask(uid,body);
    else if(method==='POST'&&path==='/api/task/answer')result=store.answerTask(uid,body);

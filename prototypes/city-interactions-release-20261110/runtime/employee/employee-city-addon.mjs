@@ -41,8 +41,8 @@ export function attachEmployeeCity({app,cookieName,worldId='current-guests',remo
       // Wallet, inventory, pet, nickname, equipment and saved position are untouched.
     }});
   app.store.user=uid=>{const u=baseUser(uid),b=boundUid(uid);if(!b)return u;
-    const choice=storage.readAppearance(worldId+':'+b.employee_id)?.preset;
-    if(choice?.startsWith('generic|')){const[,character,skin]=choice.split('|');delete u.avatarPreset;u.character=character;u.skin=skin;}
+    const saved=storage.readAppearance(worldId+':'+b.employee_id),choice=saved?.preset;
+    if(choice?.startsWith('generic|')){const[,character,skin]=choice.split('|');delete u.avatarPreset;u.character=character;u.skin=saved.wardrobeSkin||skin;}
     else u.avatarPreset=PILOTS[b.employee_id].preset;return u;};
   const stores=new Map(STORES.map(s=>[s.name,s.id]));
   const displayBinding=id=>stagePortraits?.binding(id)||boundEmployee(id);
@@ -81,9 +81,16 @@ export function attachEmployeeCity({app,cookieName,worldId='current-guests',remo
         ensureLease(a,b);const current=app.store.user(a.userId);
         // The original wardrobe sends a full profile even for equipment/name
         // changes. Unchanged identity fields are echoes, not a new makeover.
-        for(const field of ['character','skin'])if(field in body){if(body[field]!==current[field])fail('USE_ONCE_APPEARANCE_FLOW');delete body[field];}
+        if('character' in body){if(body.character!==current.character)fail('USE_ONCE_APPEARANCE_FLOW');delete body.character;}
         if('nickname'in body&&body.nickname!==current.nickname){const key=a.userId,entry=limits.get(key)||{count:0,until:now()+60000};if(entry.until<now()){entry.count=0;entry.until=now()+60000;}if(++entry.count>6)fail('NICKNAME_RATE_LIMIT',429);limits.set(key,entry);}
-        reply(res,200,app.store.profile(a.userId,body));crowd.rebuild();return;
+        const ownerId=worldId+':'+b.employee_id;
+        const snapshot=app.store.profile(a.userId,body,()=>{
+          const saved=storage.readAppearance(ownerId);
+          if(saved?.preset?.startsWith('generic|')&&body.skin&&body.skin!==current.skin){
+            storage.writeAppearance(ownerId,{...saved,wardrobeSkin:body.skin});
+          }
+        });
+        reply(res,200,snapshot);crowd.rebuild();return;
       }
       if(path==='/api/employee/link/status'&&req.method==='GET'){reply(res,200,owner.status(req));return;}
       if(path==='/api/employee/link/challenge'&&req.method==='POST'){reply(res,200,owner.issue(req,body));return;}

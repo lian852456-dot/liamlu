@@ -11,20 +11,20 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="index.html?city=1"><span class="brand-mark">B</span><span>拳台 Boxing Lab</span></a>
-      <span class="release-badge">城市角色 · 榮譽對戰</span>
+      <span class="release-badge">城市角色 · 一分鐘拳賽</span>
     </header>
 
     <main>
       <section class="hero">
         <div>
           <p class="eyebrow">CITY ARCADE / 60 SECOND BOUT</p>
-          <h1>和同伴打一場友誼賽。</h1><p><a href="/">← 回小城</a> · <button id="returnCity" type="button">回到進場位置</button></p>
-          <p class="hero-copy">沿用目前城市角色與造型；分享房間邀請碼，雙方接受後進行 60 秒榮譽對戰。</p>
+          <h1>今天想挑戰誰？</h1><p><a href="/">← 回小城</a> · <button id="returnCity" type="button">回到進場位置</button></p>
+          <p class="hero-copy">挑戰 AI 拳手贏金幣，或邀請同伴進行 60 秒榮譽對戰。</p>
         </div>
         <div class="hero-sticker" aria-hidden="true"><span>J</span><span>K</span><span>L</span></div>
       </section>
 
-      <div id="notice" class="notice" role="status" aria-live="polite">使用目前登入角色，建立房間或貼上同伴的邀請碼。</div>
+      <div id="notice" class="notice" role="status" aria-live="polite">選擇 AI 難度開始單人賽，也可以建立或加入同伴的房間。</div>
 
       <section class="setup-grid" aria-label="房間設定">
         <article class="card setup-card">
@@ -39,6 +39,10 @@
                 <input type="radio" name="mode" value="honor" checked>
                 <span><strong>榮譽對戰</strong><small>由裁判結算，不押注</small></span>
               </label>
+              <label class="mode-option" data-mode-label="ai">
+                <input type="radio" name="mode" value="ai">
+                <span><strong>AI 挑戰賽</strong><small>勝利可得小城金幣</small></span>
+              </label>
               <label hidden class="mode-option" data-mode-label="synthetic">
                 <input type="radio" name="mode" value="synthetic">
                 <span><strong>測試練習</strong><small>100 合成幣，非真實錢包</small></span>
@@ -46,13 +50,17 @@
             </div>
           </fieldset>
 
+          <div id="difficultyRow" hidden>
+            <label class="field-label" for="aiDifficulty">對手難度與勝利獎勵</label>
+            <select id="aiDifficulty" class="text-input"></select>
+          </div>
           <div hidden id="stakeChoices" class="stake-row" aria-label="合成押注">
             <span class="inline-label">押注</span>
             <button class="stake-button" type="button" data-stake="5" disabled>5 合成幣</button>
             <button class="stake-button" type="button" data-stake="10" disabled>10 合成幣</button>
           </div>
           <button id="createBtn" class="primary-button" type="button">建立房間 →</button>
-          <p class="microcopy">本次不押注、不扣金幣或金牌。</p>
+          <p class="microcopy">平手或落敗均不扣幣。</p>
         </article>
 
         <article class="card join-card">
@@ -104,7 +112,7 @@
         </article>
         <article class="card safety-card">
           <div class="card-heading"><div><p class="eyebrow">BOUNDARY</p><h2>玩法提醒</h2></div></div>
-          <ul><li>本次只比榮譽，不扣金幣或金牌。</li><li>若斷線過久，這場會取消，不影響城市進度。</li><li>結束或取消房間後，按「回到進場位置」。</li></ul>
+          <ul><li>AI 勝利獎勵直接存入小城錢包。</li><li>若斷線過久，這場會取消，不影響城市進度。</li><li>結束或取消房間後，按「回到進場位置」。</li></ul>
         </article>
       </section>
     </main>
