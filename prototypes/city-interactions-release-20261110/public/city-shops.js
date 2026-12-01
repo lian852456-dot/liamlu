@@ -122,6 +122,7 @@
       items: Object.freeze(items.map(item => itemView(state, item, selections?.get?.(item.id) || null))),
       pet: Object.freeze({
         inventoryId: petId,
+        inventoryIds: pet.followers?.map(p => p.inventoryId) || (petId ? [petId] : []),
         accessoryInventoryId: pet.accessoryInventoryId || null,
         revision: Number.isSafeInteger(pet.revision) ? pet.revision : 0,
         active: Boolean(petId)
@@ -250,7 +251,15 @@
       const visit = make('button', '走到店門口');if(visit){visit.type='button';visit.dataset.action='visit';visit.onclick=()=>config.onVisit?.(activeShop);header?.append(visit);}
       if (shop.id === 'pet') {
         const pet = model.pet;
-        const label = pet.active ? `目前跟隨中（第 ${pet.revision} 次設定）` : '尚未跟隨寵物';
+        const label = pet.active ? `${pet.inventoryIds.length} 隻寵物同行` : '尚未跟隨寵物';
+        const allIds = model.items.filter(item => item.category === 'pet' && item.owned).map(item => inventoryIdFor(state, item.id));
+        if (allIds.length > 1) {
+          const all = make('button', '全部帶上');
+          all.type = 'button';
+          all.disabled = petPending.size > 0 || allIds.every(id => pet.inventoryIds.includes(id));
+          all.onclick = () => controller.selectPet([...new Set([...pet.inventoryIds, ...allIds])]).catch(() => {});
+          header?.append(all);
+        }
         const petStatus = make('span', label);
         if (petStatus) { petStatus.className = 'city-shops__pet-status'; header?.append(petStatus); }
       }
@@ -308,14 +317,15 @@
           if (button) { button.type = 'button'; button.dataset.action = 'purchase'; button.disabled = item.disabled; button.onclick = () => { const request = controller.purchase(item.id, item.selectedVariant); request?.catch?.(() => {}); }; row?.append(button); }
         } else if (item.category === 'pet') {
           const invId = inventoryIdFor(state, item.id);
-          const current = model.pet.inventoryId === invId;
+          const ids = model.pet.inventoryIds;
+          const current = ids.includes(invId);
           const button = make('button', current ? '取消跟隨' : '跟隨');
-          if (button) { button.type = 'button'; button.dataset.action = current ? 'pet-cancel' : 'pet-select'; button.disabled = !item.owned; button.onclick = () => { const request = controller.selectPet(current ? null : invId); request?.catch?.(() => {}); }; row?.append(button); }
+          if (button) { button.type = 'button'; button.dataset.action = current ? 'pet-cancel' : 'pet-select'; button.disabled = petPending.size > 0 || !item.owned; button.setAttribute('aria-pressed', String(current)); button.onclick = () => { const request = controller.selectPet(current ? ids.filter(id => id !== invId) : [...ids, invId]); request?.catch?.(() => {}); }; row?.append(button); }
         } else if (item.category === 'petAccessory') {
           const invId = inventoryIdFor(state, item.id);
           const current = model.pet.accessoryInventoryId === invId;
-          const button = make('button', current ? '取下配件' : '穿戴');
-          if (button) { button.type = 'button'; button.dataset.action = current ? 'pet-accessory-clear' : 'pet-accessory-select'; button.disabled = !item.owned || !model.pet.active; button.onclick = () => { const request = controller.selectPet(model.pet.inventoryId, current ? null : invId, true); request?.catch?.(() => {}); }; row?.append(button); }
+          const button = make('button', current ? '取下配件' : '首隻穿戴');
+          if (button) { button.type = 'button'; button.dataset.action = current ? 'pet-accessory-clear' : 'pet-accessory-select'; button.disabled = petPending.size > 0 || !item.owned || !model.pet.active; button.onclick = () => { const request = controller.selectPet(model.pet.inventoryIds, current ? null : invId, true); request?.catch?.(() => {}); }; row?.append(button); }
         } else if (item.owned && (item.category === 'hair' || item.category === 'outfit' || item.category === 'car' || item.category === 'home')) {
           const button = make('button', item.equipped ? '收回' : '使用');
           if (button) { button.type = 'button'; button.dataset.action = item.equipped ? 'unequip' : 'equip'; button.onclick = () => { const request = controller.equip(item.equipped ? '' : item.id, item.category); request?.catch?.(() => {}); }; row?.append(button); }
@@ -426,9 +436,10 @@
       const state = readState();
       const companion = petOf(state);
       const expectedRevision = Number.isSafeInteger(companion.revision) ? companion.revision : 0;
-      const bodyValue = { inventoryId: inventoryId ?? null, expectedRevision, requestId: '' };
+      const selection = Array.isArray(inventoryId) ? { inventoryIds: inventoryId } : { inventoryId: inventoryId ?? null };
+      const bodyValue = { ...selection, expectedRevision, requestId: '' };
       if (accessorySpecified) bodyValue.accessoryInventoryId = accessoryInventoryId ?? null;
-      const key = JSON.stringify([bodyValue.inventoryId, bodyValue.accessoryInventoryId ?? '__keep__', expectedRevision]);
+      const key = JSON.stringify([selection, Boolean(accessorySpecified), accessoryInventoryId ?? null, expectedRevision]);
       if (petPending.has(key)) return petPending.get(key);
       const requestId = petRequests.get(key) || randomRequestId();
       petRequests.set(key, requestId);
@@ -437,13 +448,14 @@
         const fresh = freshStateFrom(result);
         if (fresh) setState(fresh);
         petRequests.delete(key);
-        message(inventoryId ? '已更新寵物跟隨設定。' : '已取消寵物跟隨。');
+        message((Array.isArray(inventoryId) ? inventoryId.length : inventoryId) ? '已更新寵物跟隨設定。' : '已取消寵物跟隨。');
         return result;
       }).catch(error => {
         message(error?.message || '寵物設定未完成，請稍後重試。');
         throw error;
-      }).finally(() => petPending.delete(key));
+      }).finally(() => { petPending.delete(key); render(); });
       petPending.set(key, pending);
+      render();
       return pending;
     }
 

@@ -1280,13 +1280,40 @@
     flowerPoints.forEach(([x,z],i)=>{for(let j=0;j<3;j++){shrubPosition.set(x+.24*Math.cos(j*2.1),((x<bounds.minX||x>bounds.maxX||z<bounds.minZ||z>bounds.maxZ)?distantVisualHeight(x,z):terrainHeight(x,z))+.56,z+.24*Math.sin(j*2.1));shrubScale.set(1,.65,1);shrubMatrix.compose(shrubPosition,identityQuaternion,shrubScale);flowers.setMatrixAt(i*3+j,shrubMatrix);shrubColor.setHex([0xe8d6ad,0xd9ac8a,0xf1ead3,0xc3ce97][i%4]);flowers.setColorAt(i*3+j,shrubColor);}});
     flowers.instanceMatrix.needsUpdate=true;flowers.instanceColor.needsUpdate=true;addMesh(flowers);
 
-    // A connected terrain ridge exposes only a top surface; unlike a scaled
-    // sphere it cannot show a floating underside above the distant town.
-    const ridgePositions=[],ridgeIndices=[],ridgeCols=40,ridgeRows=12;
-    for(let row=0;row<=ridgeRows;row++)for(let col=0;col<=ridgeCols;col++){const x=-75+150*col/ridgeCols,t=row/ridgeRows,z=90+60*t,depth=Math.sin(Math.PI*t)**1.25,longWave=2.3*Math.sin(x*.06+1.1)+1.15*Math.sin(x*.14-.4),crossWave=1.05*Math.sin(t*6.2+x*.035);const y=-3+depth*(4.8+3*Math.sin(x*.06+1)**2+2*Math.cos(x*.12)**2+.34*longWave+.20*crossWave);ridgePositions.push(x,y,z);}
-    for(let row=0;row<ridgeRows;row++)for(let col=0;col<ridgeCols;col++){const a=row*(ridgeCols+1)+col,b=a+1,c=a+ridgeCols+1,d=c+1;ridgeIndices.push(a,c,b,b,c,d);}
-    const mountainGeometry=ownGeometry(new T.BufferGeometry());mountainGeometry.setAttribute('position',new T.Float32BufferAttribute(ridgePositions,3));mountainGeometry.setIndex(ridgeIndices);mountainGeometry.computeVertexNormals();
-    const mountainMaterial=ownMaterial(new T.MeshStandardMaterial({color:0x75969a,roughness:1,fog:true}));
+    // Two continuous folds share one mesh. The farther crest picks up more
+    // blue haze, while the lower saddle keeps the city vista open.
+    const ridgePositions = [], ridgeColors = [], ridgeIndices = [];
+    const ridgeCols = 40, ridgeRows = 12;
+    const nearTint = new T.Color(0x56796f), farTint = new T.Color(0x9bafb5);
+    const ridgeTint = new T.Color();
+    for (let row = 0; row <= ridgeRows; row++) {
+      const t = row / ridgeRows;
+      for (let col = 0; col <= ridgeCols; col++) {
+        const x = -75 + 150 * col / ridgeCols;
+        const z = 90 + 60 * t;
+        const front = Math.exp(-(((t - .29 - .04 * Math.sin(x * .07)) / .15) ** 2));
+        const back = Math.exp(-(((t - .70 + .06 * Math.cos(x * .04)) / .19) ** 2));
+        const saddle = Math.exp(-(((x - 40) / 18) ** 2));
+        const frontPeak = 6 + 2 * Math.cos(x * .11) + 1.2 * Math.sin(x * .19);
+        const backPeak = 10 + 2.7 * Math.sin(x * .08 + 1) + 1.4 * Math.cos(x * .15);
+        const y = -3 + front * frontPeak + back * (backPeak - 3.5 * saddle);
+        ridgePositions.push(x, y, z);
+        ridgeTint.copy(nearTint).lerp(farTint, .09 + .82 * t);
+        ridgeColors.push(ridgeTint.r, ridgeTint.g, ridgeTint.b);
+      }
+    }
+    for (let row = 0; row < ridgeRows; row++) {
+      for (let col = 0; col < ridgeCols; col++) {
+        const a = row * (ridgeCols + 1) + col, c = a + ridgeCols + 1;
+        ridgeIndices.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+    }
+    const mountainGeometry = ownGeometry(new T.BufferGeometry());
+    mountainGeometry.setAttribute('position', new T.Float32BufferAttribute(ridgePositions, 3));
+    mountainGeometry.setAttribute('color', new T.Float32BufferAttribute(ridgeColors, 3));
+    mountainGeometry.setIndex(ridgeIndices);
+    mountainGeometry.computeVertexNormals();
+    const mountainMaterial = ownMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, fog: true }));
     const mountains=new T.Mesh(mountainGeometry,mountainMaterial);mountains.name='forest-distant-mountains';mountains.castShadow=false;addMesh(mountains);
 
     const towerBodyGeometry = ownGeometry(new T.BoxGeometry(1, 1, 1));

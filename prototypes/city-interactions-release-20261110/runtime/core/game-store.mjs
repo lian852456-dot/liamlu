@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action 
  petFollow(uid){
   this.user(uid);
   const row=this.get('SELECT value FROM v4_metadata WHERE key=?','pet-follow:'+uid);
-  if(!row)return{inventoryId:null,accessoryInventoryId:null,revision:0};
+  if(!row)return{inventoryIds:[],accessoryInventoryId:null,revision:0};
   const state=parse(row.value);
   ensure(state&&typeof state==='object'&&!Array.isArray(state),'PET_STATE_INVALID',500);
   const inventoryId=Object.prototype.hasOwnProperty.call(state,'inventoryId')?state.inventoryId:null;
@@ -123,36 +123,37 @@ CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action 
   ensure(integer(state.revision,0,Number.MAX_SAFE_INTEGER),'PET_STATE_INVALID',500);
   ensure(inventoryId===null||typeof inventoryId==='string','PET_STATE_INVALID',500);
   ensure(accessoryInventoryId===null||typeof accessoryInventoryId==='string','PET_STATE_INVALID',500);
-  return{inventoryId,accessoryInventoryId,revision:state.revision};
+  const inventoryIds=state.inventoryIds ?? (inventoryId ? [inventoryId] : []);
+  ensure(Array.isArray(inventoryIds)&&inventoryIds.every(id=>typeof id==='string')&&new Set(inventoryIds).size===inventoryIds.length,'PET_STATE_INVALID',500);
+  return{inventoryIds,accessoryInventoryId,revision:state.revision};
  }
  petCompanion(uid){
   const state=this.petFollow(uid);
-  const petInventory=state.inventoryId&&this.get('SELECT id,item_id FROM inventory WHERE id=? AND user_id=?',state.inventoryId,uid);
-  const petItem=petInventory&&CATALOG.find(item=>item.id===petInventory.item_id&&item.category==='pet');
-  const accessoryInventory=state.accessoryInventoryId&&this.get('SELECT id,item_id FROM inventory WHERE id=? AND user_id=?',state.accessoryInventoryId,uid);
-  const accessoryItem=accessoryInventory&&CATALOG.find(item=>item.id===accessoryInventory.item_id&&item.category==='petAccessory');
-  return{
-   inventoryId:petItem?petInventory.id:null,
-   kind:petItem?.kind||null,
-   itemId:petItem?.id||null,
-   ...(petItem?this.petVariant(petInventory):{}),
-   name:petItem?.name||null,
-   accessoryInventoryId:accessoryItem?accessoryInventory.id:null,
-   accessoryKind:accessoryItem?.kind||null,
-   accessoryName:accessoryItem?.name||null,
-   accessoryStyle:accessoryItem?.style||null,
-   revision:state.revision
-  };
+  const rows=state.inventoryIds.length || state.accessoryInventoryId ? this.inventory(uid) : [];
+  const owned=new Map(rows.map(row=>[row.id,row]));
+  const accessory=owned.get(state.accessoryInventoryId);
+  const item=CATALOG.find(entry=>entry.id===accessory?.item_id && entry.category==='petAccessory');
+  const followers=[];
+  for(const inventoryId of state.inventoryIds){
+   const row=owned.get(inventoryId);
+   const pet=CATALOG.find(entry=>entry.id===row?.item_id && entry.category==='pet');
+   if(pet)followers.push({inventoryId,kind:pet.kind,itemId:pet.id,name:pet.name,
+    ...(row.variant?{variant:row.variant,artVersion:row.artVersion}:{}),
+    accessoryStyle:followers.length===0 ? item?.style||null : null});
+  }
+  return{inventoryId:null,kind:null,itemId:null,name:null,...followers[0],followers,
+   accessoryInventoryId:item?accessory.id:null,accessoryKind:item?.kind||null,
+   accessoryName:item?.name||null,accessoryStyle:item?.style||null,revision:state.revision};
  }
- bootstrap(uid){const user=this.user(uid),guest=user.account_kind==='guest';return{access:gameAccess(user.account_kind),mode:'isolated-demo',formalIntegration:'NOT_DEPLOYED',date:taipeiDate(this.now()),profile:user,personalGold:{trusted:false,available:0,status:'PERSONAL_GOLD_BRIDGE_REQUIRED',basis:'MONTHLY_CUMULATIVE',exchange:{enabled:false,direction:'gold-to-game-coins',gold:1,coins:50,reverseEnabled:false,reason:'AUTHORITATIVE_DEBIT_AND_READBACK_MISSING'}},appearanceSetupComplete:this.get('SELECT value FROM v4_metadata WHERE key=?','appearance-setup:'+uid)?.value==='complete',wallet:this.wallet(uid),tasks:this.tasks(uid),inventory:this.inventory(uid),catalog:CATALOG,petCompanion:this.petCompanion(uid),economy:guest?{...ECONOMY,starterCoins:GUEST_WELCOME_COINS,starterGold:0,tasks:[]}:ECONOMY,stores:STORES,storeMap:this.storeList(uid),travel:this.travelStatus(uid),movementSpeed:this.movementSpeed(uid)}}
- profile(uid,body){shape(body,['nickname','character','skin','hair','outfit','car','home','expectedRevision','completeSetup']);if('completeSetup' in body)ensure(body.completeSetup===true,'INVALID_SETUP_STATE');return this.tx(()=>{const u=this.user(uid);ensure(body.expectedRevision===u.revision,'PROFILE_CONFLICT',409,{profile:u});const patch={};
+ bootstrap(uid){const user=this.user(uid),guest=user.account_kind==='guest';return{access:gameAccess(user.account_kind),mode:'isolated-demo',formalIntegration:'NOT_DEPLOYED',date:taipeiDate(this.now()),profile:user,trafficPenaltyEnabled:!!this.isEmployeeCharacter?.(uid),personalGold:{trusted:false,available:0,status:'PERSONAL_GOLD_BRIDGE_REQUIRED',basis:'MONTHLY_CUMULATIVE',exchange:{enabled:false,direction:'gold-to-game-coins',gold:1,coins:50,reverseEnabled:false,reason:'AUTHORITATIVE_DEBIT_AND_READBACK_MISSING'}},appearanceSetupComplete:this.get('SELECT value FROM v4_metadata WHERE key=?','appearance-setup:'+uid)?.value==='complete',wallet:this.wallet(uid),tasks:this.tasks(uid),inventory:this.inventory(uid),catalog:CATALOG,petCompanion:this.petCompanion(uid),economy:guest?{...ECONOMY,starterCoins:GUEST_WELCOME_COINS,starterGold:0,tasks:[]}:ECONOMY,stores:STORES,storeMap:this.storeList(uid),travel:this.travelStatus(uid),movementSpeed:this.movementSpeed(uid)}}
+ profile(uid,body,onSaved){shape(body,['nickname','character','skin','hair','outfit','car','home','expectedRevision','completeSetup']);if('completeSetup' in body)ensure(body.completeSetup===true,'INVALID_SETUP_STATE');return this.tx(()=>{const u=this.user(uid);ensure(body.expectedRevision===u.revision,'PROFILE_CONFLICT',409,{profile:u});const patch={};
   if('nickname'in body)patch.nickname=nickname(body.nickname)
   if('character'in body){ensure(CHARACTERS.includes(body.character),'INVALID_CHARACTER');patch.character=body.character}
   if('skin'in body){ensure(['orange','teal','purple'].includes(body.skin),'INVALID_SKIN');patch.skin=body.skin}
   for(const category of ['hair','outfit','car','home'])if(category in body){const value=body[category];ensure(typeof value==='string','INVALID_EQUIPMENT');if(value){const item=CATALOG.find(v=>v.id===value&&v.category===category);ensure(item&&this.get('SELECT id FROM inventory WHERE user_id=? AND item_id=?',uid,value),'ITEM_NOT_OWNED',403)}patch[category]=value}
   for(const[k,v]of Object.entries(patch))this.run(`UPDATE users SET ${k}=? WHERE id=?`,v,uid);
   if(body.completeSetup)this.run('INSERT OR REPLACE INTO v4_metadata VALUES(?,?)','appearance-setup:'+uid,'complete');
-  this.run('UPDATE users SET revision=revision+1 WHERE id=?',uid);this.audit(uid,'PROFILE','self',Object.keys(patch));return this.bootstrap(uid)
+  this.run('UPDATE users SET revision=revision+1 WHERE id=?',uid);this.audit(uid,'PROFILE','self',Object.keys(patch));onSaved?.();return this.bootstrap(uid)
  })}
  idempotent(uid,requestId,operation,body,fn){ensure(typeof requestId==='string'&&/^[a-zA-Z0-9_-]{12,100}$/.test(requestId),'INVALID_REQUEST_ID');const fingerprint=hash(json([operation,body]));return this.tx(()=>{const prior=this.get('SELECT * FROM transactions WHERE user_id=? AND request_id=?',uid,requestId);if(prior){ensure(prior.fingerprint===fingerprint,'IDEMPOTENCY_CONFLICT',409);return parse(prior.result)}const result=fn();this.run('INSERT INTO transactions VALUES(?,?,?,?)',uid,requestId,fingerprint,json(result));return result})}
  completeTask(uid,task,event){this.requireBusiness(uid);ensure(ECONOMY.tasks.some(t=>t.id===task),'INVALID_TASK');this.run('INSERT OR IGNORE INTO tasks(user_id,date,task,event) VALUES(?,?,?,?)',uid,taipeiDate(this.now()),task,event)}
@@ -160,7 +161,32 @@ CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action 
   const total=this.get("SELECT COALESCE(SUM(coins),0) total FROM ledger WHERE user_id=? AND kind='TASK_REWARD' AND source LIKE ?",uid,date+':%').total;ensure(total+task.coins<=ECONOMY.dailyCoinCap,'DAILY_CAP',409);
   this.run('UPDATE tasks SET claimed=1 WHERE user_id=? AND date=? AND task=?',uid,date,task.id);this.run('UPDATE wallets SET coins=coins+? WHERE user_id=?',task.coins,uid);this.run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',id(),uid,'TASK_REWARD',task.coins,0,date+':'+task.id,this.now());this.audit(uid,'CLAIM',task.id,{date,coins:task.coins});return this.bootstrap(uid)
  })}
- selectPet(uid,body){shape(body,['inventoryId','accessoryInventoryId','expectedRevision','requestId']);ensure(body.inventoryId===null||typeof body.inventoryId==='string','INVALID_PET_SELECTION');ensure(body.accessoryInventoryId===undefined||body.accessoryInventoryId===null||typeof body.accessoryInventoryId==='string','INVALID_PET_ACCESSORY');ensure(integer(body.expectedRevision,0,Number.MAX_SAFE_INTEGER),'INVALID_PET_REVISION');const accessoryProvided=Object.prototype.hasOwnProperty.call(body,'accessoryInventoryId');return this.idempotent(uid,body.requestId,'select-pet',{inventoryId:body.inventoryId,accessoryInventoryId:accessoryProvided?body.accessoryInventoryId:null,expectedRevision:body.expectedRevision},()=>{const current=this.petFollow(uid);ensure(body.expectedRevision===current.revision,'PET_REVISION_CONFLICT',409,{petCompanion:this.petCompanion(uid)});const petInventory=body.inventoryId&&this.get('SELECT id,item_id FROM inventory WHERE id=? AND user_id=?',body.inventoryId,uid);const petItem=petInventory&&CATALOG.find(item=>item.id===petInventory.item_id&&item.category==='pet');ensure(body.inventoryId===null||petItem,'PET_NOT_OWNED',403);const accessoryId=accessoryProvided?body.accessoryInventoryId:current.accessoryInventoryId;const accessoryInventory=accessoryId&&this.get('SELECT id,item_id FROM inventory WHERE id=? AND user_id=?',accessoryId,uid);const accessoryItem=accessoryInventory&&CATALOG.find(item=>item.id===accessoryInventory.item_id&&item.category==='petAccessory');ensure(accessoryId===null||accessoryItem,'PET_ACCESSORY_NOT_OWNED',403);const revision=current.revision+1;this.run('INSERT OR REPLACE INTO v4_metadata VALUES(?,?)','pet-follow:'+uid,json({inventoryId:body.inventoryId,accessoryInventoryId:accessoryId,revision}));this.audit(uid,'PET_SELECT','pet-follow',{inventoryId:body.inventoryId,accessoryInventoryId:accessoryId,revision});return this.bootstrap(uid)})}
+ selectPet(uid,body){
+  shape(body,['inventoryIds','inventoryId','accessoryInventoryId','expectedRevision','requestId']);
+  const multiple=Object.hasOwn(body,'inventoryIds');
+  ensure(multiple!==Object.hasOwn(body,'inventoryId'),'INVALID_PET_SELECTION');
+  if(!multiple)ensure(body.inventoryId===null||typeof body.inventoryId==='string','INVALID_PET_SELECTION');
+  const inventoryIds=multiple?body.inventoryIds:body.inventoryId===null?[]:[body.inventoryId];
+  ensure(Array.isArray(inventoryIds)&&inventoryIds.every(id=>typeof id==='string'&&id.length>0)&&new Set(inventoryIds).size===inventoryIds.length,'INVALID_PET_SELECTION');
+  const accessoryProvided=Object.hasOwn(body,'accessoryInventoryId');
+  ensure(!accessoryProvided||body.accessoryInventoryId===null||typeof body.accessoryInventoryId==='string','INVALID_PET_ACCESSORY');
+  ensure(integer(body.expectedRevision,0,Number.MAX_SAFE_INTEGER),'INVALID_PET_REVISION');
+  const selection=multiple?{inventoryIds}:{inventoryId:body.inventoryId};
+  const payload={...selection,accessoryInventoryId:body.accessoryInventoryId??null,expectedRevision:body.expectedRevision};
+  if(multiple)payload.accessoryProvided=accessoryProvided;
+  return this.idempotent(uid,body.requestId,'select-pet',payload,()=>{
+   const current=this.petFollow(uid);
+   ensure(body.expectedRevision===current.revision,'PET_REVISION_CONFLICT',409,{petCompanion:this.petCompanion(uid)});
+   const owned=new Map(this.inventory(uid).map(row=>[row.id,CATALOG.find(item=>item.id===row.item_id)?.category]));
+   ensure(inventoryIds.every(id=>owned.get(id)==='pet'),'PET_NOT_OWNED',403);
+   const accessoryInventoryId=accessoryProvided?body.accessoryInventoryId:current.accessoryInventoryId;
+   ensure(accessoryInventoryId===null||owned.get(accessoryInventoryId)==='petAccessory','PET_ACCESSORY_NOT_OWNED',403);
+   const next={inventoryIds,inventoryId:inventoryIds[0]||null,accessoryInventoryId,revision:current.revision+1};
+   this.run('INSERT OR REPLACE INTO v4_metadata VALUES(?,?)','pet-follow:'+uid,json(next));
+   this.audit(uid,'PET_SELECT','pet-follow',next);
+   return this.bootstrap(uid);
+  });
+ }
  purchase(uid,body){shape(body,['itemId','requestId','variant']);const item=CATALOG.find(i=>i.id===body.itemId);ensure(item,'UNKNOWN_ITEM');if(item.variants)ensure(item.variants.some(v=>v.id===body.variant),'INVALID_PET_VARIANT');else ensure(!Object.hasOwn(body,'variant'),'INVALID_FIELDS');return this.idempotent(uid,body.requestId,'purchase',{itemId:item.id,...(item.variants?{variant:body.variant}:{})},()=>{const u=this.user(uid),wallet=this.wallet(uid);ensure(item.priceStatus!=='pending','PRICE_PENDING',403);ensure(item.currency!=='personalGold','PERSONAL_GOLD_BRIDGE_REQUIRED',403);const unique=['hair','outfit','car','home','unlock','pet','petAccessory'].includes(item.category);ensure(!unique||!this.get('SELECT id FROM inventory WHERE user_id=? AND item_id=?',uid,item.id),'ALREADY_OWNED',409);ensure(this.inventory(uid).length<150,'INVENTORY_FULL',409);ensure(wallet.coins>=item.coins&&wallet.gold>=item.gold,'INSUFFICIENT_FUNDS',409);
   this.run('UPDATE wallets SET coins=coins-?,gold=gold-? WHERE user_id=?',item.coins,item.gold,uid);const iid=id();this.run('INSERT INTO inventory VALUES(?,?,?,?)',iid,uid,item.id,this.now());if(item.variants)this.run('INSERT INTO v4_metadata VALUES(?,?)','pet-a-variant:'+iid,json({variant:body.variant}));this.run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',id(),uid,'PURCHASE',-item.coins,-item.gold,body.requestId,this.now());
   if(item.category==='home'){this.run('INSERT OR IGNORE INTO spaces(id,kind,owner) VALUES(?,?,?)','home:'+uid,'home',uid);this.run('UPDATE users SET home=?,revision=revision+1 WHERE id=?',item.id,uid)}
@@ -184,6 +210,21 @@ CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action 
    const challenge=id(),spec=taskSpec(task.id),expires=this.now()+ECONOMY.workReceiptMinutes*60000;
    this.run('INSERT INTO task_challenges(id,user_id,date,task,question,answer,choices,expires,completed,selected) VALUES(?,?,?,?,?,?,?,?,?,?)',challenge,uid,date,task.id,spec.question,spec.answer,json(spec.choices),expires,0,null);this.audit(uid,'TASK_START',task.id,{date,challenge});const created=this.get('SELECT * FROM task_challenges WHERE id=?',challenge);return{...challengePayload(created,this.user(uid).store_id),...this.bootstrap(uid)}})}
  answerTask(uid,body){this.requireBusiness(uid);shape(body,['challengeId','answer','requestId']);ensure(typeof body.challengeId==='string'&&typeof body.answer==='string','INVALID_TASK_ANSWER');return this.idempotent(uid,body.requestId,'task-answer',{challengeId:body.challengeId,answer:body.answer,date:taipeiDate(this.now())},()=>{const challenge=this.get('SELECT * FROM task_challenges WHERE id=? AND user_id=?',body.challengeId,uid);ensure(challenge&&challenge.date===taipeiDate(this.now())&&challenge.expires>this.now(),'TASK_CHALLENGE_EXPIRED',409);const store=this.user(uid).store_id;if(challenge.completed){const selected=challenge.selected||challenge.answer;return{alreadyCompleted:true,completed:{task:challenge.task,date:challenge.date,choice:selected,content:taskContent(challenge.task,selected,store)},...this.bootstrap(uid)}}const choices=parse(challenge.choices);ensure(choices.includes(body.answer),'TASK_ANSWER_INCORRECT',409,{choices});this.run('UPDATE task_challenges SET completed=1,selected=? WHERE id=?',body.answer,challenge.id);this.completeTask(uid,challenge.task,challenge.id);this.audit(uid,'TASK_ANSWER',challenge.task,{date:challenge.date,challenge:challenge.id,choice:body.answer});return{completed:{task:challenge.task,date:challenge.date,choice:body.answer,content:taskContent(challenge.task,body.answer,store)},...this.bootstrap(uid)}})}
+ trafficHit(uid,body,scene){
+  shape(body,['requestId']);
+  ensure(this.isEmployeeCharacter?.(uid),'EMPLOYEE_CHARACTER_REQUIRED',403);
+  return this.idempotent(uid,body.requestId,'traffic-hit',{},()=>{
+   ensure(scene==='outdoor'&&!this.user(uid).car,'TRAFFIC_HIT_OUTSIDE_ONLY',409);
+   const now=this.now();
+   const last=this.get("SELECT MAX(at) AS at FROM ledger WHERE user_id=? AND kind='TRAFFIC_HIT'",uid);
+   if(last.at!==null&&now-last.at<7000)return {lostCoins:0,cooldown:true};
+   const lostCoins=Math.min(5,this.wallet(uid).coins);
+   this.run('UPDATE wallets SET coins=coins-? WHERE user_id=?',lostCoins,uid);
+   this.run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',id(),uid,'TRAFFIC_HIT',-lostCoins,0,body.requestId,now);
+   this.audit(uid,'TRAFFIC_HIT','self',{lostCoins});
+   return {lostCoins,cooldown:false};
+  });
+ }
  exchangeGold(uid,body){shape(body,['gold','requestId']);ensure(integer(body.gold,1,100000),'INVALID_GOLD_AMOUNT');return this.idempotent(uid,body.requestId,'gold-exchange',{gold:body.gold},()=>{const wallet=this.wallet(uid),coins=body.gold*ECONOMY.goldCoinValue;ensure(wallet.gold>=body.gold,'INSUFFICIENT_GOLD',409);this.run('UPDATE wallets SET gold=gold-?,coins=coins+? WHERE user_id=?',body.gold,coins,uid);this.run('INSERT INTO ledger VALUES(?,?,?,?,?,?,?)',id(),uid,'GOLD_EXCHANGE',coins,-body.gold,body.requestId,this.now());this.audit(uid,'GOLD_EXCHANGE','wallet',{gold:body.gold,coins});return{exchange:{gold:body.gold,coins,rate:ECONOMY.goldCoinValue},...this.bootstrap(uid)}})}
  report(uid,body){this.requireBusiness(uid);shape(body,['store','segment','metrics','requestId']);const u=this.user(uid);ensure(body.store===u.store_id,'STORE_FORBIDDEN',403);ensure([16,21].includes(body.segment),'INVALID_SEGMENT');shape(body.metrics,['kpi','a999','r999','speed','r1399','insurance']);const m=body.metrics;ensure(Object.keys(m).length===6&&Object.entries(m).every(([k,v])=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=(k==='insurance'?100:999)&&(['kpi','insurance'].includes(k)||Number.isInteger(v))),'INVALID_METRICS');return this.idempotent(uid,body.requestId,'report',{store:u.store_id,segment:body.segment,metrics:m,date:taipeiDate(this.now())},()=>{const receipt=id(),date=taipeiDate(this.now());this.run('INSERT INTO reports VALUES(?,?,?,?,?)',receipt,uid,date,json(m),this.now());const readback=this.get('SELECT body FROM reports WHERE id=? AND user_id=?',receipt,uid);ensure(readback&&readback.body===json(m),'READBACK_FAILED',500);this.completeTask(uid,'report',receipt);this.audit(uid,'DEMO_REPORT',receipt,{date,segment:body.segment});return{receipt:{id:receipt,date,rowWritten:true,readbackMatches:true,mode:'ISOLATED_DEMO_NOT_FORMAL'},...this.bootstrap(uid)}})}
  ownHome(uid){const user=this.user(uid),homes=this.inventory(uid).filter(row=>CATALOG.some(item=>item.id===row.item_id&&item.category==='home'));ensure(homes.length,'HOME_NOT_OWNED',403);const selected=homes.find(row=>row.item_id===user.home)||homes[0];const key='home:'+uid;ensure(this.get('SELECT id FROM spaces WHERE id=?',key),'HOME_SPACE_MISSING',409);return{itemId:selected.item_id,space:this.space(uid,key)};}

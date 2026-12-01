@@ -10,7 +10,9 @@
     const v=vehicles[i],p=prior.vehicles[i];if(!p||v.type!==p.type||Math.hypot(v.x-p.x,v.z-p.z)>3)continue;
     // Relative swept motion catches a passing vehicle without moving either actor.
     const a={x:p.x-prior.player.x,z:p.z-prior.player.z},b={x:v.x-player.x,z:v.z-player.z};
-    if(distanceToSegment({x:0,z:0},a,b)>(v.type==='scooter'?.72:1.05))continue;
+    const radius=v.type==='scooter'?.72:1.05;
+    // Only a new contact counts; waiting in the same vehicle cannot trigger a second hit.
+    if(Math.hypot(a.x,a.z)<=radius||distanceToSegment({x:0,z:0},a,b)>radius)continue;
     lastHit=now;count++;last={type:v.type,at:now};return{...last};
    }
    return null;

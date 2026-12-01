@@ -6,7 +6,7 @@ const fail=(code,status=403)=>{throw Object.assign(new Error(code),{code,status}
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
 const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);};
 const getGame=new Set(['/api/clock','/api/access','/api/device/status','/api/session','/api/stores','/api/space','/api/location','/api/ledger','/api/travel','/api/supervisor','/api/home','/api/presence-metrics','/api/employee/crowd']);
-const postGame=new Set(['/api/logout','/api/profile','/api/purchase','/api/pet/follow','/api/exchange-gold','/api/travel','/api/travel/arrive','/api/decorate','/api/building/enter','/api/forest/enter','/api/forest/leave','/api/home/enter','/api/home/leave','/api/supervisor/start','/api/supervisor/ask','/api/supervisor/complete','/api/supervisor/end']);
+const postGame=new Set(['/api/logout','/api/profile','/api/purchase','/api/pet/follow','/api/exchange-gold','/api/traffic/hit','/api/travel','/api/travel/arrive','/api/decorate','/api/building/enter','/api/forest/enter','/api/forest/leave','/api/home/enter','/api/home/leave','/api/supervisor/start','/api/supervisor/ask','/api/supervisor/complete','/api/supervisor/end']);
 export function attachEmployeePlayLogin({app,cookieName,activeRoster,prelinked=[],blockedUids=[],worldId='current-guests',now=Date.now,expiresAt,allowFirstLogin=false,firstLoginNames={}}) {
  if(!app?.store?.db||!app?.server||!Array.isArray(activeRoster)||worldId!=='current-guests'||!(expiresAt===Infinity||Number.isFinite(expiresAt))||expiresAt<=now()||!/^[a-z][a-z0-9_]{0,63}$/.test(cookieName))throw Error('PLAY_LOGIN_CONFIG');
  const db=app.store.db,active=new Set(activeRoster.filter(r=>r.active===true).map(r=>r.employeeId)),blocked=new Set(blockedUids);
@@ -16,6 +16,12 @@ export function attachEmployeePlayLogin({app,cookieName,activeRoster,prelinked=[
  const isActive=id=>activeRoster.some(r=>r.active===true&&r.employeeId===id);
  const byId=id=>db.prepare('SELECT * FROM city_play_links WHERE world_id=? AND employee_id=?').get(worldId,id);
  const byUid=uid=>db.prepare('SELECT * FROM city_play_links WHERE world_id=? AND city_uid=?').get(worldId,uid);
+ const formalOwner=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='city_employee_owners'").get()
+   ?db.prepare('SELECT employee_id FROM city_employee_owners WHERE world_id=? AND city_uid=?'):null;
+ app.store.isEmployeeCharacter=uid=>{
+  const employee=byUid(uid)||formalOwner?.get(worldId,uid);
+  return !!employee&&!blocked.has(uid)&&isActive(employee.employee_id);
+ };
  function eligible(uid){const u=app.store.user(uid);if(u.account_kind!=='guest'||blocked.has(uid))fail('PLAY_ROLE_NOT_ELIGIBLE');return u;}
  function link(uid,id,source){if(!isActive(id))fail('PLAY_EMPLOYEE_UNAVAILABLE',404);eligible(uid);const old=byId(id),other=byUid(uid);
   if(old&&old.city_uid!==uid||other&&other.employee_id!==id)fail('PLAY_LINK_CONFLICT',409);

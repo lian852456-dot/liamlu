@@ -7,7 +7,7 @@
   renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1:1.5));renderer.setClearColor(0xf4ead5);renderer.outputColorSpace=T.SRGBColorSpace;
   const canvas=renderer.domElement;canvas.setAttribute('aria-label','可旋轉的3D外觀預覽');canvas.style.cssText='display:block;width:100%;height:100%;margin:auto;border-radius:18px;touch-action:none';host.append(canvas);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.1,30);camera.position.set(0,1.35,5.2);camera.lookAt(0,1.1,0);scene.add(new T.HemisphereLight(0xffffff,0xadb69e,2));const sun=new T.DirectionalLight(0xffead1,2.5);sun.position.set(-3,5,4);scene.add(sun);
-  const model=M.character(scene,{color:colorFor(profile)});
+  const model=M.character(scene,{color:colorFor(profile),wardrobePreview:true});
   const base=new T.Mesh(new T.CylinderGeometry(.8,.85,.06,32),new T.MeshStandardMaterial({color:0xd2d4bf}));base.position.y=-.03;scene.add(base);
   let lastPresented=0,frameId,stopped=false,startX=0,angle=0,drag=false,width=0,height=0;
   function update(next){if(stopped)return;model.setColor(colorFor(next));model.setAppearance({...next,hair:next.hair||'',outfit:next.outfit||''});}

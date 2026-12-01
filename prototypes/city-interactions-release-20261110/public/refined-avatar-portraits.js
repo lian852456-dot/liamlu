@@ -8,7 +8,7 @@
  const baseGeo=(key,fn)=>{if(!shared.has(key))shared.set(key,fn());return shared.get(key);};
  const unitSphere=()=>baseGeo('sphere',()=>new T.SphereGeometry(1,16,10));
  const smallSphere=()=>baseGeo('small-sphere',()=>new T.SphereGeometry(1,12,6));
- function create(parent,options={}){const portrait=root.CozyRefinedPortraitConfig.get(options.portraitPreset);if(!portrait)throw Error('PORTRAIT_PRESET_REQUIRED');
+ function create(parent,options={}){const portrait=root.CozyRefinedPortraitConfig.get(options.portraitPreset,options.wardrobeSkin);if(!portrait)throw Error('PORTRAIT_PRESET_REQUIRED');
   const g=new T.Group();parent?.add(g);g.name='artlab-deluxe-character';g.scale.setScalar(Number(options.scale)||1);g.userData={modelType:'character',artToy:true,artLabCandidate:true,version:'photo-four-q2.1',portraitKey:portrait.key};
   const ownedG=new Set(),ownedM=new Set(),materials=new Map(),arms=[],legs=[],clothing=[];
   let disposed=false,skin=portrait.skinTone,hairColor=portrait.hairTone,outfit='uniform',hairStyle='bob',baseColor=color(options.color,0x303036),profile={},blink=1,lastPhase=0,smileNode=null;

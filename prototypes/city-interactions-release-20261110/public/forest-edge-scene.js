@@ -14,9 +14,9 @@
   'use strict';
 
   const ROUTES = Object.freeze([
-    Object.freeze({ id: 'creek-south', label: '溪谷南徑', z: -14, forestZ: -5.5 }),
-    Object.freeze({ id: 'creek-middle', label: '溪岸中徑', z: 6, forestZ: 13.5 }),
-    Object.freeze({ id: 'ridge-north', label: '山稜北徑', z: 26, forestZ: 31.5 })
+    Object.freeze({ id: 'creek-south', label: '溪谷南徑', blaze: 0x66bec4, z: -14, forestZ: -5.5 }),
+    Object.freeze({ id: 'creek-middle', label: '溪岸中徑', blaze: 0xe2aa55, z: 6, forestZ: 13.5 }),
+    Object.freeze({ id: 'ridge-north', label: '山稜北徑', blaze: 0xca8ba1, z: 26, forestZ: 31.5 })
   ]);
   // The forest band ends in a five-metre fade; existing city ground
   // remains flat beyond it. All elevated walking points have a surface.
@@ -142,6 +142,48 @@
     mesh.setMatrixAt(index, matrix);
   }
 
+  // Low stone cairns repeat on both sides of each crossing. The painted cap
+  // and the number of stacked stones identify the trail even at the fork.
+  function addTrailCairns(T, group, meshes, materials, geometries, sites, heightAt) {
+    if (!T.InstancedMesh) return;
+    const geometry = ownGeometry(T, geometries, new T.IcosahedronGeometry(1, 0));
+    const material = ownMaterial(T, materials, 0xffffff, 1);
+    const count = sites.reduce((total, site) => total + site.routeIndex + 3, 0);
+    const cairns = makeInstanced(T, geometries, materials, geometry, material, count, 'forest-trail-cairns');
+    const matrix = new T.Matrix4();
+    const color = new T.Color();
+    let instance = 0;
+    for (const { x, z, routeIndex } of sites) {
+      const layers = routeIndex + 3;
+      let y = heightAt(x, z) - .05;
+      for (let layer = 0; layer < layers; layer++) {
+        const width = .39 - layer * .048;
+        const halfHeight = .16 - layer * .012;
+        const cap = layer === layers - 1;
+        setInstance(T, cairns, instance, matrix, [x, y + halfHeight, z],
+          [width, halfHeight, width * .82], routeIndex + layer * 1.7);
+        cairns.setColorAt(instance, color.setHex(cap ? ROUTES[routeIndex].blaze : (layer % 2 ? 0xa59986 : 0x787e6e)));
+        y += halfHeight * 1.72;
+        instance++;
+      }
+    }
+    group.add(cairns);
+    meshes.add(cairns);
+  }
+
+  // Color shared corners identically: woodland and path shoulders now blend
+  // continuously across the existing walkable triangles.
+  function hillsideColor(x, z) {
+    const canopy = .5 + .25 * Math.sin(x * .32 + z * .11) + .25 * Math.cos(z * .26 - x * .12);
+    const shoulder = .14 * Math.sin(x * .53 + z * .27);
+    let trailDistance = Math.abs(x + 30);
+    for (const route of ROUTES) trailDistance = Math.min(trailDistance, Math.abs(z - route.z));
+    const grass = smoothstep((trailDistance - .73 + shoulder) / 1.05);
+    const moss = [0x69 + 25 * canopy, 0x82 + 24 * canopy, 0x60 + 16 * canopy];
+    const soil = [178, 138, 97];
+    return soil.map((channel, index) => (channel + (moss[index] - channel) * grass) / 255);
+  }
+
   function appendCityTerrain(builder, cityHeight) {
     const columns = 26, rows = 60;
     for (let row = 0; row < rows; row += 1) {
@@ -150,11 +192,13 @@
       for (let column = 0; column < columns; column += 1) {
         const x0 = CITY_BOUNDS.minX + (CITY_BOUNDS.maxX - CITY_BOUNDS.minX) * column / columns;
         const x1 = CITY_BOUNDS.minX + (CITY_BOUNDS.maxX - CITY_BOUNDS.minX) * (column + 1) / columns;
-        const onTrail = ROUTES.some(route=>Math.abs((z0+z1)/2-route.z)<1.2)||Math.abs((x0+x1)/2+30)<1.2;
-        const c = onTrail ? 0xb28a61 : ((row + column) % 3 === 0) ? 0x78906d : ((row + column) % 3 === 1 ? 0x829b73 : 0x708765);
-        addQuad(builder,
-          [x0, cityHeight(x0, z0), z0], [x0, cityHeight(x0, z1), z1],
-          [x1, cityHeight(x1, z1), z1], [x1, cityHeight(x1, z0), z0], c);
+        const corners = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
+        const first = builder.positions.length / 3;
+        for (const [x, z] of corners) {
+          builder.positions.push(x, cityHeight(x, z), z);
+          builder.colors.push(...hillsideColor(x, z));
+        }
+        builder.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
       }
     }
   }
@@ -238,8 +282,6 @@
 
     const terrainBuilder = { positions: [], colors: [], indices: [] };
     appendCityTerrain(terrainBuilder, cityY);
-    const soil = 0x9b7654;
-    const path = 0xb28a61;
     // Dirt routes are vertex-colored on the one terrain surface, so there
     // is no second flat ribbon that could bury or float above a curved slope.
     const terrainGeometry = finishGeometry(T, geometries, terrainBuilder);
@@ -321,6 +363,8 @@
       group.add(undergrowth); meshes.add(undergrowth);
     }
 
+    addTrailCairns(T, group, meshes, materials, geometries,
+      ROUTES.map((route, routeIndex) => ({ routeIndex, x: -32.6, z: route.z + 1.75 })), cityY);
     parent.add(group);
     const triangles = meshes.size ? [...meshes].reduce((sum, mesh) => {
       const base = Math.floor(Number(mesh.geometry?.index?.count ?? mesh.geometry?.attributes?.position?.count ?? 0) / 3);
@@ -378,20 +422,38 @@
       returnLabel: '下山回小城',
       routes: ROUTES.map(route => ({ id: route.id, label: route.label, forestZ: route.forestZ }))
     };
-    const builder = { positions: [], colors: [], indices: [] };
-    for (const route of ROUTES) {
-      // The right-bank join stays in x=7.1..8.0, outside the creek/water
-      // corridor.  The forest endpoint is the portal's exact x=13.2.
-      addXStrip(builder, FOREST_PATH.maxX, FOREST_PATH.minX, route.forestZ,
-        FOREST_PATH.width / 2, (x, z) => readHeight(x, z), 0xffffff, 12);
+    const legal = parent.getObjectByName('forest-ground-terrain');
+    const positions = legal?.geometry?.attributes.position;
+    const colors = legal?.geometry?.attributes.color;
+    const originalColors = [];
+    if (positions && colors) {
+      // Paint the ground itself. A separate ribbon can sink into the steep
+      // north trail between samples and leave visible breaks in the path.
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i), z = positions.getZ(i);
+        if (x < FOREST_PATH.minX - 1 || x > FOREST_PATH.maxX + 1) continue;
+        const endDistance = Math.max(0, FOREST_PATH.minX - x, x - FOREST_PATH.maxX);
+        const lateral = Math.min(...ROUTES.map(route => Math.abs(z - route.forestZ)));
+        const edge = Math.hypot(endDistance, lateral);
+        const cover = 1 - smoothstep((edge - FOREST_PATH.width * .34) / .52);
+        if (cover <= 0) continue;
+        const r = colors.getX(i), g = colors.getY(i), b = colors.getZ(i);
+        originalColors.push([i, r, g, b]);
+        const grit = 1 + .07 * Math.cos(x * 2.9 + z * .67);
+        colors.setXYZ(i, r + (.48 * grit - r) * cover, g + (.32 * grit - g) * cover, b + (.17 * grit - b) * cover);
+      }
+      colors.needsUpdate = true;
+    } else {
+      const builder = { positions: [], colors: [], indices: [] };
+      for (const route of ROUTES) {
+        addXStrip(builder, FOREST_PATH.maxX, FOREST_PATH.minX, route.forestZ,
+          FOREST_PATH.width / 2, readHeight, 0xffffff, 12);
+      }
+      const paths = new T.Mesh(finishGeometry(T, geometries, builder), ownMaterial(T, materials, 0xb89066));
+      paths.name = 'forest-edge-return-paths';
+      paths.receiveShadow = true;
+      group.add(paths); meshes.add(paths);
     }
-    const pathGeometry = finishGeometry(T, geometries, builder);
-    const pathMaterial = ownMaterial(T, materials, 0xb89066, .96, true);
-    const paths = new T.Mesh(pathGeometry, pathMaterial);
-    paths.name = 'forest-edge-return-paths';
-    paths.receiveShadow = true;
-    paths.userData = { visualOnly: true, pathWidth: FOREST_PATH.width * 2, avoidsWater: true, addsCollision: false };
-    group.add(paths); meshes.add(paths);
 
     const signGeometry = ownGeometry(T, geometries, new T.BoxGeometry(.12, .8, 1.5));
     const signMaterial = ownMaterial(T, materials, 0x966d4d, .95);
@@ -423,7 +485,6 @@
     // Close the purely visual east-bank gap revealed by the new path
     // cameras. The inner edge samples the legal mesh; the outer edge uses
     // the actual skirt triangles, rather than extrapolated terrain rules.
-    const legal=parent.getObjectByName('forest-ground-terrain');
     const skirt=parent.getObjectByName('forest-distant-ground-skirt');
     let apronTriangles=0;
     if(legal?.geometry&&skirt?.geometry){
@@ -460,6 +521,8 @@
       apron.userData={visualOnly:true,addsCollision:false,raycastTerrain:false,source:'actual legal and skirt triangles',bounds:{minX:13.98,maxX:18,minZ:-10,maxZ:35},sharedTexture:true};
       group.add(apron);meshes.add(apron);apronTriangles=geometry.index.count/3;
     }
+    addTrailCairns(T, group, meshes, materials, geometries,
+      ROUTES.flatMap((route, routeIndex) => [7.8, 12.6].map(x => ({ routeIndex, x, z: route.forestZ - 1.15 }))), readHeight);
     parent.add(group);
     const triangles = [...meshes].reduce((sum, mesh) => {
       const base = Math.floor(Number(mesh.geometry?.index?.count ?? mesh.geometry?.attributes?.position?.count ?? 0) / 3);
@@ -469,7 +532,7 @@
       meshes: meshes.size,
       triangles,
       paths: ROUTES.length,
-      pathWidth: FOREST_PATH.width * 2,
+      pathWidth: FOREST_PATH.width,
       signs: ROUTES.length,
       signLabel: '下山回小城',
       textures: 0,
@@ -478,7 +541,14 @@
       resourceOwner: 'forest-edge-forest'
     });
     const disposed = { value: false };
-    const dispose = disposeOwned(group, meshes, materials, geometries, disposed, stats);
+    const releaseMeshes = disposeOwned(group, meshes, materials, geometries, disposed, stats);
+    function dispose() {
+      if (!disposed.value && originalColors.length) {
+        for (const [i, r, g, b] of originalColors) colors.setXYZ(i, r, g, b);
+        colors.needsUpdate = true;
+      }
+      return releaseMeshes();
+    }
     return { group, stats, dispose, height: (point = {}) => readHeight(point.x, point.z) };
   }
 
