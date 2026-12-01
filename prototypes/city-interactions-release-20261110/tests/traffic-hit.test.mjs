@@ -25,6 +25,18 @@ test('one impact per crossing, even when the vehicle remains in contact past the
   assert.equal(sample(8400,.9).type,'car');
 });
 
+test('slow frames count a straight crossing, and skip a jump across a bend',()=>{
+  function crossing(x,speed){
+    const detector=create();
+    const vehicle=x=>[{x,z:0,type:'car',speed}];
+    detector.update({now:0,player:{x:0,z:0},vehicles:vehicle(-3)});
+    return detector.update({now:2000,player:{x:0,z:0},vehicles:vehicle(x)});
+  }
+  assert.equal(crossing(3,3).type,'car');
+  assert.equal(crossing(3,6),null);
+  assert.equal(crossing(.5,6).type,'car');
+});
+
 test('traffic impacts settle once in an active employee wallet and spare visitors',async()=>{
   const dataDir=mkdtempSync(join(tmpdir(),'city-traffic-'));
   let now=Date.now();
