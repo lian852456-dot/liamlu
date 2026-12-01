@@ -11,7 +11,7 @@
     const E=T.engine(history),month=first(end),parts=E.pieces(end,ALL),allStores=parts.flatMap(p=>p.stores);
     const current=span(month,end), weekly=week(end), oldWeek=earlierWeek(weekly);
     const lastMonth=shift(month,-1);
-    const full=end===last(end)&&E.read(current,scope,false,true).complete&&E.read(span(first(lastMonth),lastMonth),scope,false,true).complete;
+    const full=end===last(end)&&E.read(current,scope,false,true).complete&&E.read(span(first(lastMonth),lastMonth),scope,true,true).complete;
     const [monthly,oldMonth]=months(end,whole&&full);
     const storeById=new Map(allStores.map(s=>[s.id,s]));
     const name=id=>storeById.get(id)?.short||id;
@@ -68,7 +68,7 @@
     const heat=heatFor('store'),originHeat={TWM:heatFor('TWM'),TST:heatFor('TST')};
     const sources=E.pieces(end,scope).map(p=>({name:p.source_name,start:p.period_start,end:p.cutoff,hash:p.sha256,
       region:p.region,stores:p.stores.filter(s=>scope===ALL||scope===p.region||s.id===scope).map(s=>s.id+' '+s.short),
-      grain:p.monthlyTotals?'月累計':'逐日',coverage:p.coverage,issues:p.issues,officeIssue:p.officeIssue}));
+      longerPriorMonth:p.prior_period?.end?.slice(-2)>p.cutoff.slice(-2),grain:p.monthlyTotals?'月累計':'逐日',coverage:p.coverage,issues:p.issues,officeIssue:p.officeIssue}));
     const observation=C.REGIONS.includes(scope)||scope===ALL?E.pieces(end,scope)
       .map(p=>p.tierSnapshots?.[end]||p).filter(p=>p.cutoff===end).flatMap(p=>p.observation):[];
     const planMap=new Map();

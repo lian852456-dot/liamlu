@@ -9,6 +9,12 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
   function aggregate(records){const out=Object.fromEntries(FIELDS.map(k=>[k,0]));for(const row of records)for(const key of FIELDS)out[key]+=count(row[key],key);return {...out,aq_rate:ratio(out.aq_n,out.aq_d),rt_rate:ratio(out.rt_n,out.rt_d)};}
   function dedupe(records){const rows=new Map();for(const row of records){const key=row.date+'|'+row.store,prior=rows.get(key);if(prior&&FIELDS.some(k=>prior[k]!==row[k]))fail('重複店日包含衝突，已停止整批');rows.set(key,row);}return [...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.store.localeCompare(b.store));}
 
+function validPriorEnd(cutoff, endDay) {
+ const [year,month,day]=cutoff.split('-').map(Number);
+ const lastCurrent=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const lastPrevious=new Date(Date.UTC(year,month-1,0)).getUTCDate();
+ return endDay===Math.min(day,lastPrevious) || (day===lastCurrent && endDay===lastPrevious);
+}
 function validate(value){
  if(value?.schema!==SCHEMA)fail('長官版締結率資料格式不符');const start=iso(value.period_start),cutoff=iso(value.cutoff),days=Number(cutoff.slice(-2));if(start.slice(0,7)!==cutoff.slice(0,7)||start.slice(-2)!=='01'||start>cutoff)fail('來源期間不符');
  if(!/^[a-f0-9]{64}$/.test(value.sha256||''))fail('來源缺少 SHA-256');
@@ -26,7 +32,7 @@ function validate(value){
   });
  }
  if(!monthlyTotals&&records.length!==stores.length*days)fail('缺少店日，不補零');if(!monthlyTotals)for(const id of ids)for(let d=1;d<=days;d++)if(!records.some(r=>r.store===id&&r.date===start.slice(0,8)+String(d).padStart(2,'0')))fail('缺少店日，不補零');
- let prior=null,prior_period=null;if(value.prior!=null){if(!Array.isArray(value.prior)||value.prior.length!==stores.length||new Set(value.prior.map(r=>r.store)).size!==stores.length)fail('同期門市不完整');prior=value.prior.map(row=>{if(!ids.has(row.store))fail('同期門市不符');const out={store:row.store};for(const k of FIELDS)out[k]=count(row[k],k);if(out.aq_d===0&&out.aq_n||out.rt_d===0&&out.rt_n)fail('同期零分母衝突');return out;});const p=value.prior_period;if(!p||iso(p.start)>iso(p.end)||p.start.slice(-2)!=='01'||Number(p.end.slice(-2))!==Math.min(days,new Date(Date.UTC(+start.slice(0,4),+start.slice(5,7)-1,0)).getUTCDate())||p.start.slice(0,7)!==p.end.slice(0,7))fail('同期期間不符');const previous=new Date(start+'T00:00:00Z');previous.setUTCMonth(previous.getUTCMonth()-1);if(p.start.slice(0,7)!==previous.toISOString().slice(0,7))fail('同期不是上月');prior_period={start:p.start,end:p.end};}
+ let prior=null,prior_period=null;if(value.prior!=null){if(!Array.isArray(value.prior)||value.prior.length!==stores.length||new Set(value.prior.map(r=>r.store)).size!==stores.length)fail('同期門市不完整');prior=value.prior.map(row=>{if(!ids.has(row.store))fail('同期門市不符');const out={store:row.store};for(const k of FIELDS)out[k]=count(row[k],k);if(out.aq_d===0&&out.aq_n||out.rt_d===0&&out.rt_n)fail('同期零分母衝突');return out;});const p=value.prior_period;if(!p||iso(p.start)>iso(p.end)||p.start.slice(-2)!=='01'||!validPriorEnd(cutoff,Number(p.end.slice(-2)))||p.start.slice(0,7)!==p.end.slice(0,7))fail('同期期間不符');const previous=new Date(start+'T00:00:00Z');previous.setUTCMonth(previous.getUTCMonth()-1);if(p.start.slice(0,7)!==previous.toISOString().slice(0,7))fail('同期不是上月');prior_period={start:p.start,end:p.end};}
  return {schema:SCHEMA,period_start:start,cutoff,sha256:value.sha256,source_name:String(value.source_name||'已核對締結率來源'),source_bytes:count(value.source_bytes||0,'來源大小'),stores,records,...(monthlyTotals?{monthlyTotals}:{}),prior,prior_period,...(value.renewalDetail?{renewalDetail:Detail.validate(value.renewalDetail,stores,start,cutoff)}:{})};
 }
 function workbookRows(workbook,XLSX,name){if(!workbook.Sheets[name])fail('缺少必要工作表：'+name);return XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:null,blankrows:true});}
@@ -95,7 +101,7 @@ function parseWorkbook(workbook,XLSX,options={}){
  const input=normalized?{...workbook,Sheets:{...workbook.Sheets,'AQ締結率':normalized}}:workbook;
  const data=reviewedParse(input,XLSX,{...options,stores});return validate({...data,renewalDetail:Detail.parseAvailable(workbook,XLSX,data)});
 }
-function merge(current,incoming){const next=validate(incoming);if(!current)return next;const old=validate(current);if(old.period_start!==next.period_start||old.cutoff!==next.cutoff)fail('四區截止日與期間必須相同');const regions=new Set(next.stores.map(s=>s.region)),keep=new Set(old.stores.filter(s=>!regions.has(s.region)).map(s=>s.id));if(!keep.size)return next;const a=old.renewalDetail,b=next.renewalDetail;let renewalDetail=null;if(a&&b){const keptRegions=new Set(old.stores.filter(s=>keep.has(s.id)).map(s=>s.region));renewalDetail={...b,issues:{...a.issues,...b.issues},tiers:a.tiers.filter(r=>keep.has(r.store)).concat(b.tiers),observation:a.observation.filter(r=>keptRegions.has(r.region)).concat(b.observation),plans:a.plans.filter(r=>keep.has(r.store)).concat(b.plans),coverage:Object.fromEntries(['tiers','observation','plans'].map(k=>[k,a.coverage[k]&&b.coverage[k]]))};for(const k of ['tiers','observation','plans'])if(!renewalDetail.coverage[k])renewalDetail[k]=[];}return validate({...next,renewalDetail,stores:old.stores.filter(s=>keep.has(s.id)).concat(next.stores),records:old.records.filter(r=>keep.has(r.store)).concat(next.records),prior:old.prior&&next.prior?old.prior.filter(r=>keep.has(r.store)).concat(next.prior):null,source_name:[...new Set([old.source_name,next.source_name])].join('、')});}
+function merge(current,incoming){const next=validate(incoming);if(!current)return next;const old=validate(current);if(old.period_start!==next.period_start||old.cutoff!==next.cutoff)fail('四區截止日與期間必須相同');const regions=new Set(next.stores.map(s=>s.region)),keep=new Set(old.stores.filter(s=>!regions.has(s.region)).map(s=>s.id));if(!keep.size)return next;const a=old.renewalDetail,b=next.renewalDetail;let renewalDetail=null;if(a&&b){const keptRegions=new Set(old.stores.filter(s=>keep.has(s.id)).map(s=>s.region));renewalDetail={...b,issues:{...a.issues,...b.issues},tiers:a.tiers.filter(r=>keep.has(r.store)).concat(b.tiers),observation:a.observation.filter(r=>keptRegions.has(r.region)).concat(b.observation),plans:a.plans.filter(r=>keep.has(r.store)).concat(b.plans),coverage:Object.fromEntries(['tiers','observation','plans'].map(k=>[k,a.coverage[k]&&b.coverage[k]]))};for(const k of ['tiers','observation','plans'])if(!renewalDetail.coverage[k])renewalDetail[k]=[];}return validate({...next,renewalDetail,stores:old.stores.filter(s=>keep.has(s.id)).concat(next.stores),records:old.records.filter(r=>keep.has(r.store)).concat(next.records),prior:old.prior&&next.prior&&old.prior_period.end===next.prior_period.end?old.prior.filter(r=>keep.has(r.store)).concat(next.prior):null,source_name:[...new Set([old.source_name,next.source_name])].join('、')});}
   function reviewedParse(workbook,XLSX,{sha256,source_name,source_bytes,stores}={}){
     const aq=workbookRows(workbook,XLSX,'AQ締結率'),rt=workbookRows(workbook,XLSX,'RT每日'),totals=workbookRows(workbook,XLSX,'RT締結率');
     const includePrior=!!workbook.Sheets['樞紐'];
@@ -145,11 +151,26 @@ function merge(current,incoming){const next=validate(incoming);if(!current)retur
       Base.verifyRtTotalRate(t[T.rate],total,`${s.short} RT締結率!${XLSX.utils.encode_cell({r:totals.indexOf(t),c:T.rate})}`);
       if(includePrior)prior.push({store:s.id,aq_n:count(a[A.priorN],'同期AQ上線'),aq_d:count(a[A.priorD],'同期AQ來客'),rt_n:count(t[T.priorN],'同期RT上線'),rt_d:count(t[T.priorD],'同期RT來客')});
     }
-    const previous=new Date(Date.UTC(year,month-2,1)).toISOString().slice(0,7),priorStart=previous+'-01',priorDays=Math.min(valid,new Date(Date.UTC(year,month-1,0)).getUTCDate()),priorEnd=previous+'-'+String(priorDays).padStart(2,'0');
-    if(includePrior){
-    const pivot=workbookRows(workbook,XLSX,'樞紐'),label=Number(previous.slice(5,7))+'/1';if(!pivot.flat().some(v=>typeof v==='string'&&v.includes(label)&&new RegExp('~\\s*'+Number(previous.slice(5,7))+'/'+priorDays+'(?:\\D|$)').test(v)))fail('同期區間文字尚未核實');
+    let priorPeriod = null;
+    if (includePrior) {
+      const previous = new Date(Date.UTC(year,month-2,1)).toISOString().slice(0,7);
+      const priorMonth = Number(previous.slice(5,7));
+      const ends = new Set();
+      for (const row of workbookRows(workbook,XLSX,'樞紐')) {
+        for (const value of row) {
+          if (typeof value !== 'string') continue;
+          const range = sourceName(value).match(/^(\d{1,2})\/(\d{1,2})(?:~|〜|–|至|-)(\d{1,2})\/(\d{1,2})$/);
+          if (range && Number(range[1]) === priorMonth) {
+            ends.add(Number(range[2]) === 1 && Number(range[3]) === priorMonth ? Number(range[4]) : -1);
+          }
+        }
+      }
+      const [endDay] = ends;
+      if (ends.size !== 1 || !validPriorEnd(cutoff,endDay)) fail('同期區間文字尚未核實');
+      priorPeriod = {start:previous+'-01',end:previous+'-'+String(endDay).padStart(2,'0')};
     }
-    return validate({schema:SCHEMA,stores,period_start:begin,cutoff,sha256,source_name,source_bytes,records,prior:includePrior?prior:null,prior_period:includePrior?{start:priorStart,end:priorEnd}:null});
+    return validate({schema:SCHEMA,stores,period_start:begin,cutoff,sha256,source_name,source_bytes,records,
+      prior:includePrior?prior:null,prior_period:priorPeriod});
   }
 function inlineHtml(value,assets,id){
   const json=JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
