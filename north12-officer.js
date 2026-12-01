@@ -66,7 +66,8 @@
       V.p(m.office?'處級涵蓋 '+m.office.name+'，共 '+m.office.stores+' 店，'+m.office.regions.join('、')+'。來源 '+m.office.source+'，截至 '+m.office.cutoff+'。':'處級基準未提供。'+T.unique(m.sources.map(s=>s.officeIssue).filter(Boolean)).join('、'))+
       V.p('北一二部已提供 '+m.available.join('、')+'。店數依來源名冊，未列報且無歷史名冊的門市無法辨識。');
     if($('export'))$('export').disabled=false;
-    if(!document.body.classList.contains('import-error'))$('status').textContent=(packet?'離線快照　':'有效批次　')+sessionBatch+' ｜ '+m.sources.map(s=>s.name).filter((v,i,a)=>a.indexOf(v)===i).join('、')+' ｜ 統計截至 '+m.end;
+    if(!document.body.classList.contains('import-error'))$('status').textContent=(packet?'離線快照　':'有效批次　')+sessionBatch+' ｜ '+m.sources.map(s=>s.name).filter((v,i,a)=>a.indexOf(v)===i).join('、')+' ｜ 統計截至 '+m.end+
+      (!m.whole&&m.sources.some(s=>s.longerPriorMonth&&s.end===m.end)?' ｜ 原報提供上月整月合計，可切換「整月 MoM」查看。':'');
   }
   const controls={channel:'ch',base:'base',metric:'kind',period:'period',heatMetric:'heatMetric',threshold:'threshold',tierSource:'tierSource'};
   for(const [id,key] of Object.entries(controls))$(id).onchange=()=>{

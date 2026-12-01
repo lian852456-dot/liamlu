@@ -154,3 +154,30 @@ test('department still rejects a supplied pivot with a conflicting prior period'
  w.Sheets['樞紐'].A1.v='9/1 ~ 9/3';
  for(const parser of [Source,Officer])assert.throws(()=>parser.parseWorkbook(w,X,opts),/同期區間文字尚未核實/);
 });
+
+
+test('month-end pivot totals apply only to their printed range',()=>{
+ const w=make({month:'2026-11',days:30});
+ const samePeriod=Officer.parseWorkbook(w,X,opts);
+ w.Sheets['樞紐'].A1.v='10/1 ~ 10/31';
+ const actual=Officer.parseWorkbook(w,X,opts);
+ assert.deepEqual(actual.records,samePeriod.records);
+ assert.equal(actual.prior_period.end,'2026-10-31');
+ const T=require('../north12-trends'),R=require('../north12-trend-report');
+ const history=T.apply(new Map(),[actual]),scope='北一二B';
+ const same=R.build(history,actual.cutoff,scope),whole=R.build(history,actual.cutoff,scope,true);
+ assert.equal(same.comparisons[0].mom.b,null);
+ assert.equal(whole.oldMonth.days,31);
+ assert.deepEqual(whole.comparisons[0].mom.b,Core.aggregate(actual.prior));
+ w.Sheets['樞紐'].A1.v='１０／０１ ～ １０／３０';
+ assert.deepEqual(Officer.parseWorkbook(w,X,opts),samePeriod);
+ for(const label of ['10/10 ~ 10/30','10/1 ~ 10/32','9/1 ~ 9/30']){
+  w.Sheets['樞紐'].A1.v=label;
+  assert.throws(()=>Officer.parseWorkbook(w,X,opts),/同期區間/);
+ }
+ w.Sheets['樞紐']=X.utils.aoa_to_sheet([['10/1 ~ 10/30','10/1 ~ 10/31']]);
+ assert.throws(()=>Officer.parseWorkbook(w,X,opts),/同期區間/);
+ const mid=make({month:'2026-11',days:29});
+ mid.Sheets['樞紐'].A1.v='10/1 ~ 10/31';
+ assert.throws(()=>Officer.parseWorkbook(mid,X,opts),/同期區間/);
+});
