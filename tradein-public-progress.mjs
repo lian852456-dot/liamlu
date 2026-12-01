@@ -1,5 +1,5 @@
 import {applyTargets,personalRules,targetPolicy} from './tradein-target-policy.mjs?v=20261106-region-154';
-import {bindExports,refreshExports,clearExports} from './tradein-export-ui.mjs?v=20261120-store-trend';
+import {bindExports,refreshExports,clearExports} from './tradein-export-ui.mjs?v=20261201-store-columns';
 import {formatDifference,formatRecoveredModels,isDate} from './tradein-export-core.mjs?v=20261120-store-trend';
 import {createPublicReader,readPublicFrame} from './tradein-public-read.mjs?v=20261010-date-read-1';
 import {requestAdmin} from './tradein-admin-operation.mjs?v=20261025-http-recovery-1';

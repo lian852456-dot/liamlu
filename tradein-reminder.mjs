@@ -56,6 +56,40 @@ function statusIcon(person,escape){
   return `<span class="status-icon ${tone}" title="${escape(label)}"><span aria-hidden="true">${icon}</span><span class="sr-only">${escape(label)}</span></span>`;
 }
 
+function storeAttainment({actual,target}){
+  return actual!==null&&target>0?Math.round(actual/target*1000)/10:null;
+}
+
+function renderStoreProgressChart(stores,escape){
+  if(!stores.length)return '';
+  const maximum=Math.max(1,...stores.flatMap(({actual,target})=>[actual??0,target??0]));
+  const height=units=>units/maximum*100;
+  const columns=stores.map(store=>{
+    const {actual,target}=store;
+    const rate=storeAttainment(store);
+    const difference=actual===null||target===null?null:actual-target;
+    const gap=difference===null?'差距待核':difference<0?`尚缺 ${-difference} 台`:difference>0?`超標 ${difference} 台`:'已達標';
+    return `<li class="store-column">
+      <div class="store-column-label"><span class="sr-only">累計回收 </span><strong>${count(actual)}</strong></div>
+      <div class="store-column-plot" aria-hidden="true">
+        ${target!==null?`<span class="store-column-goal" style="height:${height(target)}%"></span>`:''}
+        ${actual!==null?`<span class="store-column-actual" style="height:${height(actual)}%"></span>`:''}
+        ${target!==null?`<span class="store-column-marker" style="bottom:${height(target)}%"></span>`:''}
+      </div>
+      <strong class="store-column-name">${escape(store.store)}</strong>
+      <span>目標 ${count(target)}</span>
+      <strong class="store-column-rate"><span class="sr-only">達成率 </span>${rate===null?'—':rate+'%'}</strong>
+      <span class="store-column-gap${difference!==null&&difference>=0?' met':''}">${gap}</span>
+    </li>`;
+  }).join('');
+  return `<section class="store-progress-chart" aria-labelledby="store-progress-title">
+    <h2 id="store-progress-title">${stores.length===9?'九店':'店點'}累計回收進度</h2>
+    <p class="store-column-key"><span><i class="store-column-swatch" aria-hidden="true"></i>累計回收</span>
+      <span><i class="store-column-target-swatch" aria-hidden="true"></i>月目標</span></p>
+    <ul class="store-columns" role="list">${columns}</ul>
+  </section>`;
+}
+
 function renderStoreSummary(stores,daily,escape){
   if(!stores.length)return '';
   const sorted=[...stores].sort((a,b)=>(b.actual??-1)-(a.actual??-1));
@@ -66,7 +100,7 @@ function renderStoreSummary(stores,daily,escape){
     const ahead=s.actual===null?[]:ranked.filter(r=>r.actual>s.actual);
     const rank=s.actual===null?null:1+ahead.length;
     const next=ahead.at(-1);
-    const rate=s.actual!==null&&s.target>0?Math.round(s.actual/s.target*1000)/10:null;
+    const rate=storeAttainment(s);
     const icon=s.actual>0&&rank<=3?['🥇','🥈','🥉'][rank-1]:'';
     const badge=rank===null?'—':`<span class="rank">${icon?`<span aria-hidden="true">${icon}</span> `:''}${rank}</span>`;
     const gap=next?`<strong>+${next.actual-s.actual+1} 台</strong>`:rank===1?'領先':'—';
@@ -99,6 +133,23 @@ thead th{background:#edf2f8;color:#31465e;white-space:nowrap;font-size:.88rem}
 tbody th{white-space:nowrap}
 tbody tr:nth-child(even){background:#f8fafd}
 .stores{min-width:530px}
+.store-column-key{display:flex;flex-wrap:wrap;gap:6px 16px;color:#475569;font-size:.9rem}
+.store-column-key span{display:inline-flex;align-items:center;gap:6px}
+.store-column-swatch,.store-column-target-swatch{width:16px;height:10px;background:#136e84;border-radius:2px}
+.store-column-target-swatch{height:0;border-top:2px dashed #596c7c;border-radius:0;background:none}
+.store-columns{list-style:none;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:12px 4px;padding:0;margin:16px 0 0}
+.store-column{display:grid;grid-template-rows:auto 148px repeat(4,auto);text-align:center;font-size:.875rem;color:#475569;font-variant-numeric:tabular-nums;min-width:0}
+.store-column-label{margin-bottom:4px;color:#182333;font-size:1.1rem}
+.store-column-plot{position:relative;border-bottom:1px solid #b7c5d2;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#e5edf3 calc(25% - 1px) 25%)}
+.store-column-goal,.store-column-actual,.store-column-marker{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:62%;max-width:68px}
+.store-column-goal{background:#dce8ef;border-radius:4px 4px 0 0}
+.store-column-actual{background:#136e84;border-radius:4px 4px 0 0}
+.store-column-marker{border-top:2px dashed #596c7c;width:74%;max-width:80px}
+.store-column-name{margin-top:6px;color:#182333;font-size:1rem;overflow-wrap:anywhere}
+.store-column-rate{color:#182333;font-size:1rem}
+.store-column-gap{color:#85430f;font-weight:700}
+.store-column-gap.met{color:#08614d}
+.store-trend-details #trend{margin:8px 0 0;padding:12px}
 .rank,.gap,.number{white-space:nowrap;font-variant-numeric:tabular-nums}
 .gap strong{color:#155c81}
 .attainment{display:flex;align-items:center;gap:8px;white-space:nowrap}
@@ -117,6 +168,10 @@ progress{width:clamp(64px,10vw,110px);height:8px;accent-color:#147b68}
 input[type=search]{font:inherit;padding:6px 9px;width:min(230px,100%);border:1px solid #a9b8c9;border-radius:6px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [hidden]{display:none!important}
+@media(max-width:860px){
+ .store-columns{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:16px}
+ .store-column{grid-template-rows:auto 88px repeat(4,auto)}
+}
 @media(max-width:640px){
  main{padding:12px}
  section,details{padding:12px}
@@ -148,12 +203,15 @@ export function createTradeinHtml(model){
   }).join('');
   const statusKey=daily?'':`<div class="status-key" aria-hidden="true">${Object.values(statusIcons).map(([icon,label,tone])=>
     `<span><span class="status-icon ${tone}">${icon}</span>${label}</span>`).join('')}</div>`;
+  const stores=model.stores||[];
+  const trend=renderStoreTrend(model.storeTrend,e);
   const priceProof=model.priceTop3?.rows?.length?'<details><summary>回收價來源、列號與料號</summary><pre>'+e('匯入檔：'+model.priceTop3.fileName+'\n匯入檔 SHA-256：'+model.priceTop3.sha256+'\n'+model.priceTop3.rows.map(p=>p.model+' '+p.capacity+'｜'+p.vendor+' '+p.grade+'｜'+p.sourceFile+'／'+p.sourceSheet+' 第 '+p.sourceRows.join('、')+' 列\n來源檔 SHA-256：'+p.sourceSha256+'\n原始規格／色款：'+p.rawModels.join('、')+'\n料號：'+p.parts.join('、')).join('\n\n'))+'</pre></details>':'';
   const body=`<main><header><h1>舊換新｜${daily?'單日回收':'每月進度'}</h1><p>${e(model.scopeLabel)}｜來源 <span class="source-dates">${e(r.sourceStart)}～${e(r.sourceEnd)}</span></p>
     <p class="snapshot-note">唯讀快照 · ${r.isDemo?'合成示意資料':'同仁姓名已遮罩'}</p>
     ${model.region?`<p><strong>${e(regionProgressLine(model.region))}</strong></p>`:''}</header>
-    ${renderStoreTrend(model.storeTrend,e)}
-    ${renderStoreSummary(model.stores||[],daily,e)}
+    ${daily?'':renderStoreProgressChart(stores,e)}
+    ${renderStoreSummary(stores,daily,e)}
+    ${trend?`<details class="store-trend-details"><summary>查看各店日動能</summary>${trend}</details>`:''}
     <section><h2>完整人員明細（${model.rows.length} 人）</h2>
     <div class="person-tools"><label for="query">搜尋店點／人員／機款</label><input id="query" type="search"><span id="count" class="snapshot-note" aria-live="polite"></span></div>
     ${statusKey}<div class="scroll" tabindex="0" aria-label="同仁明細，可橫向捲動"><table id="people"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>
