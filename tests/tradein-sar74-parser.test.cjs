@@ -1,6 +1,6 @@
 'use strict';
 // All rows and identities below are independently invented synthetic data.
-// Unused labels are placeholders, not a claimed full real-export header.
+// The legacy fixture uses placeholders for unused labels.
 const test=require('node:test'),assert=require('node:assert/strict');
 const C=require('../tradein-performance-core.js');
 const Ref=require('./tradein-reference-fixture.cjs');
@@ -29,6 +29,47 @@ test('30-column schema resolves order 17 / employee 23 / cancellation 26 and spa
 test('field mapping follows labels after all columns are reordered',()=>{
  const h=header(),r=row(),order=Array.from({length:30},(_,i)=>29-i);
  assert.deepEqual(C.parseSar74(csv([order.map(i=>r[i])],order.map(i=>h[i]))).records,C.parseSar74(csv([r])).records);
+});
+const officialHeader=[
+ '序號','店點代碼','門市名稱','區域別','日期','客戶門號','專案類別','專案代碼','舊機折抵金額',
+ '回收舊機料號','回收舊機品名','回收代碼/IMEI','回收折抵帳金/MOMO紅利金單號  ',
+ '回收折抵帳金/MOMO紅利金金額','回收折抵帳單金門號','MOMO會員編號','銷貨單號','銷貨單金額',
+ '預繳款折抵金額','專案機料號','專案機品名','員工編號','銷貨員','SUBID','取消交易日期','覆核人員ID','覆核人員'
+];
+const officialRow={
+ 序號:'1',店點代碼:'DNB10168',區域別:'北一二B',日期:'1151201',專案類別:'RT',專案代碼:'P123',
+ 舊機折抵金額:'1,000',回收舊機品名:'(舊機)APPLE iPhone 15 128G', '回收代碼/IMEI':'SYN-REC',
+ 銷貨單號:'000SYN-ORDER',銷貨單金額:'4,000',專案機品名:'SYN Phone',員工編號:'0A1B2',取消交易日期:'1151202'
+};
+function officialCsv(blanks){
+ const h=officialHeader.slice();
+ for(const index of blanks)h.splice(index,0,'');
+ const r=h.map(name=>officialRow[name]??'');
+ const footer=Array(h.length).fill('');footer[13]='主管:';footer[19]='製表:';
+ const encode=(names=h,record=r)=>csv([record,footer],names,'日期 :,(115/12/01 - ,115/12/02),列印日期 :,,,26年12月02日 11:39',false);
+ return {h,r,encode};
+}
+test('official SAR74 named fields survive blank layout columns at different positions',()=>{
+ for(const blanks of [[13,16,19],[],[0,6,25,30]]){
+  const p=C.parseSar74(officialCsv(blanks).encode());
+  assert.equal(p.header_column_count,27+blanks.length);
+  assert.equal(p.source_end,'2026-12-02');
+  assert.equal(p.has_transaction_details,true);
+  assert.deepEqual(p.records,[{
+   store_code:'DNB10168',trade_date:'2026-12-01',project:'RT',source_employee_id:'0A1B2',
+   recycle_code:'SYN-REC',order_number:'000SYN-ORDER',cancel_date:'2026-12-02',recycle_model:'(舊機)APPLE iPhone 15 128G',
+   project_code:'P123',tradein_credit:1000,project_model:'SYN Phone',sales_order_amount:4000
+  }]);
+ }
+});
+test('official padded SAR74 rejects a missing or duplicate header and data in an unnamed column',()=>{
+ const {h,r,encode}=officialCsv([13,16,19]);
+ for(const label of ['', '店點代碼']){
+  const changed=h.slice();changed[24]=label;
+  assert.throws(()=>C.parseSar74(encode(changed)),/無法辨識 SAR74 欄位/);
+ }
+ r[19]='shifted';
+ assert.throws(()=>C.parseSar74(encode()),/空白表頭欄位含有資料/);
 });
 test('employee/recycle/order codes preserve zeros, letters and case without numeric or prefix conversion',()=>{
  const p=C.parseSar74(csv([row(1,{23:'a0B2c',11:'000SYNREC',17:'000SYNORDER'})]));
