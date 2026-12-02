@@ -1,4 +1,4 @@
-import {applyTargets,targetPolicy} from './tradein-target-policy.mjs?v=20261106-region-154';
+import {applyTargets,targetPolicy} from './tradein-target-policy.mjs?v=20261202-december-target';
 export const REMINDERS=Object.freeze([
  '登出 iCloud／Google，確認尋找功能與其他帳號已解除。',
  '恢復原廠設定。',
@@ -29,7 +29,8 @@ export function buildBrief(raw,validate,expectedMonth=raw?.month){
  const totalPeople=s.people.length;
  const dataNote=pending.length?`${pending.length} 人個績待核。${pendingUnits?pendingUnits+' 台已計入店績，個人歸屬待核。':''}`:'';
  const rankingSummary=pending.length?`全部 ${totalPeople} 人，${pending.length} 人待核`:`全部 ${totalPeople} 人，同筆數並列`;
- return {month:s.month,cutoff:s.source_cutoff_date,sourceStart:s.source_period.start,actual:s.summary.actual_units,target:s.summary.target_units,targetLabel:s.region_progress?'區目標':'店目標',
+ const targetLabel=s.region_progress?'區目標':policy&&!policy.stores?'個人目標合計':'店目標';
+ return {month:s.month,cutoff:s.source_cutoff_date,sourceStart:s.source_period.start,actual:s.summary.actual_units,target:s.summary.target_units,targetLabel,
   personalTarget:policy?.personalTarget||3,personalTotal:s.summary.personal_target_units??s.summary.target_units,
   personalRule:policy?'全員每月 '+policy.personalTarget+' 台，含店長與代理':'同仁每月 3 台，店長與代理免目標',
   targetRule:s.region_progress?'區目標 '+s.region_progress.target+' 台；門市及個人目標分別計算。':policy?.stores?'店目標為十月重點Device目標 ×12%逐店進位，合計159台。':policy?'店目標為全員人數 ×'+policy.personalTarget+'台，含店長與代理。':'店目標依來源核定同仁人數 ×3台，店長與代理免目標。',

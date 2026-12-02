@@ -1,6 +1,6 @@
-import {applyTargets,personalRules,targetPolicy} from './tradein-target-policy.mjs?v=20261106-region-154';
-import {bindExports,refreshExports,clearExports} from './tradein-export-ui.mjs?v=20261201-store-columns';
-import {formatDifference,formatRecoveredModels,isDate} from './tradein-export-core.mjs?v=20261120-store-trend';
+import {applyTargets,personalRules,targetPolicy} from './tradein-target-policy.mjs?v=20261202-december-target';
+import {bindExports,refreshExports,clearExports} from './tradein-export-ui.mjs?v=20261202-december-target';
+import {formatDifference,formatRecoveredModels,isDate} from './tradein-export-core.mjs?v=20261202-december-target';
 import {createPublicReader,readPublicFrame} from './tradein-public-read.mjs?v=20261010-date-read-1';
 import {requestAdmin} from './tradein-admin-operation.mjs?v=20261025-http-recovery-1';
 import {prepareSource} from './tradein-sar74-source.mjs?v=20261120-sales-analysis';
@@ -140,7 +140,7 @@ function render(){const s=snapshot.summary,region=snapshot.region_progress,daily
   $('periodMeta').textContent=`${snapshot.month} · 來源 ${snapshot.source_period.start}–${snapshot.source_cutoff_date} · 每人每月 ${staffTarget} 台`;
   const cards=[
    ['全區實績',units(s.actual_units),'含店長與代理店長實績'],
-   [region?'區目標':snapshot.target_policy?.stores?'門市月目標':'同仁月目標',units(s.target_units),region?'11 月全區月目標':snapshot.target_policy?.stores?'重點Device ×12%逐店進位；個人合計 '+s.personal_target_units+' 台':s.target_people+' 人 × 3 台'],
+   [region?'區目標':snapshot.target_policy?.stores?'門市月目標':'個人目標合計',units(s.target_units),region?'11 月全區月目標':snapshot.target_policy?.stores?'重點Device ×12%逐店進位；個人合計 '+s.personal_target_units+' 台':s.target_people+' 人 × '+staffTarget+' 台'],
    ['達標人數',s.met_people+' / '+s.target_people,s.target_people+' 人 × '+staffTarget+' 台'],
    ['區內掛 0 人數',zeroPeople+' 人','本月回收 0 台'],
    [region?'區尚缺':'門市尚缺',units(s.remaining_units),'達成率 '+(region?.attainment??(s.target_units?Math.round(s.actual_units/s.target_units*1000)/10:0))+'%'],
