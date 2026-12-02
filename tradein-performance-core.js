@@ -250,19 +250,28 @@ var TradeinPerformanceCore = (function () {
     return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)?Number(value.replace(/,/g,'')):NaN;
   }
   function roc(v){const s=unwrap(v).replace(/[\/\-]/g,'');if(!/^\d{7}$/.test(s))throw new Error('SAR74 日期格式無效');return date(String(Number(s.slice(0,3))+1911)+'-'+s.slice(3,5)+'-'+s.slice(5,7));}
+  const sar74ExportLabels=[
+    '序號','店點代碼','門市名稱','區域別','日期','客戶門號','專案類別','專案代碼','舊機折抵金額',
+    '回收舊機料號','回收舊機品名','回收代碼/IMEI','回收折抵帳金/MOMO紅利金單號',
+    '回收折抵帳金/MOMO紅利金金額','回收折抵帳單金門號','MOMO會員編號','銷貨單號','銷貨單金額',
+    '預繳款折抵金額','專案機料號','專案機品名','員工編號','銷貨員','SUBID','取消交易日期','覆核人員ID','覆核人員'
+  ];
   function parseSar74(text) {
     const rows=csv(String(text).replace(/^\uFEFF/,''));
     const labels=['序號','店點代碼','區域別','日期','專案類別','回收代碼/IMEI','銷貨單號','員工編號','取消交易日期'];
     const headers=rows.map((r,i)=>({names:r.map(c=>String(c).trim()),i})).filter(r=>r.names.includes('序號')&&r.names.includes('店點代碼'));
     if(headers.length!==1)throw new Error('無法辨識 SAR74 欄位');
     const names=headers[0].names,h=headers[0].i;
-    // Keep the empty placeholders: the verified export metadata describes 29
-    // columns with blanks at 15/18, while earlier synthetic exports use 30.
+    // Official exports can add or move blank layout columns. Keep their positions
+    // for row alignment while matching the complete set of named columns.
     const nonemptyNames=names.filter(Boolean);
+    const namedColumns=new Set(nonemptyNames);
+    const officialExport=nonemptyNames.length===sar74ExportLabels.length && sar74ExportLabels.every(n=>namedColumns.has(n));
     const legacy30=names.length===30 && nonemptyNames.length===30;
     const sar29=names.length===29 && names[15]==='' && names[18]==='' && nonemptyNames.length===27 &&
       names[17]==='銷貨單號' && names[23]==='員工編號' && names[26]==='取消交易日期';
-    if((!legacy30&&!sar29) || new Set(nonemptyNames).size!==nonemptyNames.length || labels.some(n=>!names.includes(n)))throw new Error('無法辨識 SAR74 欄位');
+    if((!officialExport&&!legacy30&&!sar29) || namedColumns.size!==nonemptyNames.length || labels.some(n=>!namedColumns.has(n)))throw new Error('無法辨識 SAR74 欄位');
+    const layoutColumns=officialExport&&!sar29 ? names.flatMap((name,index)=>name ? [] : [index]) : [];
     const columns=Object.fromEntries(labels.map(n=>[n,names.indexOf(n)]));
     if(names.includes('回收舊機品名'))columns['回收舊機品名']=names.indexOf('回收舊機品名');
     const details=['專案代碼','舊機折抵金額','回收舊機品名'].every(n=>names.includes(n));
@@ -289,6 +298,7 @@ var TradeinPerformanceCore = (function () {
       if(r.length!==names.length)throw new Error('SAR74 欄位數衝突');
       const nonempty=r.map(c=>String(c).trim()).filter(Boolean);
       if(nonempty.length===2 && nonempty.includes('主管:') && nonempty.includes('製表:'))return;
+      if(layoutColumns.some(index=>String(r[index]).trim()))throw new Error('SAR74 空白表頭欄位含有資料，請重新匯出原 CSV');
       const serial=field(r,'序號');
       if(!/^[1-9]\d*$/.test(serial) || !Number.isSafeInteger(Number(serial)) || serials.has(serial))throw new Error('SAR74 序號無效或重複');
       serials.add(serial);
