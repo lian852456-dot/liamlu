@@ -1,5 +1,5 @@
 import {createPublicReader, readPublicFrame} from './tradein-public-read.mjs?v=20261010-date-read-1';
-import {applyTargets} from './tradein-target-policy.mjs?v=20261106-region-154';
+import {applyTargets} from './tradein-target-policy.mjs?v=20261202-december-target';
 
 const endpoint = 'https://script.google.com/macros/s/AKfycbwf_ms5rkOIg92FOZwZuHCft3JWpC7ENPUN6c6ebPb1Jd6eqKYfa_2tmrI8onDIl4Mi/exec';
 const read = createPublicReader({
@@ -63,7 +63,8 @@ export function formatAnswer(source, subject) {
   if (!row || row.actual_units == null) return {message:label+'的舊換新實績尚未提供。'+end};
   let message = label+'本月舊換新累計 '+row.actual_units+' 台。';
   if (row.target_units != null && row.remaining_units != null) {
-    const title = subject.store && !subject.masked && !snapshot.target_policy?.stores ? '店內同仁目標合計' : '月目標';
+    const personalTotal = subject.area && snapshot.target_policy && !snapshot.target_policy.stores && !snapshot.region_progress;
+    const title = personalTotal ? '個人目標合計' : subject.store && !subject.masked && !snapshot.target_policy?.stores ? '店內同仁目標合計' : '月目標';
     const gapLabel = subject.store && !subject.masked && !snapshot.target_policy?.stores ? '個人缺口合計 ' : '尚差 ';
     message += title+' '+row.target_units+' 台，'+(row.remaining_units ? gapLabel+row.remaining_units+' 台。' : '已達標。');
   }

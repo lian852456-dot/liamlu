@@ -63,3 +63,34 @@ test('November all-region exports show the 154-unit goal and never apply it to s
  assert.equal(E.buildExportModel(context,'current',rules).region,null);
  assert.equal(E.buildExportModel(context,'all',{...rules,selectedDate:'2026-11-02'}).region,null);
 });
+test('December includes managers at 4 units in the dashboard, exports and brief',async()=>{
+ const {applyTargets,personalRules}=await import('../tradein-target-policy.mjs');
+ const E=await import('../tradein-export-core.mjs'),R=await import('../tradein-reminder.mjs');
+ const {buildBrief}=await import('../tradein-brief-core.mjs');
+ // The older snapshot contract gives managers null targets. The approved
+ // December policy applies to every rostered person when reading the snapshot.
+ const source=JSON.parse(JSON.stringify(raw()).replaceAll('2026-10','2026-12'));
+ const s=applyTargets(P.validate(source));
+ assert.deepEqual(personalRules(s.month),{staffTarget:4,actingManager:'included'});
+ assert.equal(source.people.filter(p=>p.target_units===null).length,2);
+ assert.equal(s.people.every(p=>p.target_units===4),true);
+ assert.equal(s.summary.target_people,4);
+ assert.equal(s.summary.personal_target_units,16);
+ assert.equal(s.summary.target_units,16);
+ assert.equal(s.summary.remaining_units,12);
+ assert.deepEqual(s.stores.filter(p=>p.target_people).map(p=>[p.store,p.target_units]),[['杭州南',4],['萬大',8],['三創',4]]);
+ assert.equal(s.region_progress,null);
+
+ const rules={...E.rulesForMonth(s.month),sourceStart:s.source_period.start,sourceEnd:s.source_period.end,cutoff:s.source_cutoff_date,isDemo:false};
+ const people=s.people.map(p=>[p.store,p.masked_name,'同仁',p.actual_units,p.recovered_models]);
+ const storeSummaries=s.stores.map(p=>({store:p.store,actual:p.actual_units,target:p.target_units}));
+ const model=E.buildExportModel({active:true,mode:'public',allowedStores:s.stores.map(p=>p.store),people,storeSummaries},'all',rules);
+ assert.deepEqual(model.rows.map(p=>p.target),[4,4,4,4]);
+ assert.match(E.workbookRows(model)[2][0],/每月 4 台；含店長及代理店長/);
+ assert.match(R.createTradeinHtml(model),/每人每月 4 台/);
+ const brief=buildBrief(source,P.validate);
+ assert.equal(brief.targetLabel,'個人目標合計');
+ assert.equal(brief.personalTotal,16);
+ assert.equal(brief.ranking.every(p=>p.target===4),true);
+ assert.match(brief.personalRule,/全員每月 4 台，含店長與代理/);
+});

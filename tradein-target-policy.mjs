@@ -3,7 +3,9 @@
 export const OCTOBER_POLICY=Object.freeze({month:'2026-10',rate:12,personalTarget:4,managersIncluded:true,
  stores:Object.freeze([['酒泉',95,12],['永吉',64,8],['復興南',154,19],['杭州南',160,20],['萬大',142,18],['通化',179,22],['大稻埕',96,12],['三創',288,35],['六張犁',106,13]].map(([store,device,target])=>Object.freeze({store,device,target})))});
 export const NOVEMBER_POLICY=Object.freeze({month:'2026-11',regionTarget:154,personalTarget:3,managersIncluded:true});
-export function targetPolicy(month){return month===OCTOBER_POLICY.month?OCTOBER_POLICY:month===NOVEMBER_POLICY.month?NOVEMBER_POLICY:null;}
+export const DECEMBER_POLICY=Object.freeze({month:'2026-12',personalTarget:4,managersIncluded:true});
+const monthlyPolicies=[OCTOBER_POLICY,NOVEMBER_POLICY,DECEMBER_POLICY];
+export function targetPolicy(month){return monthlyPolicies.find(policy=>policy.month===month)??null;}
 export function regionProgress(month,actual){
  const target=targetPolicy(month)?.regionTarget;
  return target&&Number.isSafeInteger(actual)&&actual>=0?{actual,target,remaining:Math.max(target-actual,0),attainment:Math.round(actual/target*1000)/10}:null;
