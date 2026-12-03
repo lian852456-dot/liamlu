@@ -2,13 +2,66 @@
 // parser and privateDashboardSyncRoster; never publishes reports or snapshots.
 const PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_ = 'DASHBOARD_ROSTER_SYNC_V1';
 const PRIVATE_DASHBOARD_ROSTER_TRIGGER_ = 'refreshNorth12BRoster_';
+const PRIVATE_DASHBOARD_ROSTER_MONITOR_KEY_ = 'DASHBOARD_ROSTER_MONITOR_V1';
+const PRIVATE_DASHBOARD_ROSTER_MONITOR_TRIGGER_ = 'monitorNorth12BRoster_';
+const PRIVATE_DASHBOARD_ROSTER_MINUTE_ = 60 * 1000;
+const PRIVATE_DASHBOARD_ROSTER_HOUR_ = 60 * PRIVATE_DASHBOARD_ROSTER_MINUTE_;
+// Longer than the Apps Script execution limit so an interrupted run can be reclaimed.
+const PRIVATE_DASHBOARD_ROSTER_LEASE_ = 10 * PRIVATE_DASHBOARD_ROSTER_MINUTE_;
+const PRIVATE_DASHBOARD_ROSTER_RETRY_MINUTES_ = [15, 60];
+const PRIVATE_DASHBOARD_ROSTER_RETRY_CODES_ = [
+  'ROSTER_SOURCE_MISSING', 'ROSTER_SOURCE_CHANGED', 'B_CONFIG_CHANGED',
+  'ROSTER_REFRESH_INTERRUPTED', 'SERVICE_PERMISSION_OR_UNAVAILABLE'
+];
+
+function privateDashboardReadRosterState_(props, key) {
+  const raw = props.getProperty(key);
+  try {
+    const state = raw ? JSON.parse(raw) : {};
+    if (!state || Array.isArray(state) || typeof state !== 'object') throw new Error();
+    return state;
+  } catch (_) {
+    throw new Error('ROSTER_SYNC_STATE_INVALID');
+  }
+}
+
+function privateDashboardWriteRosterState_(props, key, state) {
+  const text = JSON.stringify(state);
+  props.setProperty(key, text);
+  if (props.getProperty(key) !== text) throw new Error('B_PERSISTENCE_FAILED');
+}
+
+function privateDashboardRosterErrorCode_(message) {
+  const known = [
+    'ROSTER_SOURCE_SCHEMA', 'ROSTER_SOURCE_DATE', 'ROSTER_SOURCE_ROLE', 'ROSTER_SOURCE_MEMBER',
+    'ROSTER_SOURCE_PARENT', 'ROSTER_SOURCE_IDENTITY', 'ROSTER_SOURCE_BYTES', 'ROSTER_SOURCE_COUNT',
+    'ROSTER_RENEWAL_FAILED', 'ROSTER_SYNC_STATE_INVALID', 'B_COMPLETE_ROSTER_REQUIRED',
+    'B_PERSISTENCE_FAILED', 'B_STATE_REQUIRED', 'B_STATE_INVALID', 'B_CONFIG_INVALID'
+  ];
+  return known.includes(message) || PRIVATE_DASHBOARD_ROSTER_RETRY_CODES_.includes(message)
+    ? message : 'SERVICE_PERMISSION_OR_UNAVAILABLE';
+}
+
+function privateDashboardRosterNextRetry_(state) {
+  const attempt = state.inFlight;
+  const code = attempt ? 'ROSTER_REFRESH_INTERRUPTED' : state.errorCode;
+  const last = attempt ? attempt.startedAt : state.lastAttempt;
+  const count = attempt ? attempt.retryCount : state.retryCount || 0;
+  const delay = PRIVATE_DASHBOARD_ROSTER_RETRY_MINUTES_[count];
+  if ((!attempt && state.result !== 'failed') || !Number.isSafeInteger(last) ||
+      !PRIVATE_DASHBOARD_ROSTER_RETRY_CODES_.includes(code) || !delay) return null;
+  return last + delay * PRIVATE_DASHBOARD_ROSTER_MINUTE_;
+}
 
 function privateDashboardRosterSyncStatus_() {
-  const raw = privateDashboardProperties().getProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_);
-  const state = raw ? JSON.parse(raw) : {};
-  return { automatic: ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === PRIVATE_DASHBOARD_ROSTER_TRIGGER_; }),
+  const props = privateDashboardProperties();
+  const state = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_);
+  const triggers = ScriptApp.getProjectTriggers().map(function(t) { return t.getHandlerFunction(); });
+  return { automatic: triggers.includes(PRIVATE_DASHBOARD_ROSTER_TRIGGER_),
+    monitoring: triggers.includes(PRIVATE_DASHBOARD_ROSTER_MONITOR_TRIGGER_),
     lastAttempt: state.lastAttempt || null, lastSuccess: state.lastSuccess || null,
-    result: state.result || 'not-run', errorCode: state.errorCode || null, sourceDate: state.sourceDate || null };
+    result: state.result || 'not-run', errorCode: state.errorCode || null, sourceDate: state.sourceDate || null,
+    nextRetryAt: privateDashboardRosterNextRetry_(state) };
 }
 
 function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembers) {
@@ -85,11 +138,37 @@ function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembe
   return members;
 }
 
-function privateDashboardRefreshRoster_(payload) {
+function privateDashboardRefreshRoster_(payload, retryOnly) {
   privateDashboardRequireAuthOwner_();
   privateDashboardAdminAuthorized(payload);
   if (PRIVATE_DASHBOARD_GAS_AUTH_RELEASE_ENABLED_ !== true || PRIVATE_DASHBOARD_GAS_PASSWORD_ENABLED_ !== true) throw new Error('ROSTER_NOT_ENABLED');
   const props = privateDashboardProperties(), today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const startedAt = privateDashboardRosterTransaction_(function() {
+    const state = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_);
+    const now = Date.now();
+    if (state.inFlight && now < state.inFlight.startedAt + PRIVATE_DASHBOARD_ROSTER_LEASE_) return null;
+    if (retryOnly) {
+      const due = privateDashboardRosterNextRetry_(state);
+      if (due === null || now < due) return null;
+    } else {
+      // Register the monitor even when the current report fails validation.
+      try {
+        if (!ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === PRIVATE_DASHBOARD_ROSTER_MONITOR_TRIGGER_; })) {
+          ScriptApp.newTrigger(PRIVATE_DASHBOARD_ROSTER_MONITOR_TRIGGER_).timeBased().everyMinutes(15).create();
+        }
+      } catch (_) {
+        console.warn('ROSTER_MONITOR_TRIGGER_SETUP_FAILED');
+      }
+    }
+    const previous = state.inFlight || state;
+    state.inFlight = {startedAt: now, retryCount: retryOnly ? (previous.retryCount || 0) + 1 : 0};
+    privateDashboardWriteRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_, state);
+    return now;
+  });
+  if (startedAt === null) {
+    if (retryOnly) return;
+    throw new Error('ROSTER_REFRESH_BUSY');
+  }
   const name = today.slice(5,7) + today.slice(8,10) + '.xlsx';
   // Pin the approved production parent, rather than accepting a caller/file URL.
   const folderId = '1zs4flckF4uysz55tXkAxojM5-yB6a9sH';
@@ -111,12 +190,13 @@ function privateDashboardRefreshRoster_(payload) {
     DriveApp.getFileById(converted.id).setTrashed(true);
     converted = null;
     return privateDashboardRosterTransaction_(function() {
+      const prior = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_);
+      if (!prior.inFlight || prior.inFlight.startedAt !== startedAt) throw new Error('ROSTER_REFRESH_SUPERSEDED');
       const currentToday = Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd');
       const fresh = DriveApp.getFileById(file.getId()), parents = fresh.getParents();
       let correctParent = false;
       while (parents.hasNext()) { if (parents.next().getId() === folderId) correctParent = true; }
       if (!correctParent || fresh.getName() !== name || fresh.getLastUpdated().getTime() !== modified || fresh.isTrashed() || currentToday !== today) throw new Error('ROSTER_SOURCE_CHANGED');
-      const prior = JSON.parse(props.getProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_) || '{}');
       const config = privateDashboardCreateGasBStore_({}).config();
       if (JSON.stringify(config) !== JSON.stringify(rosterConfig)) throw new Error('B_CONFIG_CHANGED');
       const native = privateDashboardRows(privateDashboardSheet(PRIVATE_DASHBOARD_USERS_SHEET,PRIVATE_DASHBOARD_USERS_HEADERS),PRIVATE_DASHBOARD_USERS_HEADERS);
@@ -131,24 +211,31 @@ function privateDashboardRefreshRoster_(payload) {
       }
       const updated = privateDashboardCreateGasBStore_({}).config();
       if (updated.authority.validUntil <= Date.now()) throw new Error('ROSTER_RENEWAL_FAILED');
-      const text = JSON.stringify({lastAttempt:Date.now(),lastSuccess:Date.now(),result:result,sourceDate:today,fileId:file.getId(),sha256:hash});
-      props.setProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_,text);
-      if (props.getProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_) !== text) throw new Error('B_PERSISTENCE_FAILED');
       const triggers = ScriptApp.getProjectTriggers().filter(function(t) { return t.getHandlerFunction() === PRIVATE_DASHBOARD_ROSTER_TRIGGER_; });
       if (!triggers.length) ScriptApp.newTrigger(PRIVATE_DASHBOARD_ROSTER_TRIGGER_).timeBased().everyHours(6).create();
       ScriptApp.getProjectTriggers().filter(function(t) { return t.getHandlerFunction() === 'refreshNorth12BRoster'; }).forEach(function(t) { ScriptApp.deleteTrigger(t); });
+      const now = Date.now();
+      privateDashboardWriteRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_, {
+        lastAttempt: now, lastSuccess: now, result: result, sourceDate: today, fileId: file.getId(), sha256: hash
+      });
       return {status:'ok',result:result,validUntil:updated.authority.validUntil,automatic:true};
     });
   } catch (err) {
     privateDashboardRosterTransaction_(function() {
-      const state = JSON.parse(props.getProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_) || '{}');
+      const state = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_);
+      if (!state.inFlight || state.inFlight.startedAt !== startedAt) return;
       state.lastAttempt = Date.now(); state.result = 'failed';
-      state.errorCode = /^(ROSTER_[A-Z_]+|B_COMPLETE_ROSTER_REQUIRED|B_PERSISTENCE_FAILED)$/.test(String(err.message)) ? err.message : 'SERVICE_PERMISSION_OR_UNAVAILABLE';
-      props.setProperty(PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_,JSON.stringify(state));
+      state.errorCode = privateDashboardRosterErrorCode_(String(err.message));
+      state.retryCount = state.inFlight.retryCount;
+      delete state.inFlight;
+      privateDashboardWriteRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_, state);
     });
     throw new Error('ROSTER_REFRESH_FAILED');
   } finally {
-    if (converted) DriveApp.getFileById(converted.id).setTrashed(true);
+    if (converted) {
+      try { DriveApp.getFileById(converted.id).setTrashed(true); }
+      catch (_) { console.warn('ROSTER_TEMP_CLEANUP_FAILED'); }
+    }
   }
 }
 
@@ -156,4 +243,120 @@ function refreshNorth12BRoster_() {
   // Time trigger runs as the same Daily owner using its existing admin secret.
   // The trailing underscore also prevents anonymous HtmlService RPC access.
   return privateDashboardRefreshRoster_({adminSecret:privateDashboardProperties().getProperty('DASHBOARD_ADMIN_SECRET')});
+}
+
+function privateDashboardRosterAlert_(state, authority, authorityError, setupError, now) {
+  const running = state.inFlight && now < state.inFlight.startedAt + PRIVATE_DASHBOARD_ROSTER_LEASE_;
+  const failure = state.inFlight && !running ? 'ROSTER_REFRESH_INTERRUPTED'
+    : state.result === 'failed' ? privateDashboardRosterErrorCode_(state.errorCode) : null;
+  if (authorityError) return {level: '狀態異常', code: authorityError};
+  if (authority.effectiveAt > now) return {level: '狀態異常', code: 'ROSTER_NOT_EFFECTIVE'};
+  const code = setupError || failure;
+  const remaining = authority.validUntil - now;
+  if (remaining <= 0) return {level: '已到期', code: code || 'ROSTER_EXPIRED'};
+  if (remaining <= 6 * PRIVATE_DASHBOARD_ROSTER_HOUR_) return {level: '即將到期', code: code || 'ROSTER_EXPIRING'};
+  if (remaining <= 18 * PRIVATE_DASHBOARD_ROSTER_HOUR_) return {level: '到期預警', code: code || 'ROSTER_EXPIRING'};
+  if (!running && setupError) return {level: '續期異常', code: setupError};
+  // The daily file may not exist yet during the overnight scheduled run.
+  if (!running && failure && failure !== 'ROSTER_SOURCE_MISSING' && privateDashboardRosterNextRetry_(state) === null) {
+    return {level: '續期異常', code: failure};
+  }
+  if (!running && now - (state.lastAttempt || authority.effectiveAt) >= 8 * PRIVATE_DASHBOARD_ROSTER_HOUR_) {
+    return {level: '續期異常', code: 'ROSTER_TIMER_STALE'};
+  }
+  return null;
+}
+
+function privateDashboardNotifyRosterHealth_(props, adminConfigured) {
+  let setupError = adminConfigured ? null : 'ROSTER_ADMIN_CONFIGURATION_REQUIRED';
+  if (!setupError) {
+    try {
+      if (!ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === PRIVATE_DASHBOARD_ROSTER_TRIGGER_; })) {
+        setupError = 'ROSTER_TIMER_MISSING';
+      }
+    } catch (_) {
+      setupError = 'ROSTER_TIMER_STATUS_UNAVAILABLE';
+    }
+  }
+  const notice = privateDashboardRosterTransaction_(function() {
+    let state, authority, authorityError;
+    try { state = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_); }
+    catch (err) {
+      state = {result: 'failed', errorCode: 'ROSTER_SYNC_STATE_INVALID'};
+    }
+    try { authority = privateDashboardCreateGasBStore_({}).config().authority; }
+    catch (err) { authorityError = privateDashboardRosterErrorCode_(String(err.message)); }
+    const now = Date.now();
+    const alert = privateDashboardRosterAlert_(state, authority, authorityError, setupError, now);
+    if (!alert) return null;
+    const validUntil = authority ? authority.validUntil : null;
+    const key = JSON.stringify([alert.level, validUntil, alert.level === '續期異常' ? state.lastSuccess || null : null]);
+    const record = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_MONITOR_KEY_);
+    if (record.lastSentKey === key || (record.pendingAt && now < record.pendingAt + PRIVATE_DASHBOARD_ROSTER_LEASE_)) return null;
+    record.pendingAt = now;
+    privateDashboardWriteRosterState_(props, PRIVATE_DASHBOARD_ROSTER_MONITOR_KEY_, record);
+    return {alert: alert, key: key, claimedAt: now, validUntil: validUntil, state: state};
+  });
+  if (!notice) return;
+
+  function stamp(value) {
+    return Number.isSafeInteger(value) && value > 0
+      ? Utilities.formatDate(new Date(value), 'Asia/Taipei', 'yyyy/MM/dd HH:mm') : '未取得';
+  }
+  const state = notice.state;
+  const sourceDate = /^\d{4}-\d{2}-\d{2}$/.test(state.sourceDate || '') ? state.sourceDate : '未取得';
+  const retry = privateDashboardRosterNextRetry_(state);
+  const nextStep = /^(ROSTER_TIMER_|ROSTER_ADMIN_CONFIGURATION_REQUIRED$)/.test(notice.alert.code)
+    ? '請檢查正式 Apps Script 續期觸發器及最近執行紀錄。'
+    : '請核對當日正式 KPI 來源及續期紀錄，確認後可從人員管理更新名冊。';
+  const body = [
+    '北一二B 營運中心登入名冊' + notice.alert.level + '。',
+    '授權到期（台灣時間）｜' + stamp(notice.validUntil),
+    '最近檢查｜' + stamp(state.lastAttempt),
+    '最近成功｜' + stamp(state.lastSuccess),
+    '最近成功的來源日期｜' + sourceDate,
+    '錯誤或狀態代碼｜' + notice.alert.code,
+    '下次快速重試｜' + (retry ? stamp(retry) : '依原續期排程檢查'),
+    nextStep
+  ].join('\n');
+  let result = 'sent';
+  // Mail I/O runs outside the roster lock used by login and session reads.
+  try {
+    const email = String(props.getProperty('DASHBOARD_NOTIFY_EMAIL') || '').trim();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email) || /^CHANGE_ME/i.test(email)) {
+      result = 'ROSTER_NOTIFY_EMAIL_REQUIRED';
+    } else if (MailApp.getRemainingDailyQuota() < 1) {
+      result = 'ROSTER_NOTIFY_QUOTA_EXHAUSTED';
+    } else {
+      MailApp.sendEmail(email, '北一二B｜登入名冊' + notice.alert.level, body);
+    }
+  } catch (_) {
+    result = 'ROSTER_NOTIFY_SEND_FAILED';
+  }
+  privateDashboardRosterTransaction_(function() {
+    const record = privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_MONITOR_KEY_);
+    if (record.pendingAt !== notice.claimedAt) return;
+    delete record.pendingAt;
+    record.result = result;
+    if (result === 'sent') record.lastSentKey = notice.key;
+    privateDashboardWriteRosterState_(props, PRIVATE_DASHBOARD_ROSTER_MONITOR_KEY_, record);
+  });
+  if (result !== 'sent') console.warn(result);
+}
+
+function monitorNorth12BRoster_() {
+  if (PRIVATE_DASHBOARD_GAS_AUTH_RELEASE_ENABLED_ !== true || PRIVATE_DASHBOARD_GAS_PASSWORD_ENABLED_ !== true) return;
+  privateDashboardRequireAuthOwner_();
+  const props = privateDashboardProperties();
+  const adminSecret = props.getProperty('DASHBOARD_ADMIN_SECRET');
+  const adminConfigured = Boolean(adminSecret && !/^CHANGE_ME/i.test(adminSecret));
+  try {
+    const due = privateDashboardRosterNextRetry_(privateDashboardReadRosterState_(props, PRIVATE_DASHBOARD_ROSTER_SYNC_KEY_));
+    if (adminConfigured && due !== null && due <= Date.now()) {
+      privateDashboardRefreshRoster_({adminSecret: adminSecret}, true);
+    }
+  } catch (err) {
+    if (err.message !== 'ROSTER_REFRESH_FAILED') console.warn('ROSTER_MONITOR_RETRY_FAILED');
+  }
+  privateDashboardNotifyRosterHealth_(props, adminConfigured);
 }

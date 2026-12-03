@@ -18,9 +18,14 @@ const YESTERDAY = '2026-10-09';
 const CLOCK = Date.parse(TODAY + 'T04:00:00Z');
 const CONFIG = 'DASHBOARD_AUTH_B_CONFIG_V1';
 const SYNC_STATE = 'DASHBOARD_ROSTER_SYNC_V1';
+const MONITOR_STATE = 'DASHBOARD_ROSTER_MONITOR_V1';
 const LEGACY_TRIGGER = 'refreshNorth12BRoster';
 const CURRENT_TRIGGER = 'refreshNorth12BRoster_';
+const MONITOR_TRIGGER = 'monitorNorth12BRoster_';
 const OTHER_TRIGGER = 'unrelatedExistingTrigger';
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const ADMIN_EMAIL = 'roster-admin@example.test';
 
 function extractFunction(source, name) {
   const start = source.indexOf('function ' + name + '(');
@@ -126,19 +131,29 @@ function makeConfig(validUntil = CLOCK + 6 * 60 * 60 * 1000) {
   };
 }
 
-function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', filePresent = true, oldModified = false, parent = FOLDER, config = makeConfig(), recheckParents = [FOLDER], recheckName = '1010.xlsx', recheckModified = null, nativeMembers = [], recheckHook = null } = {}) {
+function refreshFixture({
+  source = 'detail', period = '2026/10/01 ~ 10/09', filePresent = true, oldModified = false,
+  parent = FOLDER, config = makeConfig(), recheckParents = [FOLDER], recheckName = '1010.xlsx',
+  recheckModified = null, nativeMembers = [], recheckHook = null,
+  handlers = [LEGACY_TRIGGER, OTHER_TRIGGER], owner = true, enabled = true, notifyEmail = ADMIN_EMAIL,
+  quota = 10, sendHook = null, sourceHook = null, failMonitorSetup = false
+} = {}) {
   const props = new Map([
     [CONFIG, JSON.stringify(config)],
     ['DASHBOARD_AUTH_OWNER_SCRIPT_ID', 'SYNTHETIC_OWNER'],
     ['DASHBOARD_ADMIN_SECRET', 'SYNTHETIC_ADMIN'],
+    ['DASHBOARD_NOTIFY_EMAIL', notifyEmail],
     ['KPICALC_SOURCE_FOLDER_ID', parent]
   ]);
+  let now = CLOCK;
   let driveLookups = 0;
-  let triggerCreates = 0;
   let convertedTrashes = 0;
   const makeTrigger = (handler) => ({ getHandlerFunction: () => handler });
-  const triggers = [makeTrigger(LEGACY_TRIGGER), makeTrigger(OTHER_TRIGGER)];
+  const triggers = handlers.map(makeTrigger);
+  const createdTriggers = [];
   const deletedTriggers = [];
+  const mails = [];
+  const warnings = [];
   const bytes = Buffer.alloc(1024, 7);
   bytes[0] = 80;
   bytes[1] = 75;
@@ -167,29 +182,35 @@ function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', file
   };
   const context = vm.createContext({
     Date: class FakeDate extends Date {
-      constructor(...args) { super(...(args.length ? args : [CLOCK])); }
-      static now() { return CLOCK; }
+      constructor(...args) { super(...(args.length ? args : [now])); }
+      static now() { return now; }
     },
-    console,
+    console: { warn: (...args) => warnings.push(args.join(' ')) },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' },
       Charset: { UTF_8: 'utf8' },
       computeDigest: (_algorithm, value) => [...crypto.createHash('sha256').update(Buffer.from(value)).digest()],
-      formatDate: (value) => {
-        const date = new Date(value).toISOString().slice(0, 10);
-        return date;
+      formatDate: (value, zone, pattern) => {
+        assert.equal(zone, 'Asia/Taipei');
+        const local = new Date(Number(value) + 8 * HOUR).toISOString();
+        return pattern === 'yyyy/MM/dd HH:mm' ? local.slice(0, 16).replaceAll('-', '/').replace('T', ' ') : local.slice(0, 10);
       }
     },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (key) => props.get(key) ?? null,
-        setProperty: (key, value) => props.set(key, String(value))
+        setProperty: (key, value) => {
+          assert.ok(context.__locked, 'property write without the roster lock');
+          props.set(key, String(value));
+        }
       })
     },
     DriveApp: {
       getFolderById: (id) => {
+        assert.ok(!context.__locked, 'Drive lookup under the roster lock');
         driveLookups += 1;
         assert.equal(id, FOLDER);
+        if (sourceHook) sourceHook(context, props);
         return { getFilesByName: () => iterator() };
       },
       getFileById: (id) => {
@@ -216,11 +237,31 @@ function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', file
         const index = triggers.indexOf(trigger);
         if (index >= 0) { deletedTriggers.push(trigger.getHandlerFunction()); triggers.splice(index, 1); }
       },
-      newTrigger: (handler) => ({ timeBased: () => ({ everyHours: () => ({ create: () => { triggers.push(makeTrigger(handler)); triggerCreates += 1; } }) }) })
+      newTrigger: (handler) => {
+        function schedule(unit, interval) {
+          return { create: () => {
+            if (handler === MONITOR_TRIGGER && failMonitorSetup) throw Error('SYNTHETIC_TRIGGER_QUOTA');
+            triggers.push(makeTrigger(handler));
+            createdTriggers.push({ handler, unit, interval });
+          } };
+        }
+        return { timeBased: () => ({
+          everyHours: (interval) => schedule('hours', interval),
+          everyMinutes: (interval) => schedule('minutes', interval)
+        }) };
+      }
+    },
+    MailApp: {
+      getRemainingDailyQuota: () => quota,
+      sendEmail: (to, subject, body) => {
+        assert.ok(!context.__locked, 'MailApp must run outside the roster lock');
+        if (sendHook) sendHook(context);
+        mails.push({ to, subject, body });
+      }
     }
   });
   const declarations = `
-    const PRIVATE_DASHBOARD_GAS_AUTH_RELEASE_ENABLED_ = true;
+    const PRIVATE_DASHBOARD_GAS_AUTH_RELEASE_ENABLED_ = ${enabled};
     const PRIVATE_DASHBOARD_GAS_PASSWORD_ENABLED_ = true;
     const PRIVATE_DASHBOARD_B_STORES_ = ${JSON.stringify(STORES)};
     const KPICALC_SOURCE_FOLDER_ID_DEFAULT = ${JSON.stringify(FOLDER)};
@@ -228,8 +269,10 @@ function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', file
     const PRIVATE_DASHBOARD_USERS_SHEET = 'DashboardUsers';
     const PRIVATE_DASHBOARD_USERS_HEADERS = ['employee_id','masked_name','store','role','status','device_id','device_bound_at','last_login_at'];
     function privateDashboardProperties() { return PropertiesService.getScriptProperties(); }
-    function privateDashboardRequireAuthOwner_() {}
-    function privateDashboardAdminAuthorized() {}
+    function privateDashboardRequireAuthOwner_() { if (!${owner}) throw Error('AUTH_OWNER_ONLY'); }
+    function privateDashboardAdminAuthorized(payload) {
+      if (payload.adminSecret !== 'SYNTHETIC_ADMIN') throw Error('SYNTHETIC_ADMIN_DENIED');
+    }
     function privateDashboardCleanEmployeeId(value) { return String(value || '').trim(); }
     function privateDashboardBTrusted_() { return false; }
     globalThis.__nativeMembers = ${JSON.stringify(nativeMembers)};
@@ -238,16 +281,38 @@ function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', file
     globalThis.__syncCalls = 0;
     globalThis.__rosterWrites = 0;
     function privateDashboardWriteObject() { globalThis.__rosterWrites += 1; }
-    function privateDashboardRosterTransaction_(run) { return run(); }
-    function privateDashboardCreateGasBStore_() { return { config: () => JSON.parse(PropertiesService.getScriptProperties().getProperty(${JSON.stringify(CONFIG)})) }; }
+    function privateDashboardRosterTransaction_(run) {
+      if (globalThis.__locked) return run();
+      globalThis.__locked = true;
+      try { return run(); } finally { globalThis.__locked = false; }
+    }
+    function privateDashboardCreateGasBStore_() { return { config: () => {
+      const config = JSON.parse(privateDashboardProperties().getProperty(${JSON.stringify(CONFIG)}));
+      if (!config) throw Error('B_STATE_REQUIRED');
+      return config;
+    } }; }
     function privateDashboardGasAuthJson_(value) { return JSON.stringify(value); }
-    function privateDashboardSyncRoster() { globalThis.__syncCalls += 1; return { synced: 9 }; }
+    function privateDashboardSyncRoster(payload) {
+      privateDashboardAdminAuthorized(payload);
+      globalThis.__syncCalls += 1;
+      const config = privateDashboardCreateGasBStore_({}).config();
+      config.authority.effectiveAt = Date.now();
+      config.authority.validUntil = Date.now() + 48 * 60 * 60 * 1000;
+      privateDashboardProperties().setProperty(${JSON.stringify(CONFIG)}, JSON.stringify(config));
+      return { synced: 9 };
+    }
   `;
   vm.runInContext(declarations + kpiCalcParseMeta + '\n' + rosterSource, context, { filename: modulePath });
   return {
     context,
     props,
-    stats: () => ({ syncCalls: context.__syncCalls, rosterWrites: context.__rosterWrites, driveLookups, triggerCreates, convertedTrashes, triggers: triggers.length, triggerHandlers: triggers.map((trigger) => trigger.getHandlerFunction()), deletedTriggers: deletedTriggers.slice() }),
+    mails,
+    warnings,
+    advance: (ms) => { now += ms; },
+    setFilePresent: (present) => { filePresent = present; },
+    stats: () => ({ syncCalls: context.__syncCalls, rosterWrites: context.__rosterWrites, driveLookups,
+      triggerCreates: createdTriggers.length, createdTriggers: createdTriggers.slice(), convertedTrashes,
+      triggerHandlers: triggers.map((trigger) => trigger.getHandlerFunction()), deletedTriggers: deletedTriggers.slice() }),
     fileHash: crypto.createHash('sha256').update(bytes).digest('hex')
   };
 }
@@ -384,29 +449,33 @@ test('refresh rejects a source roster that drops below the active native baselin
   assert.equal(fixture.props.get(CONFIG), before);
 });
 
-test('successful refresh migrates only the legacy roster timer to the private handler', () => {
+test('refresh migrates only the legacy timer and installs the monitor once', () => {
   const fixture = refreshFixture();
   assert.equal(typeof fixture.context.refreshNorth12BRoster_, 'function');
   assert.equal(typeof fixture.context.refreshNorth12BRoster, 'undefined');
   fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
   const first = fixture.stats();
   assert.deepEqual(first.deletedTriggers, [LEGACY_TRIGGER]);
-  assert.equal(first.triggerCreates, 1);
-  assert.deepEqual(first.triggerHandlers.sort(), [CURRENT_TRIGGER, OTHER_TRIGGER].sort());
+  assert.deepEqual(first.createdTriggers, [
+    { handler: MONITOR_TRIGGER, unit: 'minutes', interval: 15 },
+    { handler: CURRENT_TRIGGER, unit: 'hours', interval: 6 }
+  ]);
+  assert.deepEqual(first.triggerHandlers.sort(), [CURRENT_TRIGGER, MONITOR_TRIGGER, OTHER_TRIGGER].sort());
   assert.equal(fixture.context.privateDashboardRosterSyncStatus_().automatic, true);
+  assert.equal(fixture.context.privateDashboardRosterSyncStatus_().monitoring, true);
   fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
   const second = fixture.stats();
   assert.deepEqual(second.deletedTriggers, [LEGACY_TRIGGER], 'legacy migration runs once');
-  assert.equal(second.triggerCreates, 1, 'current private handler is not duplicated');
-  assert.deepEqual(second.triggerHandlers.sort(), [CURRENT_TRIGGER, OTHER_TRIGGER].sort());
+  assert.equal(second.triggerCreates, 2, 'private handlers are not duplicated');
+  assert.deepEqual(second.triggerHandlers.sort(), [CURRENT_TRIGGER, MONITOR_TRIGGER, OTHER_TRIGGER].sort());
 });
 
-test('successful refresh creates one timer, and a valid no-op keeps authority expiry unchanged', () => {
+test('successful refresh schedules regular checks and a valid no-op keeps authority expiry unchanged', () => {
   const fixture = refreshFixture();
   fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
   const afterFirst = fixture.stats();
   assert.equal(afterFirst.syncCalls, 1);
-  assert.equal(afterFirst.triggerCreates, 1);
+  assert.equal(afterFirst.triggerCreates, 2);
   assert.equal(afterFirst.convertedTrashes, 1);
 
   const longExpiry = CLOCK + 36 * 60 * 60 * 1000;
@@ -416,6 +485,211 @@ test('successful refresh creates one timer, and a valid no-op keeps authority ex
   fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
   const afterSecond = fixture.stats();
   assert.equal(afterSecond.syncCalls, 1, 'same source and >24h authority must be a no-op');
-  assert.equal(afterSecond.triggerCreates, 1, 'existing timer must not be duplicated');
+  assert.equal(afterSecond.triggerCreates, 2, 'existing timers must not be duplicated');
   assert.equal(JSON.parse(fixture.props.get(CONFIG)).authority.validUntil, longExpiry);
+});
+
+function setSyncState(fixture, overrides = {}) {
+  fixture.props.set(SYNC_STATE, JSON.stringify({
+    lastAttempt: CLOCK, lastSuccess: CLOCK - HOUR, sourceDate: TODAY, result: 'up-to-date', ...overrides
+  }));
+}
+
+test('the monitor installs even if the scheduled renewal cannot open its source', () => {
+  const f = refreshFixture({ filePresent: false, handlers: [CURRENT_TRIGGER, OTHER_TRIGGER] });
+  const before = f.props.get(CONFIG);
+  assert.throws(() => f.context.refreshNorth12BRoster_(), /ROSTER_REFRESH_FAILED/);
+  assert.deepEqual(f.stats().createdTriggers, [{ handler: MONITOR_TRIGGER, unit: 'minutes', interval: 15 }]);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().nextRetryAt, CLOCK + 15 * MINUTE);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().lastSuccess, null);
+  assert.equal(f.props.get(CONFIG), before);
+  assert.equal(f.mails.length, 0);
+});
+
+test('monitor setup failure keeps the regular renewal working and reports the missing monitor', () => {
+  const f = refreshFixture({ failMonitorSetup: true });
+  assert.equal(f.context.refreshNorth12BRoster_().status, 'ok');
+  assert.deepEqual(f.warnings, ['ROSTER_MONITOR_TRIGGER_SETUP_FAILED']);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().automatic, true);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().monitoring, false);
+});
+
+test('18-hour warning, 6-hour escalation, and expiry each send once per authority deadline', () => {
+  const f = refreshFixture({ config: makeConfig(CLOCK + 18 * HOUR + 1), handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] });
+  setSyncState(f);
+  const before = f.props.get(CONFIG);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 0);
+  f.advance(1);
+  f.context.monitorNorth12BRoster_();
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 1);
+  assert.match(f.mails[0].body, /授權到期（台灣時間）｜2026\/10\/11 06:00/);
+  assert.match(f.mails[0].body, /最近成功的來源日期｜2026-10-10/);
+  assert.match(f.mails[0].body, /ROSTER_EXPIRING/);
+  assert.doesNotMatch(f.mails[0].body, /SYNTHETIC|OLD0|ef{2}/);
+  f.advance(12 * HOUR);
+  f.context.monitorNorth12BRoster_();
+  f.context.monitorNorth12BRoster_();
+  f.advance(6 * HOUR);
+  f.context.monitorNorth12BRoster_();
+  f.context.monitorNorth12BRoster_();
+  assert.deepEqual(f.mails.map((m) => [m.to, m.subject]), [
+    [ADMIN_EMAIL, '北一二B｜登入名冊到期預警'],
+    [ADMIN_EMAIL, '北一二B｜登入名冊即將到期'],
+    [ADMIN_EMAIL, '北一二B｜登入名冊已到期']
+  ]);
+  assert.equal(f.props.get(CONFIG), before);
+  assert.equal(f.stats().driveLookups, 0);
+});
+
+test('transient renewal failure backs off for 15 and 60 minutes and stops after two retries', () => {
+  const f = refreshFixture({ filePresent: false, config: makeConfig(CLOCK + 36 * HOUR), handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] });
+  setSyncState(f);
+  const before = f.props.get(CONFIG);
+  assert.throws(() => f.context.refreshNorth12BRoster_(), /ROSTER_REFRESH_FAILED/);
+  f.advance(15 * MINUTE - 1);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.stats().driveLookups, 1);
+  f.advance(1);
+  f.context.monitorNorth12BRoster_();
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.stats().driveLookups, 2);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().nextRetryAt, CLOCK + 75 * MINUTE);
+  f.advance(60 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  f.advance(90 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.stats().driveLookups, 3);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().lastSuccess, CLOCK - HOUR);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().nextRetryAt, null);
+  assert.equal(f.props.get(CONFIG), before);
+  assert.equal(f.stats().syncCalls, 0);
+  assert.equal(f.mails.length, 0, 'overnight missing source alone must not send an early warning');
+});
+
+test('a newly arrived official report can renew through the existing guarded retry and clear the backoff', () => {
+  const f = refreshFixture({ filePresent: false, handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] });
+  assert.throws(() => f.context.refreshNorth12BRoster_(), /ROSTER_REFRESH_FAILED/);
+  f.setFilePresent(true);
+  f.advance(15 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  const updated = JSON.parse(f.props.get(CONFIG));
+  assert.equal(updated.authority.validUntil, CLOCK + 15 * MINUTE + 48 * HOUR);
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().result, 'updated');
+  assert.equal(f.context.privateDashboardRosterSyncStatus_().nextRetryAt, null);
+  assert.equal(f.stats().syncCalls, 1);
+  assert.equal(f.mails.length, 0);
+});
+
+test('invalid official dates alert immediately and cannot extend authority through a fast retry', () => {
+  const f = refreshFixture({ period: '2026/10/01 ~ 10/08', config: makeConfig(CLOCK + 40 * HOUR), handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] });
+  const before = f.props.get(CONFIG);
+  assert.throws(() => f.context.refreshNorth12BRoster_(), /ROSTER_REFRESH_FAILED/);
+  f.context.monitorNorth12BRoster_();
+  f.advance(75 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 1);
+  assert.match(f.mails[0].body, /ROSTER_SOURCE_DATE/);
+  assert.equal(f.stats().driveLookups, 1);
+  assert.equal(f.stats().syncCalls, 0);
+  assert.equal(f.props.get(CONFIG), before);
+});
+
+test('missing, missed, and unreadable authority checks report separate safe codes', () => {
+  for (const [options, lastAttempt, code] of [
+    [{ handlers: [MONITOR_TRIGGER] }, CLOCK, 'ROSTER_TIMER_MISSING'],
+    [{ handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] }, CLOCK - 8 * HOUR, 'ROSTER_TIMER_STALE'],
+    [{ handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER], config: null }, CLOCK, 'B_STATE_REQUIRED']
+  ]) {
+    const f = refreshFixture({ config: makeConfig(CLOCK + 36 * HOUR), ...options });
+    setSyncState(f, { lastAttempt });
+    f.context.monitorNorth12BRoster_();
+    assert.equal(f.mails.length, 1);
+    assert.ok(f.mails[0].body.includes(code), code);
+    assert.equal(f.stats().driveLookups, 0);
+  }
+});
+
+test('a missing administrator setting alerts without attempting an unauthorized retry', () => {
+  const f = refreshFixture({ config: makeConfig(CLOCK + 36 * HOUR), handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER] });
+  setSyncState(f, { result: 'failed', errorCode: 'ROSTER_SOURCE_MISSING' });
+  f.props.delete('DASHBOARD_ADMIN_SECRET');
+  f.advance(15 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 1);
+  assert.match(f.mails[0].body, /ROSTER_ADMIN_CONFIGURATION_REQUIRED/);
+  assert.equal(f.stats().driveLookups, 0);
+  assert.equal(f.stats().syncCalls, 0);
+});
+
+test('a stuck execution can be reclaimed, while an active retry blocks a competing renewal', () => {
+  const f = refreshFixture({
+    config: makeConfig(CLOCK + 36 * HOUR), handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER],
+    sourceHook: (ctx) => assert.throws(() => ctx.refreshNorth12BRoster_(), /ROSTER_REFRESH_BUSY/)
+  });
+  setSyncState(f, { inFlight: { startedAt: CLOCK, retryCount: 0 } });
+  f.advance(10 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.stats().driveLookups, 0);
+  f.advance(5 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.stats().driveLookups, 1);
+  assert.equal(f.stats().syncCalls, 1);
+  assert.equal(JSON.parse(f.props.get(SYNC_STATE)).inFlight, undefined);
+});
+
+test('mail failure remains pending for the next monitor check, and concurrent mail claims cannot duplicate a send', () => {
+  let failures = 0;
+  const f = refreshFixture({ handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER], sendHook: (ctx) => {
+    ctx.monitorNorth12BRoster_();
+    if (failures++ === 0) throw Error('SYNTHETIC_RAW_MAIL_ERROR');
+  } });
+  setSyncState(f);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 0);
+  assert.deepEqual(f.warnings, ['ROSTER_NOTIFY_SEND_FAILED']);
+  assert.equal(JSON.parse(f.props.get(MONITOR_STATE)).lastSentKey, undefined);
+  f.advance(15 * MINUTE);
+  f.context.monitorNorth12BRoster_();
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 1);
+  assert.equal(failures, 2);
+  assert.equal(JSON.parse(f.props.get(MONITOR_STATE)).result, 'sent');
+});
+
+test('an absent or list-like notification setting cannot route mail somewhere else', () => {
+  for (const notifyEmail of ['', 'OTHER,roster-admin@example.test']) {
+    const f = refreshFixture({ handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER], notifyEmail });
+    setSyncState(f);
+    f.context.monitorNorth12BRoster_();
+    assert.equal(f.mails.length, 0);
+    assert.deepEqual(f.warnings, ['ROSTER_NOTIFY_EMAIL_REQUIRED']);
+    f.props.set('DASHBOARD_NOTIFY_EMAIL', ADMIN_EMAIL);
+    f.advance(15 * MINUTE);
+    f.context.monitorNorth12BRoster_();
+    assert.equal(f.mails.length, 1);
+    assert.equal(f.mails[0].to, ADMIN_EMAIL);
+  }
+});
+
+test('an exhausted mail quota retains the alert without calling sendEmail', () => {
+  const f = refreshFixture({ handlers: [CURRENT_TRIGGER, MONITOR_TRIGGER], quota: 0 });
+  setSyncState(f);
+  f.context.monitorNorth12BRoster_();
+  assert.equal(f.mails.length, 0);
+  assert.deepEqual(f.warnings, ['ROSTER_NOTIFY_QUOTA_EXHAUSTED']);
+  assert.equal(JSON.parse(f.props.get(MONITOR_STATE)).lastSentKey, undefined);
+});
+
+test('a disabled or non-owner monitor cannot access sources, create triggers, or send mail', () => {
+  for (const [options, shouldThrow] of [[{ enabled: false }, false], [{ owner: false }, true]]) {
+    const f = refreshFixture(options);
+    if (shouldThrow) assert.throws(() => f.context.monitorNorth12BRoster_(), /AUTH_OWNER_ONLY/);
+    else f.context.monitorNorth12BRoster_();
+    assert.equal(f.mails.length, 0);
+    assert.equal(f.stats().driveLookups, 0);
+    assert.equal(f.stats().triggerCreates, 0);
+    assert.equal(f.props.has(MONITOR_STATE), false);
+  }
 });
