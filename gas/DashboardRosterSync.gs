@@ -13,8 +13,9 @@ function privateDashboardRosterSyncStatus_() {
 
 function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembers) {
   const storeSheet = ss.getSheetByName('上線數KPI_店點達成率_明細');
-  if (!storeSheet) throw new Error('ROSTER_SOURCE_SCHEMA');
-  const meta = kpiCalcParseMeta(storeSheet.getRange(1,1,10,12).getValues(), fileName);
+  const periodSheet = storeSheet || ss.getSheetByName('上線數KPI_達成率');
+  if (!periodSheet) throw new Error('ROSTER_SOURCE_SCHEMA');
+  const meta = kpiCalcParseMeta(periodSheet.getRange(1,1,10,12).getValues(), fileName);
   const cutoff = meta.month + '-' + ('0' + meta.snapshotDay).slice(-2);
   const yesterday = Utilities.formatDate(new Date(new Date(today + 'T12:00:00+08:00').getTime() - 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
   if (cutoff !== yesterday) throw new Error('ROSTER_SOURCE_DATE');
@@ -22,6 +23,10 @@ function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembe
   const byStore = detail ? null : ss.getSheetByName('上線數KPI_個人達成率_店點');
   const sheet = detail || byStore;
   if (!sheet || sheet.getLastRow() > 10000) throw new Error('ROSTER_SOURCE_SCHEMA');
+  if (!storeSheet) {
+    const personMeta = kpiCalcParseMeta(sheet.getRange(1,1,10,12).getValues(), fileName);
+    if (personMeta.month !== meta.month || personMeta.snapshotDay !== meta.snapshotDay) throw new Error('ROSTER_SOURCE_DATE');
+  }
   const rows = sheet.getDataRange().getValues(), members = [], seen = Object.create(null);
   let currentStore = '';
   function add(id, name, store, role) {
@@ -56,6 +61,7 @@ function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembe
     // A performance attribution move is not an authorization roster change.
     // Preserve the approved store only for the exact same current identities,
     // with all nine stores independently present in the current store report.
+    if (!storeSheet) throw new Error('B_COMPLETE_ROSTER_REQUIRED');
     const ids = members.map(function(m) { return m.employeeId; }).sort();
     const approvedIds = approvedMembers && !Array.isArray(approvedMembers) ? Object.keys(approvedMembers).sort() : [];
     if (ids.join('|') !== approvedIds.join('|') || approvedIds.some(function(id) {
