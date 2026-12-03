@@ -76,11 +76,12 @@ function sheetFromRows(rows) {
   };
 }
 
-function parserFixture({ detail = true, period = '2026/10/01 ~ 10/09', duplicate = false, foreignStore = false } = {}) {
+function parserFixture({ detail = true, period = '2026/10/01 ~ 10/09', personPeriod = period, summary = false, duplicate = false, foreignStore = false } = {}) {
   const storeRows = makeMetaRows(period);
-  const dataRows = detail ? makeDetailRows({ period, duplicate, foreignStore }) : makeByStoreRows({ period });
+  const dataRows = detail ? makeDetailRows({ period: personPeriod, duplicate, foreignStore }) : makeByStoreRows({ period: personPeriod });
+  const periodSheetName = summary ? '上線數KPI_達成率' : '上線數KPI_店點達成率_明細';
   const sheets = {
-    '上線數KPI_店點達成率_明細': sheetFromRows(storeRows),
+    [periodSheetName]: sheetFromRows(storeRows),
     ...(detail ? { '上線數KPI_個人達成率_明細': sheetFromRows(dataRows) } : { '上線數KPI_個人達成率_店點': sheetFromRows(dataRows) })
   };
   const context = vm.createContext({
@@ -264,6 +265,19 @@ test('byStore source parser returns the same nine stores', () => {
   assert.deepEqual(Array.from(members.map((member) => member.store)).sort(), STORES.slice().sort());
 });
 
+test('a KPI summary can supply the cutoff for a complete roster when the store detail is absent', () => {
+  for (const detail of [true, false]) {
+    const members = parseMembers({ summary: true, detail });
+    assert.equal(members.length, 9);
+    assert.deepEqual(Array.from(members, (member) => member.store).sort(), STORES.slice().sort());
+  }
+});
+
+test('a KPI summary and individual roster must agree on the cutoff', () => {
+  assert.throws(() => parseMembers({ summary: true, personPeriod: '2026/10/01 ~ 10/08' }), /ROSTER_SOURCE_DATE/);
+  assert.throws(() => parseMembers({ summary: true, period: '2026/10/01 ~ 10/08' }), /ROSTER_SOURCE_DATE/);
+});
+
 const STORE_CODES = ['DNB10062','DNB10082','DNB10094','DNB10146','DNB10168','DNB10174','DNB10284','DNB10307','DNB10440'];
 function attributionFixture() {
   const f = parserFixture(), rows = makeDetailRows(), storeRows = makeMetaRows();
@@ -299,6 +313,13 @@ test('attribution recovery requires all nine current store rows with exact regio
     const f=attributionFixture();change(f);
     assert.throws(()=>f.parse(),/B_COMPLETE_ROSTER_REQUIRED/);
   }
+});
+
+test('a summary cannot supply the store codes required for attribution recovery', () => {
+  const f = attributionFixture();
+  f.sheets['上線數KPI_達成率'] = f.sheets['上線數KPI_店點達成率_明細'];
+  delete f.sheets['上線數KPI_店點達成率_明細'];
+  assert.throws(() => f.parse(), /B_COMPLETE_ROSTER_REQUIRED/);
 });
 
 test('source parser rejects duplicate employee IDs, foreign stores, and incomplete rosters', () => {
