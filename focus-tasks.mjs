@@ -95,11 +95,28 @@ function gta6Breakdown(values) {
   }
   return breakdown;
 }
-function shopCells(s) {
+function gta6StoreCell(values,showBreakdown) {
+  const count=values[3]+'／—';
+  const status=badge('無門市目標','neutral');
+  const breakdown=gta6Breakdown(values);
+  if(showBreakdown){
+    const cell=progressCell(count,status);
+    cell.append(breakdown);
+    return cell;
+  }
+  const cell=el('div',count);
+  const detail=el('details',null,'gta6-detail');
+  const summary=el('summary');
+  summary.setAttribute('aria-label','GTA6 明細，無門市目標');
+  summary.append(status,el('span','明細','gta6-detail-label'));
+  detail.append(summary,breakdown);
+  cell.append(detail);
+  return cell;
+}
+function shopCells(s,showGta6Breakdown=false) {
   const {eero,gta6}=s.additional??{};
   const eeroCell=eero?progressCell(eeroNumbers(eero),eeroStatus(eero[2],false)):'—';
-  const gta6Cell=gta6?el('div','合計 '+gta6[3]):'—';
-  if(gta6)gta6Cell.append(gta6Breakdown(gta6));
+  const gta6Cell=gta6?gta6StoreCell(gta6,showGta6Breakdown):'—';
   return [s.name,...tasks.map((_,i)=>progressCell(numbers(s,i),progress(s,i))),eeroCell,gta6Cell];
 }
 function taskCard(label,value,hint) {
@@ -160,7 +177,7 @@ $('exportReadonly').onclick=()=>{
   lead.append(...taskCards(code?stores[0]:report.area));
   const shops=section(code?'門市進度':'九店進度',false,'store-progress');
   const overview=table(shopHeaders);
-  for(const s of stores)row(overview.body,shopCells(s));
+  for(const s of stores)row(overview.body,shopCells(s,true));
   shops.append(el('p','進度欄顯示實績／目標，缺值以「—」標示。'),overview.wrapper);
 
   const staff=section('同仁表現',false,'staff');
