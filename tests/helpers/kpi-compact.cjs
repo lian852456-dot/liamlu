@@ -332,6 +332,10 @@ test('focus tasks use the verified session, distinguish missing staff and filter
  await page.locator('[data-b-module="focus-tasks"]').click();
  const frame=page.frameLocator('#panel-focus-tasks iframe'), slider=frame.getByRole('slider');
  await expect(frame.locator('#people tr')).toHaveCount(3);
+ await expect(frame.locator('#shopHead th')).toHaveText(['門市','iPhone 系列','Mac','充電多','AI 眼鏡套裝','vivo X500','eero 6+ WiFi 路由器','GTA6']);
+ await expect(frame.locator('#shops tr').first().locator('td').nth(6)).toHaveText('—');
+ await expect(frame.locator('#shops tr').first().locator('td').nth(7)).toHaveText('—');
+ await expect(frame.locator('#shopDataNotice')).toBeVisible();
  await slider.press('End');await expect(frame.locator('#people tr')).toHaveCount(1);
  await expect(frame.locator('#people tr')).toContainText('優異');
  await slider.press('Home');await expect(frame.locator('#people tr')).toHaveCount(1);
@@ -479,6 +483,7 @@ test('重點任務以同一瀏覽器和帳號讀回，拒絕舊報表並可清�
  await frame.locator('#file').setInputFiles(sample('focus.xlsx'));
  await expect(frame.locator('#status')).toContainText('已更新本機報表');
  await expect(frame.locator('#shops tr')).toHaveCount(9);
+ await expect(frame.locator('#shopDataNotice')).toBeHidden();
  await expect(frame.locator('#people')).toContainText('測＊一');
  await page.getByRole('link',{name:'返回智慧營運中心'}).click();
  await page.locator('.quick-card[href="kpi-battle.html"]').click();
