@@ -1,5 +1,5 @@
 import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261130-report-export';
-import {parseFocus,tasks,families,standing} from './focus-tasks-core.mjs?v=20261204-focus-import';
+import {parseFocus,tasks,additionalTasks,families,standing} from './focus-tasks-core.mjs?v=20261204-focus-details';
 import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
 const bands=['落後','全部','優異'];
@@ -27,6 +27,10 @@ function row(parent,values,tag='td') {
   return tr;
 }
 function badge(text,cls) { return el('span',text,cls); }
+function eeroStatus(unmet,isArea) {
+  const label = isArea ? unmet+' 店未動店' : unmet?'未動店':'已動店';
+  return badge(label,unmet?'bad':'good');
+}
 function progress(s,i) {
   if(i===4) return s===report.area ? badge(s.x500Missing+' 店未達動店目標',s.x500Missing?'bad':'good') :
     badge(s.x500Met?'達動店目標':'未達動店目標',s.x500Met?'good':'bad');
@@ -38,6 +42,13 @@ function numbers(s,i){return s.actual[i]+'／'+(s.targets[i]??'—');}
 function filteredPeople(all,band) {
   return all.filter(p=>band==='全部'||standing(p.idle)===band)
     .sort((a,b)=>(band==='落後'?b.idle-a.idle:a.idle-b.idle)||a.code.localeCompare(b.code)||a.name.localeCompare(b.name,'zh-Hant'));
+}
+function additionalPersonKeys() {
+  return Object.keys(report.people[0]?.additional??{});
+}
+function personHeaders() {
+  return ['門市','同仁','表現','已動項目','iPhone 合計','i18',...tasks.slice(1),
+    ...additionalPersonKeys().map(key=>additionalTasks[key].label+' 上線數')];
 }
 function renderPeople() {
   const band=bands[+$('band').value], code=$('store').value;
@@ -53,13 +64,13 @@ function renderPeople() {
   }
   if(!selected.length){
     const cell=row($('people'),[all.length?'此門市沒有符合條件的同仁。':'個人表未列此門市同仁。']).cells[0];
-    cell.colSpan=10;cell.className='empty';
+    cell.colSpan=personHeaders().length;cell.className='empty';
   }
 }
 function personCells(p,shop) {
-    const grade=standing(p.idle);
-    return [shop.name,p.name,badge(grade,grade==='優異'?'good':grade==='落後'?'bad':'middle'),(5-p.idle)+'／5',p.iphone,
-      ...p.actual.map(n=>badge(n,n?'good':'bad'))];
+  const grade=standing(p.idle);
+  return [shop.name,p.name,badge(grade,grade==='優異'?'good':grade==='落後'?'bad':'middle'),(5-p.idle)+'／5',p.iphone,
+    ...p.actual.map(n=>badge(n,n?'good':'bad')),...additionalPersonKeys().map(key=>p.additional?.[key]??'—')];
 }
 function renderInventory() {
   $('inventory').replaceChildren();
@@ -74,17 +85,41 @@ function shopCells(s) {
     hint.append(progress(s,i));block.append(hint);return block;
   })];
 }
+function taskCard(label,value,hint) {
+  const card=el('div',null,'metric');
+  card.append(el('small',label),el('strong',value));
+  if(hint)card.append(hint);
+  return card;
+}
 function taskCards(current) {
-  return tasks.map((task,i)=>{
-    const card=el('div',null,'metric');
-    card.append(el('small',task),el('strong',numbers(current,i)),progress(current,i));
-    return card;
+  const cards=tasks.map((task,i)=>taskCard(task,numbers(current,i),progress(current,i)));
+  const {eero,gta6}=current.additional??{};
+  if(eero)cards.push(taskCard(additionalTasks.eero.label,eero[0]+'／'+(eero[1]??'—'),eeroStatus(eero[2],current===report.area)));
+  if(gta6)cards.push(taskCard('GTA6 合計',gta6[3]));
+  return cards;
+}
+function additionalStoreDetails(stores,includeArea) {
+  return Object.entries(report.area.additional??{}).map(([key,areaValues])=>{
+    const {label,fields}=additionalTasks[key];
+    const details=el('section');
+    const grid=table(['門市',...fields]);
+    grid.wrapper.firstElementChild.setAttribute('aria-label',label+' 門市進度');
+    const values = (entries,isArea)=> key==='eero'
+      ? [entries[0],entries[1]??'—',eeroStatus(entries[2],isArea)]
+      : entries;
+    if(includeArea)row(grid.body,['北一二B 合計',...values(areaValues,true)]).className='task-district';
+    for(const store of stores)row(grid.body,[store.name,...values(store.additional[key],false)]);
+    details.append(el('h3',label),grid.wrapper);
+    return details;
   });
 }
 function display(r) {
   report=r;
   $('period').textContent='北一二B ｜ '+r.dates.join(' ～ ')+' ｜ 九店・'+r.people.length+' 位同仁';
   $('metrics').replaceChildren(...taskCards(r.area));$('shops').replaceChildren();
+  $('storeTasks').replaceChildren(...additionalStoreDetails(r.stores,true));
+  $('personHead').replaceChildren();
+  row($('personHead'),personHeaders(),'th');
   const previous=$('store').value;
   $('store').replaceChildren(new Option('北一二B 全區',''));
   for(const s of r.stores) {
@@ -99,7 +134,6 @@ function display(r) {
   renderPeople();renderInventory();$('report').hidden=false;$('exportReadonly').hidden=false;
 }
 row($('shopHead'),['門市',...tasks],'th');
-row($('personHead'),['門市','同仁','表現','已動項目','iPhone 合計','i18',...tasks.slice(1)],'th');
 for(const [key,label] of Object.entries(families))$('family').add(new Option(label,key));
 $('band').oninput=renderPeople;$('store').onchange=renderPeople;$('family').onchange=renderInventory;
 
@@ -115,7 +149,8 @@ $('exportReadonly').onclick=()=>{
   const shops=section(code?'門市進度':'九店進度',false,'store-progress');
   const overview=table(['門市',...tasks]);
   for(const s of stores)row(overview.body,shopCells(s));
-  shops.append(el('p','各格顯示實績／目標。無門市目標的項目以「—」標示目標。'),overview.wrapper);
+  shops.append(el('p','各格顯示實績／目標。無門市目標的項目以「—」標示目標。'),overview.wrapper,
+    ...additionalStoreDetails(stores,!code));
 
   const staff=section('同仁表現',false,'staff');
   const band=bands[+$('band').value];
@@ -128,7 +163,7 @@ $('exportReadonly').onclick=()=>{
     const people=filteredPeople(all,band);
     const group=section(s.name+' · '+people.length+'／'+all.length+' 位',true);
     group.open=!!code||band!=='全部'&&people.length>0;
-    const grid=table(['同仁','表現','已動項目','iPhone 合計','i18',...tasks.slice(1)]);
+    const grid=table(personHeaders().slice(1));
     for(const p of people)row(grid.body,personCells(p,s).slice(1));
     group.append(people.length?grid.wrapper:el('p',all.length?'此門市沒有符合條件的同仁。':'個人表未列此門市同仁。'));
     staff.append(group);
@@ -154,13 +189,14 @@ function showReport(value, message) {
   sourceName=value.name;
   display(value.report);
   $('clearLocal').hidden=false;
-  $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。';
+  const detailsHint=value.report.area.additional?'':' 重新選取原報可讀取其中的 eero 與 GTA6 欄位。';
+  $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。'+detailsHint;
 }
 function resetReport(message) {
   report=null;sourceName=null;
   $('period').textContent='北一二B';$('status').textContent=message;
   $('report').hidden=true;$('exportReadonly').hidden=true;$('clearLocal').hidden=true;
-  for(const id of ['metrics','shops','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
+  for(const id of ['metrics','shops','storeTasks','personHead','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
 }
 async function restoreReport() {
   const version=++revision;
