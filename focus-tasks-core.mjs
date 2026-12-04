@@ -1,5 +1,9 @@
 const region = '北一二B';
 export const tasks = ['iPhone 系列','Mac','充電多','AI 眼鏡套裝','vivo X500'];
+export const additionalTasks = {
+  eero:{label:'eero 6+ WiFi 路由器',fields:['上線數','動店目標','未動店']},
+  gta6:{label:'GTA6',fields:['OP套裝','遊戲序號綁約','單購遊戲序號','合計']}
+};
 export const families = {i17:'iPhone 17',i18:'iPhone 18',mac:'Mac',S26:'Galaxy S26',pixel10:'Pixel 10',pixel11:'Pixel 11'};
 const storesExpected = ['永吉','復興南','六張犁','酒泉','萬大','大稻埕','三創','杭州南','通化'];
 const clean = v => String(v ?? '').replace(/\s/g,'');
@@ -33,10 +37,16 @@ function taskGroups(row, firstColumn) {
   }
   return groups.map((group,i)=>({...group,end:groups[i+1]?.start??row.length}));
 }
-function taskGroup(groups, label) {
+function taskGroup(groups, label, required=true) {
   const matches = groups.filter(group=>groupKey(group.label)===groupKey(label));
-  check(matches.length===1,'報表任務缺漏或重複，請核對「'+label+'」');
+  check(matches.length===1 || (!required && !matches.length),'報表任務缺漏或重複，請核對「'+label+'」');
   return matches[0];
+}
+function additionalGroups(groups) {
+  return Object.entries(additionalTasks).flatMap(([key,{label}])=>{
+    const group = taskGroup(groups,label,false);
+    return group ? [[key,group]] : [];
+  });
 }
 function taskFields(row, group, labels) {
   const cells = row.slice(group.start,group.end).map(clean);
@@ -70,6 +80,8 @@ export function parseFocus(book,XLSX) {
   const [x500Actual,x500Target,x500Flag] = taskFields(
     shops[sh],taskGroup(shopGroups,'vivoX500系列'),['合計','動店目標','未動店']);
   const shopColumns = [...shopMetrics,[x500Actual,x500Target]];
+  const additionalShopColumns = Object.fromEntries(additionalGroups(shopGroups).map(([key,group])=>
+    [key,taskFields(shops[sh],group,additionalTasks[key].fields)]));
   const staffGroups = taskGroups(staff[ph-1],9);
   const [iphone,mac,...otherPrimary] = ['iphone系列','Mac','充電多','AI眼鏡套裝','vivoX500']
     .map(label=>taskGroup(staffGroups,label));
@@ -77,18 +89,33 @@ export function parseFocus(book,XLSX) {
   const [iphoneActual,iphoneTotal] = taskFields(staff[ph+1],iphone,['i18','合計']);
   const [iphoneFlag] = taskFields(staff[ph],iphone,['i18未動店']);
   const auxiliaryFields = ['上線數','未動店'];
+  const additionalStaffGroups = additionalGroups(staffGroups);
   const auxiliary = staffGroups.filter(group=>!primary.includes(group) && (
-    ['gta6','eero6+wifi路由器'].includes(groupKey(group.label)) ||
+    additionalStaffGroups.some(([,known])=>known===group) ||
     staff[ph].slice(group.start,group.end).some(cell=>auxiliaryFields.includes(clean(cell)))));
   const sourceColumns = [
     [iphoneActual,iphoneFlag],
     taskFields(staff[ph],mac,['合計','未動店']),
     ...[...otherPrimary,...auxiliary].map(group=>taskFields(staff[ph],group,auxiliaryFields))
   ];
-  function progress(r) {
+  const additionalStaffIndices = additionalStaffGroups.map(([key,group])=>[key,primary.length+auxiliary.indexOf(group)]);
+  function progress(r,isArea=false) {
+    const additional = {};
+    if (additionalShopColumns.eero) {
+      const [actual,target,flag] = additionalShopColumns.eero.map(col=>r[col]);
+      check(isArea || ['Y','N'].includes(flag),'eero 門市未動店欄位有誤');
+      additional.eero = [count(actual),target==null?null:count(target),isArea?count(flag):Number(flag==='N')];
+    }
+    if (additionalShopColumns.gta6) {
+      const gta6 = additionalShopColumns.gta6.map(col=>count(r[col]));
+      const [bundle,agreement,single,total] = gta6;
+      check(bundle+agreement+single===total,'GTA6 分項與合計不一致');
+      additional.gta6 = gta6;
+    }
     return {actual:shopColumns.map(([actual])=>count(r[actual])),
       targets:shopColumns.map(([,target])=>r[target]==null?null:count(r[target])),
-      rates:shopMetrics.map(([,,column])=>rate(r[column]))};
+      rates:shopMetrics.map(([,,column])=>rate(r[column])),
+      additional};
   }
   const district=shops.slice(0,sh).find(r=>r[2]===region);
   check(district && district[3]===9,'找不到北一二B九店區彙總');
@@ -99,10 +126,17 @@ export function parseFocus(book,XLSX) {
   });
   const byCode=new Map(stores.map(s=>[s.code,s]));
   check(stores.length===9 && byCode.size===9 && new Set(stores.map(s=>s.name)).size===9,'北一二B門市缺漏或重複');
-  const area=progress(district);
+  const area=progress(district,true);
   area.x500Missing=count(district[x500Flag]);
   check(area.actual.every((n,i)=>n===stores.reduce((a,s)=>a+s.actual[i],0)) &&
     area.x500Missing===stores.filter(s=>!s.x500Met).length,'九店與區彙總不一致');
+  const additionalTotalMatches = (key,i)=>area.additional[key][i]===stores.reduce((sum,s)=>sum+s.additional[key][i],0);
+  if (area.additional.eero) {
+    check(additionalTotalMatches('eero',0) && additionalTotalMatches('eero',2),'eero 九店與區彙總不一致');
+  }
+  if (area.additional.gta6) {
+    check(area.additional.gta6.every((_,i)=>additionalTotalMatches('gta6',i)),'GTA6 九店與區彙總不一致');
+  }
   const ids=new Set();
   const staffRows=staff.slice(ph+2).filter(r=>r[1]===region);
   const people=staffRows.map(r=>{
@@ -117,7 +151,8 @@ export function parseFocus(book,XLSX) {
     const actual=sourceActual.slice(0,primary.length);
     const idle=actual.filter(n=>n===0).length;
     const name=/[*＊○]/.test(rawName)?rawName:rawName[0]+'＊'+(rawName.length>2?rawName.slice(-1):'');
-    return {name,code,idle,iphone:count(r[iphoneTotal]),actual};
+    const additional = Object.fromEntries(additionalStaffIndices.map(([key,i])=>[key,sourceActual[i]]));
+    return {name,code,idle,iphone:count(r[iphoneTotal]),actual,additional};
   });
   const staffDistrict=staff.slice(0,ph).find(r=>r[4]===region);
   check(staffDistrict && people.length>0,'個人表缺少北一二B紀錄');
