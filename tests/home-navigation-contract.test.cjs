@@ -48,7 +48,10 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
   assert.equal(cards(navigation('督導專區')).length, 9);
   const city = cardFor(html, 'city-play.html');
   assert.match(city, /data-search="[^"]*小城/);
-  assert.equal(cards(html).length, 6 + staffHrefs.length + 9 + 1);
+  const market = cardFor(html, 'https://north12b-telecom-market.liamlu245.chatgpt.site/');
+  assert.match(market, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(market, /<h2>北一二B電信零售市場週報<\/h2>/);
+  assert.equal(cards(html).length, 6 + staffHrefs.length + 9 + 2);
 });
 
 test('staff gold lookup lives under performance tools and uses the existing viewer', () => {
