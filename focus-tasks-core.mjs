@@ -25,6 +25,27 @@ function period(v) {
 function verifyHeader(row, fields) {
   for (const [i,label] of fields) check(clean(row?.[i])===label,'報表欄位異動，請核對「'+label+'」');
 }
+const groupKey = label => clean(label).normalize('NFKC').toLowerCase().replace(/\(\d{1,2}\/\d{1,2}~\)$/,'');
+function taskGroups(row, firstColumn) {
+  const groups = [];
+  for (let col=firstColumn; col<row.length; col++) {
+    if (clean(row[col])) groups.push({label:row[col], start:col});
+  }
+  return groups.map((group,i)=>({...group,end:groups[i+1]?.start??row.length}));
+}
+function taskGroup(groups, label) {
+  const matches = groups.filter(group=>groupKey(group.label)===groupKey(label));
+  check(matches.length===1,'報表任務缺漏或重複，請核對「'+label+'」');
+  return matches[0];
+}
+function taskFields(row, group, labels) {
+  const cells = row.slice(group.start,group.end).map(clean);
+  return labels.map(label=>{
+    const index = cells.indexOf(label);
+    check(index>=0 && index===cells.lastIndexOf(label),'「'+group.label+'」欄位缺漏或重複，請核對「'+label+'」');
+    return group.start+index;
+  });
+}
 export function standing(idle) { return idle<=2 ? '優異' : idle>=4 ? '落後' : '一般'; }
 export function parseFocus(book,XLSX) {
   function rows(sheet) {
@@ -37,32 +58,49 @@ export function parseFocus(book,XLSX) {
   const dates=period(shops[sh-1][2]);
   function samePeriod(v) { check(period(v).join()===dates.join(),'工作表期間不一致'); }
   samePeriod(staff[ph-1][4]);
-  verifyHeader(shops[sh-1],[[5,'iphone系列'],[13,'Mac'],[20,'充電多'],[23,'AI眼鏡套裝'],[26,'vivoX500系列']]);
-  verifyHeader(shops[sh],[[2,'儲督'],[3,'店點代碼'],[4,'店點名稱'],[5,'KPI目標'],[11,'合計'],[12,'進度達成率'],[13,'KPI目標'],[18,'合計'],[19,'進度達成率'],[20,'上線數'],[21,'業支目標'],[22,'進度達成率'],[23,'上線數'],[24,'業支目標'],[25,'進度達成率'],[28,'合計'],[29,'動店目標'],[30,'未動店']]);
-  verifyHeader(staff[ph-1],[[9,'iphone系列'],[16,'Mac'],[22,'充電多'],[24,'AI眼鏡套裝'],[26,'vivoX500']]);
-  verifyHeader(staff[ph],[[1,'督導區'],[2,'代碼'],[5,'員編'],[6,'名字'],[8,'未動店項目數'],[15,'i18未動店'],[20,'合計'],[21,'未動店'],[22,'上線數'],[23,'未動店'],[24,'上線數'],[25,'未動店'],[26,'上線數'],[27,'未動店']]);
-  verifyHeader(staff[ph+1],[[13,'i18'],[14,'合計']]);
-  const actualColumns=[13,20,22,24,26], flagColumns=[15,21,23,25,27];
-  const hasGta6=clean(staff[ph-1][28])==='GTA6';
-  if(hasGta6)verifyHeader(staff[ph],[[28,'上線數'],[29,'未動店']]);
-  const sourceActualColumns=hasGta6 ? [...actualColumns,28] : actualColumns;
-  const sourceFlagColumns=hasGta6 ? [...flagColumns,29] : flagColumns;
+  verifyHeader(shops[sh],[[2,'儲督'],[3,'店點代碼'],[4,'店點名稱']]);
+  verifyHeader(staff[ph],[[1,'督導區'],[2,'代碼'],[5,'員編'],[6,'名字'],[8,'未動店項目數']]);
+  const shopGroups = taskGroups(shops[sh-1],5);
+  const shopMetrics = [
+    ['iphone系列','合計','KPI目標'],
+    ['Mac','合計','KPI目標'],
+    ['充電多','上線數','業支目標'],
+    ['AI眼鏡套裝','上線數','業支目標']
+  ].map(([label,actual,target])=>taskFields(shops[sh],taskGroup(shopGroups,label),[actual,target,'進度達成率']));
+  const [x500Actual,x500Target,x500Flag] = taskFields(
+    shops[sh],taskGroup(shopGroups,'vivoX500系列'),['合計','動店目標','未動店']);
+  const shopColumns = [...shopMetrics,[x500Actual,x500Target]];
+  const staffGroups = taskGroups(staff[ph-1],9);
+  const [iphone,mac,...otherPrimary] = ['iphone系列','Mac','充電多','AI眼鏡套裝','vivoX500']
+    .map(label=>taskGroup(staffGroups,label));
+  const primary = [iphone,mac,...otherPrimary];
+  const [iphoneActual,iphoneTotal] = taskFields(staff[ph+1],iphone,['i18','合計']);
+  const [iphoneFlag] = taskFields(staff[ph],iphone,['i18未動店']);
+  const auxiliaryFields = ['上線數','未動店'];
+  const auxiliary = staffGroups.filter(group=>!primary.includes(group) && (
+    ['gta6','eero6+wifi路由器'].includes(groupKey(group.label)) ||
+    staff[ph].slice(group.start,group.end).some(cell=>auxiliaryFields.includes(clean(cell)))));
+  const sourceColumns = [
+    [iphoneActual,iphoneFlag],
+    taskFields(staff[ph],mac,['合計','未動店']),
+    ...[...otherPrimary,...auxiliary].map(group=>taskFields(staff[ph],group,auxiliaryFields))
+  ];
   function progress(r) {
-    return {actual:[11,18,20,23,28].map(i=>count(r[i])),
-      targets:[5,13,21,24,29].map(i=>r[i]==null?null:count(r[i])),
-      rates:[12,19,22,25].map(i=>rate(r[i]))};
+    return {actual:shopColumns.map(([actual])=>count(r[actual])),
+      targets:shopColumns.map(([,target])=>r[target]==null?null:count(r[target])),
+      rates:shopMetrics.map(([,,column])=>rate(r[column]))};
   }
   const district=shops.slice(0,sh).find(r=>r[2]===region);
   check(district && district[3]===9,'找不到北一二B九店區彙總');
   const stores=shops.slice(sh+1).filter(r=>r[2]===region).map(r=>{
     const name=storesExpected.find(n=>clean(r[4]).endsWith(n));
-    check(name && r[3] && ['Y','N'].includes(r[30]),'門市名稱、代碼或動店欄位有誤');
-    return {name,code:clean(r[3]),...progress(r),x500Met:r[30]==='Y',inventory:{}};
+    check(name && r[3] && ['Y','N'].includes(r[x500Flag]),'門市名稱、代碼或動店欄位有誤');
+    return {name,code:clean(r[3]),...progress(r),x500Met:r[x500Flag]==='Y',inventory:{}};
   });
   const byCode=new Map(stores.map(s=>[s.code,s]));
   check(stores.length===9 && byCode.size===9 && new Set(stores.map(s=>s.name)).size===9,'北一二B門市缺漏或重複');
   const area=progress(district);
-  area.x500Missing=count(district[30]);
+  area.x500Missing=count(district[x500Flag]);
   check(area.actual.every((n,i)=>n===stores.reduce((a,s)=>a+s.actual[i],0)) &&
     area.x500Missing===stores.filter(s=>!s.x500Met).length,'九店與區彙總不一致');
   const ids=new Set();
@@ -71,20 +109,21 @@ export function parseFocus(book,XLSX) {
     const code=clean(r[2]), id=clean(r[5]), rawName=clean(r[6]);
     check(byCode.has(code) && id && rawName && !ids.has(id),'同仁歸戶缺漏或員編重複');
     ids.add(id);
-    const sourceActual=sourceActualColumns.map(i=>count(r[i]));
-    const flags=sourceFlagColumns.map(i=>r[i]);
+    const sourceActual=sourceColumns.map(([col])=>count(r[col]));
+    const flags=sourceColumns.map(([,col])=>r[col]);
     check(flags.every((flag,i)=>flag===(sourceActual[i]>0?'Y':'N')) &&
       flags.filter(flag=>flag==='N').length===count(r[8]),'個人動店紀錄不一致');
-    // The source total can include GTA6. The dashboard grades the original five items.
-    const actual=sourceActual.slice(0,actualColumns.length);
+    // The source total includes additional activities. The dashboard grades the five primary tasks.
+    const actual=sourceActual.slice(0,primary.length);
     const idle=actual.filter(n=>n===0).length;
     const name=/[*＊○]/.test(rawName)?rawName:rawName[0]+'＊'+(rawName.length>2?rawName.slice(-1):'');
-    return {name,code,idle,iphone:count(r[14]),actual};
+    return {name,code,idle,iphone:count(r[iphoneTotal]),actual};
   });
   const staffDistrict=staff.slice(0,ph).find(r=>r[4]===region);
   check(staffDistrict && people.length>0,'個人表缺少北一二B紀錄');
-  check([14,...sourceActualColumns].every(col=>staffDistrict[col]===staffRows.reduce((sum,r)=>sum+r[col],0)) &&
-    sourceFlagColumns.every(col=>staffDistrict[col]===staffRows.filter(r=>r[col]==='N').length),'個人明細與個人區彙總不一致');
+  const staffTotalMatches = col=>staffDistrict[col]===staffRows.reduce((sum,r)=>sum+r[col],0);
+  check(staffTotalMatches(iphoneTotal) && sourceColumns.every(([actual,flag])=>
+    staffTotalMatches(actual) && staffDistrict[flag]===staffRows.filter(r=>r[flag]==='N').length),'個人明細與個人區彙總不一致');
   for (const key of Object.keys(families)) {
     const data=rows(key), h=data.findIndex(r=>r.includes('店點代碼'));
     check(h>=2,'找不到機型明細 '+key);
