@@ -125,25 +125,32 @@ body #home-login #dashboard-b-access [data-b-logout]{color:var(--danger)}
 .quick-card.primary:hover{border-color:var(--accent)}
 .search-result{padding:16px 0 0;margin:0;font-size:var(--fs-base);color:var(--muted)}
 
-/* 小城入口沿用遊戲的森林綠色調 */
-.city-section{margin-top:8px}
-.city-card{
+/* 小城與市場週報共用同列入口 */
+.city-section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.city-section:has(>.card[hidden]){grid-template-columns:minmax(0,1fr)}
+.city-card,.market-card{
   display:grid;
   grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;
   gap:10px;
   padding:10px 12px;
-  color:#234935;
-  background:#f0f6ef;
-  border:1px solid #c5d9c7;
+  border:1px solid;
   border-radius:var(--r-md);
 }
+.city-card{color:#234935;background:#f0f6ef;border-color:#c5d9c7}
 .city-card:hover{background:#e7f1e6;border-color:#87aa8e}
-.city-icon{display:grid;place-items:center;width:40px;height:40px;background:#d9e9d9;border-radius:var(--r-sm)}
-.city-icon svg{width:24px;height:24px}
-.city-card h2{margin:0;font-size:1rem;line-height:1.3}
-.city-card p{margin:2px 0 0;font-size:.875rem;color:#45644d}
-.city-action{padding:6px 10px;border-radius:var(--r-sm);background:#285a3b;color:white;font-size:.875rem;font-weight:700}
+.market-card{color:#733818;background:var(--accent-soft);border-color:#f4d1b7}
+.market-card:hover{background:#fff0e2;border-color:#dd9868}
+.city-icon,.market-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-sm)}
+.city-icon{background:#d9e9d9}
+.market-icon{background:#fbe1cc;color:var(--accent-ink)}
+.city-icon svg,.market-icon svg{width:24px;height:24px}
+.city-card h2,.market-card h2{margin:0;font-size:1rem;line-height:1.3}
+.city-card p,.market-card p{margin:2px 0 0;font-size:.875rem;color:#45644d}
+.market-card p{color:#755442}
+.city-action,.market-action{padding:6px 10px;border-radius:var(--r-sm);color:white;font-size:.875rem;font-weight:700;white-space:nowrap}
+.city-action{background:#285a3b}
+.market-action{background:var(--accent-ink)}
 
 /* 分區導覽 */
 .section-nav{border-bottom:1px solid var(--line);background:rgba(255,255,255,.96);position:sticky;top:0;z-index:5;margin-top:8px}
@@ -226,6 +233,7 @@ body #home-login #dashboard-b-access [data-b-logout]{color:var(--danger)}
   .quick-card p{margin:0;font-size:12px}
   .quick-card .card-action{font-size:12px}
   .quick-card.primary .card-action{padding:2px 8px;min-height:26px}
+  .city-section{grid-template-columns:minmax(0,1fr);gap:6px}
   .section-nav{margin-top:8px}
   .section-nav span{display:none}
   .staff-section{padding-block:8px 12px}

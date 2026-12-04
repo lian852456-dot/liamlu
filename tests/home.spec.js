@@ -18,10 +18,11 @@ const SESSION_KEY = 'bei12b_patrol_session_token_v2';
 // Deliberately synthetic, non-working credentials; no production requests occur.
 const KEYS = { employeeId:'SYNTHETIC_EMPLOYEE', deviceId:'SYNTHETIC_DEVICE', token:'SYNTHETIC_SESSION' };
 const STORE_INSPECTION_URL = 'https://twm-store-inspection.liamlu245.chatgpt.site/';
+const MARKET_URL = 'https://north12b-telecom-market.liamlu245.chatgpt.site/';
 const UPLOAD_URL = 'quick-upload.html';
 const EXPECTED_HREFS = [
   'kpi-battle.html', 'kpi-battle.html#awards', 'index.html', 'gold-medal.html',
-  'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html',
+  'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html', MARKET_URL,
   'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
   'access-management.html', 'department-ops.html', 'readonly-dashboard.html', 'patrol.html',
   'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
@@ -187,6 +188,20 @@ for (const viewport of [{width:1280,height:1300},{width:390,height:844},{width:3
     await expect(page.locator('header a[href="city-play.html"]')).toHaveCount(0);
     const city = page.locator('.quick-section + #city a[href="city-play.html"]');
     await expect(city).toBeVisible();
+    const market = page.locator(`.quick-section + #city a[href="${MARKET_URL}"]`);
+    await expect(market).toBeVisible();
+    await expect(market).toHaveAttribute('target', '_blank');
+    await expect(market).toHaveAttribute('rel', 'noopener noreferrer');
+    const cityBox = await city.boundingBox();
+    const marketBox = await market.boundingBox();
+    expect(Math.abs(cityBox.width - marketBox.width)).toBeLessThan(1);
+    if (viewport.width > 760) {
+      expect(cityBox.y).toBe(marketBox.y);
+      expect(cityBox.x + cityBox.width).toBeLessThan(marketBox.x);
+    } else {
+      expect(cityBox.x).toBe(marketBox.x);
+      expect(cityBox.y + cityBox.height).toBeLessThan(marketBox.y);
+    }
     const boxes = await page.locator('.quick-card').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().toJSON()));
     const rowSizes = [...new Set(boxes.map(box => box.y))].map(y => boxes.filter(box => box.y === y).length);
     expect(rowSizes).toEqual(viewport.width >= 1280 ? [3, 3] : [2, 2, 2]);
