@@ -3,6 +3,7 @@ import {parseFocus,tasks,additionalTasks,families,standing} from './focus-tasks-
 import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
 const bands=['落後','全部','優異'];
+const shopHeaders=['門市',...tasks,additionalTasks.eero.label,additionalTasks.gta6.label];
 const cacheKey='north12b.focus-tasks.v1';
 const getProof=()=>verifiedBattleProof('panel-focus-tasks');
 const proof=getProof();
@@ -79,11 +80,27 @@ function renderInventory() {
     row($('inventory'),[s.name,stock,sales,pct(rate)]);
   }
 }
+function progressCell(value,status) {
+  const block=el('div',value),hint=el('small');
+  hint.append(status);block.append(hint);
+  return block;
+}
+function eeroNumbers([actual,target]) {
+  return actual+'／'+(target??'—');
+}
+function gta6Breakdown(values) {
+  const breakdown=el('div',null,'gta6-breakdown');
+  for(const [i,field] of additionalTasks.gta6.fields.slice(0,-1).entries()) {
+    breakdown.append(el('small',field+' '+values[i]));
+  }
+  return breakdown;
+}
 function shopCells(s) {
-  return [s.name,...tasks.map((_,i)=>{
-    const block=el('div',numbers(s,i)),hint=el('small');
-    hint.append(progress(s,i));block.append(hint);return block;
-  })];
+  const {eero,gta6}=s.additional??{};
+  const eeroCell=eero?progressCell(eeroNumbers(eero),eeroStatus(eero[2],false)):'—';
+  const gta6Cell=gta6?el('div','合計 '+gta6[3]):'—';
+  if(gta6)gta6Cell.append(gta6Breakdown(gta6));
+  return [s.name,...tasks.map((_,i)=>progressCell(numbers(s,i),progress(s,i))),eeroCell,gta6Cell];
 }
 function taskCard(label,value,hint) {
   const card=el('div',null,'metric');
@@ -94,37 +111,27 @@ function taskCard(label,value,hint) {
 function taskCards(current) {
   const cards=tasks.map((task,i)=>taskCard(task,numbers(current,i),progress(current,i)));
   const {eero,gta6}=current.additional??{};
-  if(eero)cards.push(taskCard(additionalTasks.eero.label,eero[0]+'／'+(eero[1]??'—'),eeroStatus(eero[2],current===report.area)));
-  if(gta6)cards.push(taskCard('GTA6 合計',gta6[3]));
+  if(eero)cards.push(taskCard(additionalTasks.eero.label,eeroNumbers(eero),eeroStatus(eero[2],current===report.area)));
+  if(gta6)cards.push(taskCard('GTA6 合計',gta6[3],gta6Breakdown(gta6)));
   return cards;
-}
-function additionalStoreDetails(stores,includeArea) {
-  return Object.entries(report.area.additional??{}).map(([key,areaValues])=>{
-    const {label,fields}=additionalTasks[key];
-    const details=el('section');
-    const grid=table(['門市',...fields]);
-    grid.wrapper.firstElementChild.setAttribute('aria-label',label+' 門市進度');
-    const values = (entries,isArea)=> key==='eero'
-      ? [entries[0],entries[1]??'—',eeroStatus(entries[2],isArea)]
-      : entries;
-    if(includeArea)row(grid.body,['北一二B 合計',...values(areaValues,true)]).className='task-district';
-    for(const store of stores)row(grid.body,[store.name,...values(store.additional[key],false)]);
-    details.append(el('h3',label),grid.wrapper);
-    return details;
-  });
 }
 function display(r) {
   report=r;
   $('period').textContent='北一二B ｜ '+r.dates.join(' ～ ')+' ｜ 九店・'+r.people.length+' 位同仁';
   $('metrics').replaceChildren(...taskCards(r.area));$('shops').replaceChildren();
-  $('storeTasks').replaceChildren(...additionalStoreDetails(r.stores,true));
+  $('shopDataNotice').hidden=Boolean(r.area.additional);
   $('personHead').replaceChildren();
   row($('personHead'),personHeaders(),'th');
   const previous=$('store').value;
   $('store').replaceChildren(new Option('北一二B 全區',''));
   for(const s of r.stores) {
     $('store').add(new Option(s.name,s.code));
-    row($('shops'),shopCells(s));
+    const storeRow=row($('shops'),shopCells(s));
+    storeRow.setAttribute('role','row');
+    for(const [i,cell] of [...storeRow.cells].entries()){
+      cell.setAttribute('role','cell');
+      cell.dataset.label=shopHeaders[i];
+    }
   }
   if(r.stores.some(s=>s.code===previous))$('store').value=previous;
   const missing=r.stores.filter(s=>!r.people.some(p=>p.code===s.code)).map(s=>s.name);
@@ -133,7 +140,12 @@ function display(r) {
     'iPhone 門市表合計 '+r.area.actual[0]+' 台，個人表合計 '+total+' 台。';
   renderPeople();renderInventory();$('report').hidden=false;$('exportReadonly').hidden=false;
 }
-row($('shopHead'),['門市',...tasks],'th');
+const storeHeading=row($('shopHead'),shopHeaders,'th');
+storeHeading.setAttribute('role','row');
+for(const cell of storeHeading.cells){
+  cell.setAttribute('role','columnheader');
+  cell.scope='col';
+}
 for(const [key,label] of Object.entries(families))$('family').add(new Option(label,key));
 $('band').oninput=renderPeople;$('store').onchange=renderPeople;$('family').onchange=renderInventory;
 
@@ -147,10 +159,9 @@ $('exportReadonly').onclick=()=>{
   const lead=el('div',null,'metrics');
   lead.append(...taskCards(code?stores[0]:report.area));
   const shops=section(code?'門市進度':'九店進度',false,'store-progress');
-  const overview=table(['門市',...tasks]);
+  const overview=table(shopHeaders);
   for(const s of stores)row(overview.body,shopCells(s));
-  shops.append(el('p','各格顯示實績／目標。無門市目標的項目以「—」標示目標。'),overview.wrapper,
-    ...additionalStoreDetails(stores,!code));
+  shops.append(el('p','進度欄顯示實績／目標，缺值以「—」標示。'),overview.wrapper);
 
   const staff=section('同仁表現',false,'staff');
   const band=bands[+$('band').value];
@@ -189,14 +200,13 @@ function showReport(value, message) {
   sourceName=value.name;
   display(value.report);
   $('clearLocal').hidden=false;
-  const detailsHint=value.report.area.additional?'':' 重新選取原報可讀取其中的 eero 與 GTA6 欄位。';
-  $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。'+detailsHint;
+  $('status').textContent=message+' ｜ '+(value.name?value.name+' ｜ ':'')+'統計截至 '+value.report.dates[1]+'。';
 }
 function resetReport(message) {
   report=null;sourceName=null;
   $('period').textContent='北一二B';$('status').textContent=message;
   $('report').hidden=true;$('exportReadonly').hidden=true;$('clearLocal').hidden=true;
-  for(const id of ['metrics','shops','storeTasks','personHead','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
+  for(const id of ['metrics','shops','personHead','people','inventory','store','coverage','personCount'])$(id).replaceChildren();
 }
 async function restoreReport() {
   const version=++revision;
