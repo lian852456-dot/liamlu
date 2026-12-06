@@ -63,7 +63,7 @@ test('older and unknown month behavior is unchanged and all entry points load th
   for (const name of ['index.html', 'awards-battle.html', 'kpi-battle.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
     assert.ok(html.includes('award-model-catalog.js?v=20261201-awards-1'));
-    assert.ok(html.includes('awards-battle-controller.js?v=20261201-awards-1'));
+    assert.ok(html.includes('awards-battle-controller.js?v=20261206-awards-2'));
     assert.ok(!html.includes('award-model-pending'));
   }
 });

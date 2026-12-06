@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Catalog = require('../award-model-catalog.js');
 const Awards = require('../awards-battle-controller.js');
+const Export = require('../battle-html-export.js');
 
 function fixture(cutoff='2026-12-01', publication='2026-12-02') {
   const definitions = Catalog.battleDefinitions(cutoff);
@@ -42,16 +43,46 @@ test('December publication of November 30 still accepts the November catalogue o
   data.overall.items=fixture().data.overall.items;
   assert.equal(Awards.validateAwardsBattle(data,kpi,kpi).ok,false);
 });
-test('Integrated and standalone UI show the new month and preserve null values', () => {
+test('December website and export omit only Pixel Watch, after the 10-group source passes', () => {
   const {data,kpi}=fixture();
+  const keep = item => item.modelId !== 'pixel-watch-4-5';
+  data.supervisor = {actual_total:12345, projected:23456, rank:6, award:'Y'};
+  data.missing_model_names = [data.overall.items[9].name, data.overall.items[1].name];
+  for (const [i, unit] of [data.overall, ...data.stores].entries()) {
+    unit.award = {actual_total:i, projected:i+10, rank:i+1, award:'Y'};
+    unit.priorities = [unit.items[9], unit.items[0], unit.items[1]];
+  }
+  const source = structuredClone(data);
   for(const integrated of [true,false]) {
-    const nodes = {awardsBattleSourceNote:{},awardsBattleContent:{}};
-    const document={getElementById:id=>nodes[id],addEventListener(){}};
+    const nodes = {awardsBattleSourceNote:{},awardsBattleContent:{},awardsStoreSelect:{value:'北一二B整體'}};
+    let change;
+    const document={getElementById:id=>nodes[id],addEventListener(event,fn){if(event==='change') change=fn;}};
     const controller= Awards.create({window:{document},document,integrated});
     assert.equal(controller.acceptKpiResult({result:{snapshot:{awardsBattle:data,kpiBattle:kpi}},data:kpi}),true);
-    assert.match(nodes.awardsBattleSourceNote.textContent,/12 月黃底機款.*10 款/);
-    assert.match(nodes.awardsBattleContent.innerHTML,/Pixel Watch 4／5/);
-    assert.doesNotMatch(nodes.awardsBattleContent.innerHTML,/十一月依公告/);
-    assert.match(nodes.awardsBattleContent.innerHTML,/待確認|尚未有資料/);
+    assert.match(nodes.awardsBattleSourceNote.textContent,/12 月黃底機款.*9 款/);
+    for (const unit of [data.overall, ...data.stores]) {
+      nodes.awardsStoreSelect.value=unit.store;
+      change({target:{id:'awardsStoreSelect'}});
+      const html=nodes.awardsBattleContent.innerHTML;
+      assert.equal((html.match(/class="award-model"/g)||[]).length,9);
+      assert.doesNotMatch(html,/Pixel\s*Watch|十一月依公告/i);
+      assert.match(html,/待確認|尚未有資料/);
+      assert.match(html,/\$12,345/);
+    }
+    const shown=controller.getData();
+    assert.equal(shown.phone_items,9);
+    assert.deepEqual(shown.supervisor,source.supervisor);
+    assert.deepEqual(shown.missing_model_names,[source.missing_model_names[1]]);
+    [shown.overall,...shown.stores].forEach((unit,i)=>{
+      const original=[source.overall,...source.stores][i];
+      assert.deepEqual(unit.items,original.items.filter(keep));
+      assert.deepEqual(unit.priorities,original.priorities.filter(keep));
+      assert.deepEqual(unit.award,original.award);
+    });
+    const exported=Export.buildAwards(shown);
+    assert.doesNotMatch(exported,/Pixel\s*Watch/i);
+    assert.match(exported,/重點機款 9 項/);
+    assert.deepEqual(data,source,'the source must not be mutated');
+    assert.equal(Awards.validateAwardsBattle(shown,kpi,kpi).ok,false,'display view is not a replacement publication payload');
   }
 });
