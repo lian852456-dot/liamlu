@@ -145,6 +145,50 @@ function normalize(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
+test('台獎摘要、更新工具列與兩張優先機款卡隨螢幕對齊', async ({ page }) => {
+  await page.route('https://**', route => route.abort());
+  await page.goto(`${baseUrl}/kpi-battle.html#awards`);
+  const awards = awardsFixture();
+  awards.overall.priorities = awards.overall.priorities.slice(0, 2);
+  await page.evaluate(bundle => window.DashboardBHost.accept(bundle), {
+    kpiResult: { data: KPICALC },
+    privateResult: { profile: {}, snapshot: { kpiBattle: KPI_SNAPSHOT, awardsBattle: awards } },
+  });
+
+  const summary = page.locator('#awardsBattleContent .summary-card');
+  const status = page.locator('#awardsBattleContentReadStatus');
+  const priority = page.getByRole('region', { name: '優先追蹤機款' });
+  await expect(summary).toHaveCount(6);
+  await expect(status.getByRole('button')).toHaveCount(2);
+  await expect(priority.locator('.award-priority-card')).toHaveCount(2);
+
+  for (const [width, columns] of [[1440, 6], [820, 3], [390, 2]]) {
+    await page.setViewportSize({ width, height: 850 });
+    const cards = await summary.evaluateAll(nodes => nodes.map(card => ({
+      top: Math.round(card.getBoundingClientRect().top),
+      valueTop: Math.round(card.querySelector('.sc-val').getBoundingClientRect().top),
+      noteTop: Math.round(card.querySelector('.sc-sub').getBoundingClientRect().top),
+    })));
+    expect(new Set(cards.map(card => card.top)).size).toBe(6 / columns);
+    for (let row = 0; row < cards.length; row += columns) {
+      expect(cards.slice(row, row + columns)).toEqual(Array(columns).fill(cards[row]));
+    }
+
+    const [refresh, exportButton] = await status.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    expect(refresh.top).toBe(exportButton.top);
+    expect(exportButton.left - refresh.right).toBeLessThanOrEqual(16);
+    expect(cards[0].top - refresh.bottom).toBeGreaterThanOrEqual(8);
+    const cardsFillGrid = await priority.locator('.award-priority-grid').evaluate(grid => {
+      const bounds = grid.getBoundingClientRect();
+      const [first, second] = [...grid.children].map(card => card.getBoundingClientRect());
+      return Math.abs(first.left - bounds.left) < 1 && Math.abs(second.right - bounds.right) < 1
+        && Math.abs(first.width - second.width) < 1;
+    });
+    expect(cardsFillGrid).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test('整合版手機：區店差台、九店優先與伺服器角色摘要', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://**', route => route.abort());
