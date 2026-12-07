@@ -134,7 +134,9 @@ function privateDashboardRefreshRoster_(payload) {
       // Preserve explicitly managed supervisor accounts outside the KPI source.
       native.forEach(function(u) { if (privateDashboardIsTrustedEmployee(u.employee_id) && !members.some(function(m) { return m.employeeId === u.employee_id; })) members.push({employeeId:u.employee_id,maskedName:u.masked_name,store:u.store,role:u.role,status:u.status==='active'?'active':'inactive'}); });
       let result = 'up-to-date';
-      if (prior.fileId !== file.getId() || prior.sha256 !== hash || config.authority.validUntil-Date.now() < 24*60*60*1000) {
+      const authority = config.authority;
+      const expiryNeedsUpdate = authority.validUntil !== privateDashboardRosterValidUntil_(authority.effectiveAt);
+      if (prior.fileId !== file.getId() || prior.sha256 !== hash || expiryNeedsUpdate || authority.validUntil-Date.now() < 24*60*60*1000) {
         privateDashboardSyncRoster({adminSecret:payload.adminSecret,members:members});
         result = 'updated';
       }

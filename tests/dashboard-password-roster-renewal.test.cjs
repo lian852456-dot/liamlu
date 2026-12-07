@@ -33,7 +33,20 @@ function pbkdf2Verify(password,verifier){return crypto.pbkdf2Sync(Buffer.from(pa
 function rotationRequest(epoch,verifier=pbkdf2Verifier('SYNTHETIC_NEW_PASSWORD')){return {action:'employee_admin_rotate_password',adminSecret:ADMIN,expectedEpoch:epoch,verifier};}
 function passwordLogin(employeeId,deviceId,password,idempotencyKey,nonceChar='a'){return {action:'employee_login',employeeId,deviceId,track:'password-bound',password,sessionNonce:nonceChar.repeat(64),idempotencyKey};}
 
-test('nine-store sync renews password authority for exactly 48h without touching verifier/epoch/device/binding/session',()=>{const f=fixture(),before=new Map(f.props);const started=Date.now(),result=sync(f),after=JSON.parse(f.props.get(CONFIG));assert.equal(result.synced,9);assert.equal(after.authority.validUntil-after.authority.effectiveAt,48*60*60*1000);assert.ok(after.authority.effectiveAt>=started);assert.equal(after.authority.version,8);assert.match(after.authority.sourceHash,/^[a-f0-9]{64}$/);assert.deepEqual(Object.keys(after.authority.members).sort(),members().map(x=>x.employeeId).sort());for(const key of [BIND,LIMIT,...'0123456789abcdef'.split('').map(b=>SESS+b)])assert.equal(f.props.get(key),before.get(key),key);assert.equal(after.verifier.digest,JSON.parse(before.get(CONFIG)).verifier.digest);assert.equal(after.epoch,JSON.parse(before.get(CONFIG)).epoch);assert.equal(f.held(),false);});
+test('nine-store sync renews password authority for two months and preserves verifier/epoch/device/binding/session',()=>{const f=fixture(),before=new Map(f.props);const started=Date.now(),result=sync(f),after=JSON.parse(f.props.get(CONFIG));assert.equal(result.synced,9);assert.equal(after.authority.validUntil,f.ctx.privateDashboardRosterValidUntil_(after.authority.effectiveAt));assert.ok(after.authority.effectiveAt>=started);assert.equal(after.authority.version,8);assert.match(after.authority.sourceHash,/^[a-f0-9]{64}$/);assert.deepEqual(Object.keys(after.authority.members).sort(),members().map(x=>x.employeeId).sort());for(const key of [BIND,LIMIT,...'0123456789abcdef'.split('').map(b=>SESS+b)])assert.equal(f.props.get(key),before.get(key),key);assert.equal(after.verifier.digest,JSON.parse(before.get(CONFIG)).verifier.digest);assert.equal(after.epoch,JSON.parse(before.get(CONFIG)).epoch);assert.equal(f.held(),false);});
+
+test('two-calendar-month expiry uses Taipei dates and clamps at month-end', () => {
+ const {ctx} = fixture();
+ const cases = [
+  ['2026-12-07T11:12:14.321+08:00', '2027-02-07T11:12:14.321+08:00'],
+  ['2026-12-31T00:30:00+08:00', '2027-02-28T00:30:00+08:00'],
+  ['2027-12-31T23:59:00+08:00', '2028-02-29T23:59:00+08:00'],
+  ['2027-01-31T07:59:00+08:00', '2027-03-31T07:59:00+08:00']
+ ];
+ for (const [start, end] of cases) {
+  assert.equal(ctx.privateDashboardRosterValidUntil_(Date.parse(start)), Date.parse(end));
+ }
+});
 
 test('missing config or incomplete nine-store source fail closed before sheet/native writes',()=>{for(const mode of ['missing','incomplete']){const f=fixture();if(mode==='missing')f.props.delete(CONFIG);const before=f.raw();const list=mode==='missing'?members():members({8:'active'}).slice(0,8);assert.throws(()=>sync(f,list),mode==='missing'?/B_STATE_REQUIRED|AUTH_STATE_REQUIRED/:/B_COMPLETE_ROSTER_REQUIRED/);assert.deepEqual(f.rows,before.rows);assert.deepEqual([...f.props],[...before.props]);assert.equal(f.writes.length,0);}});
 

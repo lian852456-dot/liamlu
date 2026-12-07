@@ -44,5 +44,5 @@
  }catch(_){if(expected===epoch)$('password-message').textContent=submitted?'未取得變更成功確認，請重新驗證管理者並核對密碼版本，再使用新密碼測試登入；不要直接重送。':'密碼尚未送出，請確認瀏覽器支援安全連線後再試。';}
  finally{value='';if(expected===epoch){clearPasswords();$('save-password').disabled=false;}}
  };
- $('refresh-roster').onclick=async()=>{const expected=epoch;$('refresh-roster').disabled=true;message('正在核對當日正式來源並同步名冊…');try{const result=await rpc('employee_admin_refresh_roster');if(expected!==epoch)return;await load();message(result.result==='updated'?'名冊已更新，48 小時授權已續期並讀回。':'來源未變更，授權仍有效；已確認自動檢查。');}catch(e){if(expected===epoch){try{await load();}catch(_){lock();}message('名冊更新未完成；請查看同步狀態，既有停權與撤銷會保留。');}}finally{if(expected===epoch)$('refresh-roster').disabled=false;}};
+ $('refresh-roster').onclick=async()=>{const expected=epoch;$('refresh-roster').disabled=true;message('正在核對當日正式來源並同步名冊…');try{const result=await rpc('employee_admin_refresh_roster');if(expected!==epoch)return;await load();message(result.result==='updated'?'名冊已更新，授權效期已續期並讀回。':'來源未變更，授權仍有效；已確認自動檢查。');}catch(e){if(expected===epoch){try{await load();}catch(_){lock();}message('名冊更新未完成；請查看同步狀態，既有停權與撤銷會保留。');}}finally{if(expected===epoch)$('refresh-roster').disabled=false;}};
 })();
