@@ -36,6 +36,8 @@
     .sub { display: block; font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
     .scroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
     table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
+    .detail-table { min-width: 690px; }
+    .detail-table .name { min-width: 140px; }
     td, th { padding: 9px 12px; text-align: right; border-bottom: 1px solid #e6ebf0; }
     thead th { background: #edf1f6; color: #34445a; font-size: 14px; white-space: nowrap; }
     td { white-space: nowrap; }
@@ -268,7 +270,7 @@
       <section id="store-details"><div class="section-head"><h2>門市 KPI 明細</h2></div>
         <div class="filters"><label>門市<select id="detail-store">${storeOptions.map((option,index)=>index===selectedStore?option.replace('<option ','<option selected '):option).join('')}</select></label>
         <label>項目分類<select id="detail-group"><option value="">全部項目</option>${groups.map(entry => `<option value="${entry.id}"${entry.id===group?' selected':''}>${entry.label}</option>`).join('')}</select></label></div>
-        ${kpiTable('門市 KPI 明細', ['項目', '月目標', '月累計實績', '進度達成率', '日目標（不打折）', '進度差', '較前日變動'], detailRows)}
+        ${kpiTable('門市 KPI 明細', ['項目', '月目標', '月累計實績', '進度達成率', '日目標（不打折）', '進度差', '較前日變動'], detailRows, 'detail-table')}
         <p class="note empty" id="no-metrics" role="status" hidden>目前篩選範圍沒有項目。</p>
         <p class="note rule">日目標以月目標除以${basis}後向上取整。全區先逐店進位後加總，目標缺漏時標示部分合計。件數、點數與金額沿用原報表單位。</p>
       </section>
