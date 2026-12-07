@@ -35,6 +35,7 @@ function extractFunction(source, name) {
 }
 
 const kpiCalcParseMeta = extractFunction(codeSource, 'kpiCalcParseMeta');
+const rosterValidUntil = extractFunction(codeSource, 'privateDashboardRosterValidUntil_');
 
 function makeMetaRows(period = '2026/10/01 ~ 10/09') {
   const rows = Array.from({ length: 10 }, () => Array(12).fill(''));
@@ -241,9 +242,17 @@ function refreshFixture({ source = 'detail', period = '2026/10/01 ~ 10/09', file
     function privateDashboardRosterTransaction_(run) { return run(); }
     function privateDashboardCreateGasBStore_() { return { config: () => JSON.parse(PropertiesService.getScriptProperties().getProperty(${JSON.stringify(CONFIG)})) }; }
     function privateDashboardGasAuthJson_(value) { return JSON.stringify(value); }
-    function privateDashboardSyncRoster() { globalThis.__syncCalls += 1; return { synced: 9 }; }
+    function privateDashboardSyncRoster() {
+      globalThis.__syncCalls += 1;
+      const props = PropertiesService.getScriptProperties();
+      const config = JSON.parse(props.getProperty(${JSON.stringify(CONFIG)}));
+      config.authority.effectiveAt = Date.now();
+      config.authority.validUntil = privateDashboardRosterValidUntil_(config.authority.effectiveAt);
+      props.setProperty(${JSON.stringify(CONFIG)}, JSON.stringify(config));
+      return { synced: 9 };
+    }
   `;
-  vm.runInContext(declarations + kpiCalcParseMeta + '\n' + rosterSource, context, { filename: modulePath });
+  vm.runInContext(declarations + kpiCalcParseMeta + '\n' + rosterValidUntil + '\n' + rosterSource, context, { filename: modulePath });
   return {
     context,
     props,
@@ -421,13 +430,23 @@ test('successful refresh creates one timer, and a valid no-op keeps authority ex
   assert.equal(afterFirst.triggerCreates, 1);
   assert.equal(afterFirst.convertedTrashes, 1);
 
-  const longExpiry = CLOCK + 36 * 60 * 60 * 1000;
-  const config = JSON.parse(fixture.props.get(CONFIG));
-  config.authority.validUntil = longExpiry;
-  fixture.props.set(CONFIG, JSON.stringify(config));
+  const longExpiry = JSON.parse(fixture.props.get(CONFIG)).authority.validUntil;
   fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
   const afterSecond = fixture.stats();
   assert.equal(afterSecond.syncCalls, 1, 'same source and >24h authority must be a no-op');
   assert.equal(afterSecond.triggerCreates, 1, 'existing timer must not be duplicated');
   assert.equal(JSON.parse(fixture.props.get(CONFIG)).authority.validUntil, longExpiry);
+});
+
+test('refresh renews a legacy 48-hour authority even with the same source and more than a day remaining', () => {
+  const fixture = refreshFixture();
+  fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
+  const config = JSON.parse(fixture.props.get(CONFIG));
+  config.authority.validUntil = CLOCK + 48 * 60 * 60 * 1000;
+  fixture.props.set(CONFIG, JSON.stringify(config));
+
+  const result = fixture.context.privateDashboardRefreshRoster_({ adminSecret: 'SYNTHETIC_ADMIN' });
+  assert.equal(result.result, 'updated');
+  assert.equal(result.validUntil, Date.parse('2026-12-10T04:00:00Z'));
+  assert.equal(fixture.stats().syncCalls, 2);
 });

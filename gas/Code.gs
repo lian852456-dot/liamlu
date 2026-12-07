@@ -5456,6 +5456,18 @@ function kpiCalcParseMeta(sv, fileName) {
   throw new Error('找不到資料期間（例：2026/07/01 ~ 07/19）');
 }
 
+function privateDashboardRosterValidUntil_(effectiveAt) {
+  // Count calendar months in Taiwan time, clamping to the last day when needed.
+  const taipeiOffsetMs = 8 * 60 * 60 * 1000;
+  const expiry = new Date(effectiveAt + taipeiOffsetMs);
+  const day = expiry.getUTCDate();
+  expiry.setUTCDate(1);
+  expiry.setUTCMonth(expiry.getUTCMonth() + 2);
+  const lastDay = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0)).getUTCDate();
+  expiry.setUTCDate(Math.min(day, lastDay));
+  return expiry.getTime() - taipeiOffsetMs;
+}
+
 // 每日自動化以管理者密碼同步遮罩後名冊。既有裝置綁定不會被覆蓋。
 // Renew password eligibility only from the existing administrator-authorized full roster sync.
 // No new trigger, credential, automatic initialization, or binding/session reset.
@@ -5480,7 +5492,7 @@ function privateDashboardPreparePasswordRosterRenewal_(prepared) {
     .map(function(byte) { return ('0' + ((byte + 256) % 256).toString(16)).slice(-2); }).join('');
   const now = Date.now(), version = config.authority.version + 1;
   if (!Number.isSafeInteger(version)) throw new Error('B_STATE_INVALID');
-  config.authority = {version: version, sourceHash: sourceHash, effectiveAt: now, validUntil: now + 48 * 60 * 60 * 1000, members: members};
+  config.authority = {version: version, sourceHash: sourceHash, effectiveAt: now, validUntil: privateDashboardRosterValidUntil_(now), members: members};
   delete config.fingerprint;
   const after = privateDashboardGasAuthJson_(config, 8000);
   return function() {
