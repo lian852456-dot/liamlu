@@ -11,17 +11,31 @@ function privateDashboardRosterSyncStatus_() {
     result: state.result || 'not-run', errorCode: state.errorCode || null, sourceDate: state.sourceDate || null };
 }
 
+function privateDashboardRosterSourceCutoff_(sheet, fileName) {
+  const rows = sheet.getRange(1,1,10,12).getValues();
+  try {
+    const meta = kpiCalcParseMeta(rows, fileName);
+    return meta.month + '-' + ('0' + meta.snapshotDay).slice(-2);
+  } catch (err) {
+    return null;
+  }
+}
+
 function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembers) {
-  const storeSheet = ss.getSheetByName('上線數KPI_店點達成率_明細');
-  if (!storeSheet) throw new Error('ROSTER_SOURCE_SCHEMA');
-  const meta = kpiCalcParseMeta(storeSheet.getRange(1,1,10,12).getValues(), fileName);
-  const cutoff = meta.month + '-' + ('0' + meta.snapshotDay).slice(-2);
   const yesterday = Utilities.formatDate(new Date(new Date(today + 'T12:00:00+08:00').getTime() - 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
-  if (cutoff !== yesterday) throw new Error('ROSTER_SOURCE_DATE');
+  const storeSheet = ss.getSheetByName('上線數KPI_店點達成率_明細');
+  // Some workbooks retain last month's store detail alongside the current KPI tables.
+  const currentStoreSheet = storeSheet && privateDashboardRosterSourceCutoff_(storeSheet, fileName) === yesterday ? storeSheet : null;
+  if (!currentStoreSheet) {
+    const summary = ss.getSheetByName('上線數KPI_達成率');
+    if (!summary && !storeSheet) throw new Error('ROSTER_SOURCE_SCHEMA');
+    if (!summary || privateDashboardRosterSourceCutoff_(summary, fileName) !== yesterday) throw new Error('ROSTER_SOURCE_DATE');
+  }
   const detail = ss.getSheetByName('上線數KPI_個人達成率_明細');
   const byStore = detail ? null : ss.getSheetByName('上線數KPI_個人達成率_店點');
   const sheet = detail || byStore;
   if (!sheet || sheet.getLastRow() > 10000) throw new Error('ROSTER_SOURCE_SCHEMA');
+  if (!currentStoreSheet && privateDashboardRosterSourceCutoff_(sheet, fileName) !== yesterday) throw new Error('ROSTER_SOURCE_DATE');
   const rows = sheet.getDataRange().getValues(), members = [], seen = Object.create(null);
   let currentStore = '';
   function add(id, name, store, role) {
@@ -56,16 +70,17 @@ function privateDashboardRosterSourceMembers_(ss, fileName, today, approvedMembe
     // A performance attribution move is not an authorization roster change.
     // Preserve the approved store only for the exact same current identities,
     // with all nine stores independently present in the current store report.
+    if (!currentStoreSheet) throw new Error('B_COMPLETE_ROSTER_REQUIRED');
     const ids = members.map(function(m) { return m.employeeId; }).sort();
     const approvedIds = approvedMembers && !Array.isArray(approvedMembers) ? Object.keys(approvedMembers).sort() : [];
     if (ids.join('|') !== approvedIds.join('|') || approvedIds.some(function(id) {
       return PRIVATE_DASHBOARD_B_STORES_.indexOf(approvedMembers[id]) < 0;
     }) || PRIVATE_DASHBOARD_B_STORES_.some(function(s) {
       return !approvedIds.some(function(id) { return approvedMembers[id] === s; });
-    }) || storeSheet.getLastRow() > 10000) throw new Error('B_COMPLETE_ROSTER_REQUIRED');
+    }) || currentStoreSheet.getLastRow() > 10000) throw new Error('B_COMPLETE_ROSTER_REQUIRED');
     const codes = ['DNB10062','DNB10082','DNB10094','DNB10146','DNB10168','DNB10174','DNB10284','DNB10307','DNB10440'];
     const coverage = Object.create(null);
-    storeSheet.getDataRange().getValues().forEach(function(row) {
+    currentStoreSheet.getDataRange().getValues().forEach(function(row) {
       if (String(row[2] || '').trim() !== '北一二B') return;
       const code = String(row[3] || '').trim(), index = codes.indexOf(code);
       if (index < 0) return;
