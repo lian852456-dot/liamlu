@@ -101,7 +101,7 @@ function clearDataCache(){scope.clearTimeout(dataCacheTimer);try{scope.sessionSt
 function currentProof(){try{return JSON.parse(scope.sessionStorage.getItem('north12b_password_session_v1')||'null');}catch{return null;}}
 function viewDeadline(proof){return host?.battleView && proof.battleExpiresAt || proof.expiresAt;}
 function cachedData(){
- if(host?.includeReports)return null;
+ if(host?.includeReports || host?.trialView)return null;
  try{
   const value=JSON.parse(scope.sessionStorage.getItem(DATA_CACHE_KEY)||'null'),proof=currentProof(),now=Date.now();
   if(!value || (host.battleView && proof?.battleViewAvailable && !proof.battleExpiresAt))return null;
@@ -114,7 +114,7 @@ function cachedData(){
  }catch{clearDataCache();return null;}
 }
 function saveDataCache(privateResult,kpiResult){
- if(host?.ownerPhone || host?.includeReports)return;
+ if(host?.ownerPhone || host?.includeReports || host?.trialView)return;
  const proof=currentProof();if(!proof)return;
  try{scope.sessionStorage.setItem(DATA_CACHE_KEY,JSON.stringify({v:1,owner:OWNER,token:proof.token,deviceId:proof.deviceId,
   logoutEpoch:proof.logoutEpoch,expiresAt:viewDeadline(proof),savedAt:lastLoadedAt||Date.now(),privateResult,kpiResult}));
@@ -229,7 +229,7 @@ async function refresh(allowPhone=true,forceData=false){
   // when returning. Explicit refresh performs a protected server request.
   const validation=forceData && !needsData?phase('validate',()=>client.validate()):Promise.resolve(null);
   if(needsData && !confirmed)host.loading?.();
-  const data=needsData?phase('data',()=>client.readBundle(host.includeReports===true)):Promise.resolve(null);
+  const data=needsData?phase('data',()=>client.readBundle(host.includeReports===true,host.trialView===true)):Promise.resolve(null);
   stage=needsData?'read':'validate';
   const [validated,bundle]=await Promise.all([validation,data]),lease=validated||bundle;
   if(expected!==epoch || !active || !localSessionValid())return false;

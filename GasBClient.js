@@ -158,10 +158,10 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       catch{clear();removePhone();try{await post({action:'employee_phone_forget',deviceId,phoneToken:p.phoneToken},generation);}finally{lastPhoneToken='';}throw Error('B_STORAGE_UNAVAILABLE');}
     },
     async read(kind) {if(!['private','kpi'].includes(kind))throw new Error('B_AUTH_DENIED');return protectedPost(kind==='private'?'employee_private_read':'employee_kpi_read');},
-    async readBundle(includeReports=false) {
+    async readBundle(includeReports=false,trialView=false) {
       const proof=options.battleView && !includeReports ? savedSession(lastDeviceId) : null;
       const battle=proof?.battleViewAvailable===true;
-      const result=await protectedPost('employee_dashboard_read',includeReports===true?{includeReports:true}:battle?{battleView:true}:{});
+      const result=await protectedPost('employee_dashboard_read',includeReports===true?{includeReports:true}:battle?{battleView:true}:trialView===true?{trialView:true}:{});
       if(battle && (result.expiresAt!==proof.expiresAt || !(battleDeadline({...proof,battleExpiresAt:result.battleExpiresAt})>now()) ||
         proof.battleExpiresAt!==undefined && result.battleExpiresAt!==proof.battleExpiresAt))throw Error('B_AUTH_DENIED');
       if((!battle && result.expiresAt!==expiresAt) || result.trustSource!=='password-bound' || typeof result.phoneEligible!=='boolean' ||
