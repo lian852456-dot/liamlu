@@ -180,8 +180,8 @@
   @media(max-width:1099px){.skeleton-board{grid-template-columns:1fr}}
   @media(max-width:800px){#itemArea{overflow-x:auto}table.items th{position:static;top:auto}}
 </style>
-<script src="GasBClient.js?v=20261023-login-status-1" defer></script>
-<script src="dashboard-b-shell.js?v=20261128-entry" defer></script>
+<script src="GasBClient.js?v=20261207-trial-compat" defer></script>
+<script src="dashboard-b-shell.js?v=20261207-trial-compat" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -224,7 +224,7 @@
     </div>
   </section>
 
-  <div id="appArea" style="display:none">
+  <div id="appArea" style="display:none"><div id="trialStatus" role="status"></div>
   <div class="whoami" id="whoami"></div>
   <div class="tabs">
     <button class="tab-btn active" id="tabStore" onclick="setTab('store')">🏪 店點試算</button>
@@ -363,7 +363,7 @@ async function kpiLogin(){
   if (!emp){ lockStatus('請先輸入員工編號。', true); return; }
   lockStatus('正在驗證這台裝置…');
   try {
-    const result = await gasPost({ action: 'kpicalc_access', employeeId: emp, deviceId: deviceId() });
+    const result = await gasPost({ action: 'kpicalc_access', employeeId: emp, deviceId: deviceId(), trialView:true });
     if(authContext!==(window.DashboardB?.context()||0))return;
     localStorage.setItem('bei12b_kpi_emp', emp);
     window.PortalLogout?.notifyLogin();
@@ -493,11 +493,20 @@ function itemScore(key, w, rate, useFloors){
   const fl = useFloors ? (FLOORS[key] || 0) : 0;
   return w * rate * (fl && rate < fl ? 0.5 : 1);
 }
+function sumTrialBonus(stores){
+  const total={aqA:0,aqT:0,dnHiN:0,dnHiD:0,upN:0,upD:0};
+  for(const store of stores) for(const key in total){
+    const value=store.bonus?.[key];
+    total[key]=total[key]==null || value==null ? null : total[key]+value;
+  }
+  return total;
+}
 function bonusOf(bx, f){
   let b = 0, parts = [];
-  if (bx.dnHiD > 0 && bx.dnHiN / bx.dnHiD <= 0.37){ b += 0.0075; parts.push('降轉率(≧1399)達標 +0.75%'); }
-  if (bx.upD > 0 && bx.upN / bx.upD >= 0.30){ b += 0.0075; parts.push('升轉率(<1399)達標 +0.75%'); }
-  if (bx.aqT > 0 && Math.min(2.5, r4(bx.aqA / bx.aqT * f)) >= 1.3){ b += 0.01; parts.push('AQ件數加分 +1%'); }
+  if (bx.dnHiN != null && bx.dnHiD > 0 && bx.dnHiN / bx.dnHiD <= 0.37){ b += 0.0075; parts.push('降轉率(≧1399)達標 +0.75%'); }
+  if (bx.upN != null && bx.upD > 0 && bx.upN / bx.upD >= 0.30){ b += 0.0075; parts.push('升轉率(<1399)達標 +0.75%'); }
+  if (bx.aqA != null && bx.aqT > 0 && Math.min(2.5, r4(bx.aqA / bx.aqT * f)) >= 1.3){ b += 0.01; parts.push('AQ件數加分 +1%'); }
+  if (Object.values(bx).some(v=>v==null)) parts.push('原表缺值，對應激勵待核');
   return { b, parts };
 }
 
@@ -507,7 +516,7 @@ function effCum(ent, st, key){
 function effBx(){
   const s = storeByCode(curStore);
   const st = LS.entities['S:' + curStore] || { bx:{} };
-  const bx = Object.assign({}, s.bonus);
+  const bx = Object.assign({aqA:null,aqT:null,dnHiN:null,dnHiD:null,upN:null,upD:null},s.bonus);
   for (const k of ['aqA','aqT','dnHiN','dnHiD','upN','upD']){
     if (st.bx && st.bx[k] !== undefined && st.bx[k] !== null && st.bx[k] !== '') bx[k] = Number(st.bx[k]);
   }
@@ -702,7 +711,7 @@ function setOfficial(v){ entState().official = v === '' ? null : Number(v); save
 function setBx(k, v){
   const sst = LS.entities['S:' + curStore] || (LS.entities['S:' + curStore] = { today:{}, cum:{}, bx:{}, official:null, snapDay:null });
   sst.bx = sst.bx || {};
-  if (v === '' || Number(v) === storeByCode(curStore).bonus[k]) delete sst.bx[k];
+  if (v === '' || Number(v) === storeByCode(curStore).bonus?.[k]) delete sst.bx[k];
   else sst.bx[k] = Number(v);
   saveAndRender();
 }
@@ -844,8 +853,7 @@ function simCalc(withToday){
     const dayT = (s.dayT[it.key] !== undefined && s.dayT[it.key] !== null && s.dayT[it.key] !== '') ? Number(s.dayT[it.key]) : Math.ceil(T / monthDays * 10) / 10;
     detail[it.key] = { T, A, w, rate, dayT };
   }
-  let b = { aqA:0,aqT:0,dnHiN:0,dnHiD:0,upN:0,upD:0 };
-  for (const st of DATA.stores) for (const k in b) b[k] += (st.bonus[k] || 0);
+  const b = sumTrialBonus(DATA.stores);
   const bn = bonusOf(b, f);
   return { base: r4(sum), bonus: bn, total: r4(sum + bn.b), detail, f, D, monthDays };
 }
@@ -915,12 +923,12 @@ function buildAdvice(agg, chase){
     tips.push(`<b>防退控管</b>：自退與解約 NP OUT 目前皆達標，維持即可，別讓月底衝量時退件回升。`);
   }
   // 3. 激勵加分
-  let b = { aqA:0,aqT:0,dnHiN:0,dnHiD:0,upN:0,upD:0 };
-  for (const s of DATA.stores) for (const k in b) b[k] += (s.bonus[k] || 0);
+  const b = sumTrialBonus(DATA.stores);
   const bt = [];
-  if (b.dnHiD > 0){ const rr = b.dnHiN/b.dnHiD; bt.push(rr<=0.37 ? '降轉率(≧1399) 已達標(+0.75%)' : `降轉率(≧1399) ${(rr*100).toFixed(1)}%，需壓到 ≦37% 可 +0.75%`); }
-  if (b.upD > 0){ const rr = b.upN/b.upD; bt.push(rr>=0.30 ? '升轉率(<1399) 已達標(+0.75%)' : `升轉率(<1399) ${(rr*100).toFixed(1)}%，需拉到 ≧30% 可 +0.75%`); }
-  if (b.aqT > 0){ const rr = Math.min(2.5, r4(b.aqA/b.aqT*agg.f)); bt.push(rr>=1.3 ? 'AQ件數加分 已達標(+1%)' : `AQ件數加分推估 ${pctTxt(rr)}，需 ≧130% 可 +1%`); }
+  if (b.dnHiN != null && b.dnHiD > 0){ const rr = b.dnHiN/b.dnHiD; bt.push(rr<=0.37 ? '降轉率(≧1399) 已達標(+0.75%)' : `降轉率(≧1399) ${(rr*100).toFixed(1)}%，需壓到 ≦37% 可 +0.75%`); }
+  if (b.upN != null && b.upD > 0){ const rr = b.upN/b.upD; bt.push(rr>=0.30 ? '升轉率(<1399) 已達標(+0.75%)' : `升轉率(<1399) ${(rr*100).toFixed(1)}%，需拉到 ≧30% 可 +0.75%`); }
+  if (b.aqA != null && b.aqT > 0){ const rr = Math.min(2.5, r4(b.aqA/b.aqT*agg.f)); bt.push(rr>=1.3 ? 'AQ件數加分 已達標(+1%)' : `AQ件數加分推估 ${pctTxt(rr)}，需 ≧130% 可 +1%`); }
+  if(Object.values(b).some(v=>v==null)) bt.push('原表缺值，對應激勵待核');
   if (bt.length) tips.push(`<b>激勵加分</b>（共 +2.5% 空間）：${bt.join('；')}。這是不吃權重的額外加分，門檻達到就整包入袋，CP 值高。`);
   // 4. 流量原則
   tips.push(`<b>流量分配原則</b>：高流量店（三創、通化）客流大、成交機會多，該扛較高目標；低流量店（六張、酒泉、永吉、大稻埕）給合理量避免虛設。點上方標的項目可看各店建議分配，並對照各店自身缺口找出「高流量又落後」的優先店。`);
@@ -931,6 +939,8 @@ function buildAdvice(agg, chase){
 }
 
 function initApp(){
+  document.getElementById('trialStatus').textContent=DATA.meta.trialCutoff
+    ? '獨立試算已核對，資料截至 '+DATA.meta.trialCutoff : '獨立試算待核，目前顯示原有 KPI 資料';
   if (!DATA.stores.find(s => s.code === curStore)) curStore = DATA.stores[0].code;
   const who = document.getElementById('whoami');
   const p = window._profile;
@@ -947,6 +957,7 @@ function initApp(){
 }
 
 window.DashboardBHost={
+ trialView:true,
  navigationSelector:'#tabStore, #tabPerson',
  clear(){DATA=null;window._profile=null;document.getElementById('appArea').style.display='none';for(const id of ['whoami','summaryCard','itemArea','strategyView','selStore','selPerson','srcNote'])document.getElementById(id)?.replaceChildren();document.getElementById('appArea').querySelectorAll('input').forEach(node=>node.value='');document.getElementById('lockCard').style.display='';},
  showLegacyAccess(){const card=document.getElementById('lockCard');if(!card)return;card.style.display='';card.scrollIntoView({block:'start',behavior:'smooth'});document.getElementById('lockEmp')?.focus();},
