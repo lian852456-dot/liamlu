@@ -1,4 +1,4 @@
-import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261130-report-export';
+import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261207-export-layout';
 import {categories} from './op-series-core.mjs';
 if (window.parent !== window && new URLSearchParams(location.search).get('view') === 'battle') {
   document.querySelector('main > nav').hidden = true;
@@ -64,8 +64,30 @@ function breakdown(code,dimension) {
   }
   return [...groups.values()].sort((a,b) => b.qty-a.qty || a.label.localeCompare(b.label,'zh-Hant'));
 }
-function storeCells(s) {
-  return [s.name,s.total+'／'+s.target,percent(s.rate),...s.qty,s.idle+' 天'];
+const storeHeaders=['店點','合計／月目標','進度達成率','距月目標','影音','玩家','智慧家庭','科技生活','連續未動店'];
+const gap=s=>!s.target?'未設目標':s.total>=s.target?'已達標':'差 '+(s.target-s.total)+' 件';
+function storeRow(body,s) {
+  const row=tr(body,[s.name,s.total+'／'+s.target,percent(s.rate),gap(s),...s.qty,s.idle+' 天']);
+  if(s.rate!=null) row.cells[2].className=s.rate>=1?'on':'behind';
+  return row;
+}
+function metricCards(current) {
+  return [['累計上線',current.total+' 件'],['月目標',current.target+' 件'],
+    ['進度達成率',percent(current.rate)],['月目標達成率',percent(current.target?current.total/current.target:null)]].map(([label,value])=>{
+    const card=element('div');
+    card.className='metric';
+    card.append(element('small',label),element('strong',value));
+    return card;
+  });
+}
+function structureBasis(scope,current,dim) {
+  return scope+'共 '+current.total+' 件'+(dim==='資費'?'，依報表認列資費統計。':
+    dim==='同仁'?'，按成交店點及推薦同仁歸戶，含名冊內零件數同仁。':'。');
+}
+function structureRows(body,code,current,dim) {
+  const entries=breakdown(code,dim);
+  for(const entry of entries)tr(body,[entry.label,entry.qty,percent(current.total?entry.qty/current.total:null)]);
+  if(!entries.length)tr(body,['此範圍尚無上線',0,'—']);
 }
 function render() {
   const code = $('store').value;
@@ -85,29 +107,21 @@ function render() {
       ? '海苔：' + scope + ' OP 月目標 ' + current.target + ' 件，已完成 ' + current.total + ' 件，' + result + '。' + period + ' ' + report.date + '。'
       : '海苔：請從「查看範圍」選擇門市，即可查看目標差額。報表截止 ' + report.date + '。';
   }
-  $('metrics').replaceChildren();
-  for (const [key,value] of [['累計上線',current.total + ' 件'],['月目標',current.target + ' 件'],['進度達成率',percent(current.rate)],['月目標達成率',percent(current.target ? current.total/current.target : null)]]) {
-    const tile = element('div');
-    tile.className = 'metric';
-    tile.append(element('small',key),element('strong',value)); $('metrics').append(tile);
-  }
+  $('metrics').replaceChildren(...metricCards(current));
   $('stores').replaceChildren();
   for (const s of report.stores) {
-    const row = tr($('stores'),storeCells(s));
+    const row = storeRow($('stores'),s);
     const button = element('button',s.name);
     button.type = 'button'; button.onclick = () => { $('store').value = s.code; render(); };
     row.cells[0].replaceChildren(button);
-    if (s.rate !== null) row.cells[2].className = s.rate >= 1 ? 'on' : 'behind';
     if (s.code === code) row.classList.add('chosen');
   }
   $('structureTitle').textContent = scope + '｜上線結構';
   for (const button of $('tabs').children) button.setAttribute('aria-pressed',String(button.textContent === dimension));
-  const entries = breakdown(code,dimension);
-  $('basis').textContent = scope + '共 ' + current.total + ' 件' + (dimension === '資費' ? '，依報表認列資費統計。' : dimension === '同仁' ? '，按成交店點及推薦同仁歸戶，含名冊內零件數同仁。' : '。');
+  $('basis').textContent = structureBasis(scope,current,dimension);
   $('breakHead').replaceChildren(); $('breakRows').replaceChildren();
   tr($('breakHead'),[dimension,'上線件數','占比'],'th');
-  for (const g of entries) tr($('breakRows'),[g.label,g.qty,percent(current.total ? g.qty/current.total : null)]);
-  if (!entries.length) tr($('breakRows'),['此範圍尚無上線',0,'—']);
+  structureRows($('breakRows'),code,current,dimension);
 }
 function structureSection(code,label,open) {
   const group=section(label,true);
@@ -115,12 +129,10 @@ function structureSection(code,label,open) {
   const current=report.stores.find(s=>s.code===code) || report.area;
   for(const dim of labels){
     const part=section(dim,true);
-    part.open=dim==='系列';
+    part.open=dim===dimension;
     const grid=table([dim,'上線件數','占比']);
-    const entries=breakdown(code,dim);
-    for(const entry of entries)tr(grid.body,[entry.label,entry.qty,percent(current.total?entry.qty/current.total:null)]);
-    if(!entries.length)tr(grid.body,['此範圍尚無上線',0,'—']);
-    if(dim==='同仁')part.append(element('p','依成交店點計件，姓名前的門市為推薦同仁所屬門市。'));
+    structureRows(grid.body,code,current,dim);
+    part.append(element('p',structureBasis(code?label:'北一二B',current,dim)));
     part.append(grid.wrapper);group.append(part);
   }
   return group;
@@ -131,29 +143,12 @@ $('exportReadonly').onclick=()=>{
   const stores=report.stores.filter(s=>!code || s.code===code);
   const scope=code?stores[0].name:'全區';
   const current=code?stores[0]:report.area;
-  const gap=s=>!s.target?'未設目標':s.total>=s.target?'已達標':'差 '+(s.target-s.total)+' 件';
-  const pace=s=>s.rate==null?'—':(s.rate>=1?'達進度 ':'落後 ')+percent(s.rate);
   const lead=element('div');
   lead.className='metrics';
-  for(const [label,value] of [
-    ['累計上線',current.total+' 件'],['月目標',current.target?current.target+' 件':'未設目標'],
-    ['進度達成率',pace(current)],['月目標達成率',percent(current.target?current.total/current.target:null)],
-    ['距月目標',gap(current)]
-  ]){
-    const card=element('div');
-    card.className='metric';
-    card.append(element('small',label),element('strong',value));lead.append(card);
-  }
+  lead.append(...metricCards(current));
   const progress=section(code?'門市進度':'九店進度',false,'store-progress');
-  const grid=table(['店點','合計／月目標','距月目標','進度達成率',...categories,'連續未動店']);
-  for(const s of stores){
-    const row=tr(grid.body,[s.name,s.total+'／'+s.target,gap(s),pace(s),...s.qty,s.idle+' 天']);
-    if(s.rate!=null){
-      const badge=element('span',pace(s));
-      badge.className=s.rate>=1?'on':'behind';
-      row.cells[3].replaceChildren(badge);
-    }
-  }
+  const grid=table(storeHeaders);
+  for(const s of stores)storeRow(grid.body,s);
   progress.append(element('p','進度達成率沿用原報表，距月目標以月目標減累計上線件數。'),grid.wrapper);
   const structure=section('上線結構',false,'structure');
   if(!code)structure.append(structureSection('','全區',true));
@@ -179,6 +174,7 @@ for (const label of labels) {
   $('tabs').append(button);
 }
 $('store').onchange = render;
+tr($('storeHead'),storeHeaders,'th');
 function saved() { return JSON.parse(localStorage.getItem(storageKey) || 'null'); }
 try {
   const last = saved();

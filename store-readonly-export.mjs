@@ -1,5 +1,5 @@
 import './offline-html.js?v=20261105-1';
-import './readonly-report-layout.js?v=20261130-report-export';
+import './readonly-report-layout.js?v=20261207-export-layout';
 
 export function section(label, collapsible = false, id = '') {
   const container = document.createElement(collapsible ? 'details' : 'section');

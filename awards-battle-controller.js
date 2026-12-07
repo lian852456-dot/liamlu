@@ -188,18 +188,22 @@
     }).join('') || `<tr><td colspan="4">${empty}</td></tr>`}</tbody></table></div>`;
   }
 
+  function awardGaps(unit) {
+    return unit.items.map(item => {
+      const actual = valueNumber(item.actual), goal = valueNumber(item.target), firstGoal = valueNumber(item.threshold_target);
+      return { item, actual, goal, firstGoal,
+        first: actual === null || firstGoal === null ? null : Math.max(0, firstGoal - actual),
+        full: actual === null || goal === null ? null : Math.max(0, goal - actual) };
+    });
+  }
+
   function renderIntegratedAwards(data, selected, basis, rankingType = 'stores') {
     const units = [data.overall, ...data.stores];
     const district = selected === data.overall;
     const threshold = district ? '80%' : '50%';
     const list = novemberPriorities(data, selected);
     const december = String(data.data_as_of_date || data.report_date || '').startsWith('2026-12-');
-    const gaps = selected.items.map(item => {
-      const actual = valueNumber(item.actual), goal = valueNumber(item.target), firstGoal = valueNumber(item.threshold_target);
-      return { item, actual, goal, firstGoal,
-        first: actual === null || firstGoal === null ? null : Math.max(0, firstGoal - actual),
-        full: actual === null || goal === null ? null : Math.max(0, goal - actual) };
-    });
+    const gaps = awardGaps(selected);
     const firstCount = gaps.filter(row => row.first > 0).length;
     const fullCount = gaps.filter(row => row.full > 0).length;
     const missing = gaps.filter(row => row.first === null || row.full === null).length;
@@ -513,6 +517,10 @@
     renderAwardModel,
     renderAwardUnit,
     novemberPriorities,
+    priorityText,
+    awardGaps,
+    awardRankRows,
+    awardDifference,
     renderIntegratedAwards,
   });
 });

@@ -24,6 +24,9 @@
     .metric{background:white;border:1px solid var(--line);border-top:3px solid var(--orange)}
     .metric small,.metric strong{display:block}.metric strong{font-size:clamp(1.28rem,2.7vw,1.85rem);line-height:1.2;margin:4px 0;overflow-wrap:anywhere}
     .metric>span{margin-top:4px}
+    .award-priority-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-bottom:14px}
+    .award-priority-card{padding:10px 13px;border:1px solid #ead5c6;border-radius:9px;background:#fff8f2;overflow-wrap:anywhere}
+    .award-estimate{color:#166534;font-weight:750}
     nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
     nav a{border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:#234b65;text-decoration:none;font-weight:700}
     nav a:hover{background:var(--tint);text-decoration:underline}a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #8d3a16;outline-offset:3px}
@@ -40,6 +43,12 @@
     th{background:#eaf0f5;color:#253e51;font-size:.89rem}td:first-child,th:first-child,.text-col{text-align:left}
     td:first-child{font-weight:750}tbody tr:nth-child(even){background:#f7f9fb}tr:last-child td{border-bottom:0}
     td small{display:block;color:var(--muted);font-size:.81rem;font-weight:600}
+    td .gta6-detail{margin:3px 0 0;padding:0;border:0}
+    .gta6-detail>summary{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:.82rem}
+    .gta6-detail>summary:focus-visible{outline-offset:2px}
+    .gta6-breakdown{display:flex;flex-wrap:wrap;gap:0 8px;justify-content:flex-end}
+    .gta6-breakdown small{white-space:nowrap}
+    .metric .gta6-breakdown{justify-content:flex-start}
     .good,.bad,.middle,.neutral,.on,.behind{display:inline-block;border-radius:5px;padding:2px 6px;font-size:.84rem;font-weight:750}
     .good,.on{color:#126041;background:#e2f4e9}.bad,.behind{color:#923416;background:#fff0e7}.middle,.neutral{color:#40566a;background:#edf2f6}
     .report-footer{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
@@ -54,6 +63,8 @@
       td:first-child,.text-wide{grid-column:1/-1}
       td:first-child{padding-bottom:5px;border-bottom:1px solid var(--line);font-size:1rem}
       td:first-child::before{display:none}
+      td:has(.gta6-detail){grid-column:1/-1}
+      .gta6-breakdown,.gta6-detail>summary{justify-content:flex-start}
     }
     @media screen and (max-width:350px){.report-meta{grid-template-columns:1fr}}
     @media print{
