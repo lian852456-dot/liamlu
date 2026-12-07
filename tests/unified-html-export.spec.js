@@ -15,7 +15,7 @@ for(const width of [1280,390])for(const kind of ['kpi','awards','store','departm
  if(kind==='store'){await page.locator('[data-tab="conversion"]').click();await page.locator('#store').selectOption({index:1});}
  if(kind==='department'){await page.locator('[data-tab="gold"]').click();await expect(page.locator('#peopleBody')).toContainText('測＊員');}
  if(kind==='patrol'){await page.locator('#query').fill('合成缺失');await expect(page.locator('#visible')).toContainText('1');}
- if(kind==='officer'){await page.locator('[data-tab="insights"]').click();await expect(page.locator('#status')).toContainText('資料已載入');}
+ if(kind==='officer'){await page.locator('[data-tab="insights"]').click();await expect(page.locator('#status')).toContainText('離線快照');}
  if(kind==='tradein'){await page.locator('#query').fill('合＊0');await expect(page.locator('#count')).toHaveText('顯示 1／9 人');await page.locator('#query').fill('');}
  if(kind==='awards'){await page.locator('#search').fill('不存在的合成條件');await expect(page.locator('section tbody tr:visible')).toHaveCount(0);await page.locator('#search').fill('');}
  if(kind==='kpi'){

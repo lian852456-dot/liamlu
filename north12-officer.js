@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const C=window.North12OfficerCore,T=window.North12Trends,R=window.North12TrendReport,V=window.North12TrendView;
-  const $=id=>document.getElementById(id), esc=C.safe, offline=$('report-snapshot');
+  const $=id=>document.getElementById(id), esc=C.safe, offline=$('report-snapshot'), legacy=$('officer-data');
   const battleRegion=new URLSearchParams(window.location.search).get('view')==='kpi-b'?'北一二B':null;
   function labelBattleReport(){
     document.querySelector('header small').textContent='北一二B ／ KPI 戰情';
@@ -66,7 +66,7 @@
       V.p(m.office?'處級涵蓋 '+m.office.name+'，共 '+m.office.stores+' 店，'+m.office.regions.join('、')+'。來源 '+m.office.source+'，截至 '+m.office.cutoff+'。':'處級基準未提供。'+T.unique(m.sources.map(s=>s.officeIssue).filter(Boolean)).join('、'))+
       V.p('北一二部已提供 '+m.available.join('、')+'。店數依來源名冊，未列報且無歷史名冊的門市無法辨識。');
     if($('export'))$('export').disabled=false;
-    if(!document.body.classList.contains('import-error'))$('status').textContent=(packet?'離線快照　':'有效批次　')+sessionBatch+' ｜ '+m.sources.map(s=>s.name).filter((v,i,a)=>a.indexOf(v)===i).join('、')+' ｜ 統計截至 '+m.end+
+    if(!document.body.classList.contains('import-error'))$('status').textContent=(packet||legacy?'離線快照　':'有效批次　')+sessionBatch+' ｜ '+m.sources.map(s=>s.name).filter((v,i,a)=>a.indexOf(v)===i).join('、')+' ｜ 統計截至 '+m.end+
       (!m.whole&&m.sources.some(s=>s.longerPriorMonth&&s.end===m.end)?' ｜ 原報提供上月整月合計，可切換「整月 MoM」查看。':'');
   }
   const controls={channel:'ch',base:'base',metric:'kind',period:'period',heatMetric:'heatMetric',threshold:'threshold',tierSource:'tierSource'};
@@ -87,9 +87,10 @@
   };
   function configureOfflineStores(){
     const parent=$('region').value;
-    const stores=packet.models.filter(m=>/^DNB\d+$/.test(m.scope)&&(parent===T.ALL||parent===m.scope||m.comparisons[0].region===parent));
-    $('store').innerHTML=(packet.models.some(m=>m.scope===parent)?option('all','所選範圍'):'')+stores.map(m=>option(m.scope,m.label)).join('');
-    if(!packet.models.some(m=>m.scope===parent)&&stores[0])scope=stores[0].scope;
+    const stores=packet.models.filter(m=>m.comparisons[0].region&&(parent===T.ALL||m.comparisons[0].region===parent));
+    const hasRegion=packet.models.some(m=>m.scope===parent);
+    $('store').innerHTML=(hasRegion?option('all','全部門市'):'')+stores.map(m=>option(m.scope,m.comparisons[0].region+'／'+m.label)).join('');
+    $('store').value=stores.some(m=>m.scope===scope)?scope:hasRegion?'all':stores[0]?.scope||'';
   }
   function loadPacket(value){
     if(value.schema!=='north12-trend-snapshot/v1'||!value.models?.length)throw Error('離線版本格式不符');
@@ -98,9 +99,13 @@
     $('month').innerHTML=option(model.month,model.month.slice(0,7));$('month').disabled=true;
     $('end').value=model.end;$('end').disabled=true;
     $('monthMode').value=model.whole?'whole':'same';$('monthMode').disabled=true;
-    let regions=packet.models.filter(m=>m.scope===T.ALL||C.REGIONS.includes(m.scope));
-    if(!regions.length)regions=[model];
-    $('region').innerHTML=regions.map(m=>option(m.scope,m.label)).join('');configureOfflineStores();
+    const regions=T.unique(packet.models.map(m=>m.comparisons[0].region||m.scope));
+    $('region').innerHTML=regions.map(value=>option(value)).join('');
+    $('region').value=model.comparisons[0].region||model.scope;
+    $('region').disabled=regions.length===1;
+    configureOfflineStores();
+    $('store').disabled=$('store').options.length===1;
+    $('source').open=!!packet.sourceOpen;
     for(const [id,key] of Object.entries(controls))$(id).value=options[key];draw();
   }
   async function parseFile(file){
@@ -209,12 +214,11 @@
     if(!model||!isCurrent(generation))return;
     try{
       const models=[model,...model.comparisons.filter(r=>r.id!==model.scope&&r.summary.stores).map(r=>R.build(history,model.end,r.id,model.whole))];
-      const value={schema:'north12-trend-snapshot/v1',entry:battleRegion?'kpi-b':'department',batch:sessionBatch,models,options};
+      const value={schema:'north12-trend-snapshot/v1',entry:battleRegion?'kpi-b':'department',batch:sessionBatch,models,options,sourceOpen:$('source').open};
       window.OfflineHtml.download(C.snapshotHtml(value,window.North12OfficerExportAssets),(battleRegion?'KPI戰情_':'北一二部_')+model.label+'_'+model.end+'.html');
     }catch(e){$('status').textContent='匯出失敗：'+e.message;}
   };
   if(offline)loadPacket(JSON.parse(offline.textContent));
-  const legacy=$('officer-data');
   if(legacy){const d=C.validate(JSON.parse(legacy.textContent));history=T.apply(new Map(),[d]);sessionBatch=d.sha256.slice(0,12);populate();}
   if (importSession) {
     window.addEventListener('pagehide', event => {

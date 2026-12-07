@@ -3,18 +3,19 @@
   const api=factory(
     node?require('./offline-html.js'):root.OfflineHtml,
     node?require('./kpi-battle-controller.js'):root.KpiBattleController,
-    node?require('./readonly-report-layout.js'):root.ReadonlyReportLayout
+    node?require('./readonly-report-layout.js'):root.ReadonlyReportLayout,
+    node?require('./awards-battle-controller.js'):root.AwardsBattleController
   );
   if(node)module.exports=api;
   if(root)root.BattleHtmlExport=api;
-})(globalThis,function(H,K,L){
+})(globalThis,function(H,K,L,A){
   'use strict';
   const e=H.escape,n=K.formatNumber,pct=K.formatPercent,money=K.formatMoney;
   const kpiCss = `
     * { box-sizing: border-box; }
     :root { color-scheme: light; --ink: #202939; --muted: #516074; --line: #d8e0e9; --accent: #b5410c; --soft: #fff5eb; }
     body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.5 "Microsoft YaHei", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
-    main { max-width: 1280px; margin: auto; padding: 32px 32px 48px; }
+    main { max-width: 1440px; margin: auto; padding: 24px 20px 48px; }
     h1, h2, p, dl, dd { margin: 0; }
     h1 { font-size: clamp(27px, 4vw, 40px); line-height: 1.2; }
     h2 { font-size: 22px; }
@@ -63,6 +64,24 @@
     .metadata dd { font-weight: 700; overflow-wrap: anywhere; }
     .empty { padding: 12px 0; }
     [hidden] { display: none !important; }
+    .compact-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:12px 0; }
+    .summary-card { padding:10px; border:1px solid #f1d7c6; border-radius:10px; background:#fffaf6; }
+    .sc-label,.sc-val { font-weight:800; } .sc-val { font-size:30px; } .sc-sub { font-size:13px; background:#f1efed; border-radius:5px; padding:2px 4px; }
+    .compact-section-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+    .rank-top,.rank-bottom { display:inline-flex; align-items:center; gap:4px; font-size:12px; border-radius:20px; padding:2px 6px; color:#166534; background:#dcfce7; }
+    .rank-bottom { color:#b91c1c; background:#fee2e2; } .rank-icon { width:14px; height:14px; }
+    .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:7px; }
+    .compact-matrix { min-width:1136px; table-layout:fixed; }
+    .compact-matrix th,.compact-matrix td { padding:4px 5px; text-align:center; border-right:1px solid #e2e8f0; font-size:15px; font-weight:750; }
+    .compact-matrix th:first-child { width:160px; text-align:left; }
+    .compact-matrix thead th { background:#f36500; color:#fff; }
+    .compact-matrix .kpi-aq-visitors-heading { width:92px; }
+    .compact-matrix .kpi-conversion-heading { width:116px; background:#9a4100; }
+    .compact-matrix .compact-district { background:#fff3e9; }
+    .compact-matrix small { display:block; font-size:11px; font-weight:500; }
+    .kpi-battle-note { color:var(--muted); font-size:13px; margin-block:6px; }
+    .warn { color:#925500; } .kpi-attention { background:#fff4da; }
+    .insurance-met { color:#166534; background:#edf8f0; } .insurance-low { color:#b91c1c; background:#fff0ee; }
     @media screen and (min-width: 1160px) {
       .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 18px; }
       .overview td, .overview th { padding-inline: 8px; }
@@ -73,6 +92,9 @@
       .report-header { align-items: start; }
       .cutoff small { display: inline; margin-right: 5px; }
       .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .compact-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .compact-matrix th:first-child { position:sticky; left:0; }
+      .compact-matrix tbody th:first-child { background:#fff; }
       .summary > div:first-child { grid-column: 1 / -1; }
       .summary > div { padding: 9px 12px; }
       h2 { font-size: 19px; }
@@ -165,10 +187,11 @@
   function kpiRow(name, cells, attributes = '') {
     return `<tr${attributes}><th scope="row" class="name">${name}</th>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`;
   }
-  function buildKpi(data) {
+  function buildKpi(data, {overview='',store='',group=''} = {}) {
     if (!data?.aggregate || !Array.isArray(data.stores) || !data.stores.length || !Array.isArray(data.personal)) throw Error('KPI 來源尚未核對');
     const district = { ...data.aggregate, store: '北一二B整體' };
-    const stores = [district, ...[...data.stores].sort(byRate('overall_kpi'))];
+    const stores = [district, ...(overview ? data.stores : [...data.stores].sort(byRate('overall_kpi')))];
+    const selectedStore = Math.max(0, stores.findIndex(row => row.store === store));
     const people = [...data.personal].sort(byRate('overall_rate'));
     const known = data.stores.filter(row => numeric(row.overall_kpi));
     const below = known.filter(row => Number(row.overall_kpi) < 1).length;
@@ -190,12 +213,19 @@
     const coreRows = stores.map((row, index) => kpiRow(e(storeName(row)),
       coreMetrics.map(([, key]) => rateCell(row.metrics?.[key]?.rate)), index === 0 ? ' class="district"' : ''));
     const keys = [...(data.metric_keys || []), ...stores.flatMap(row => Object.keys(row.metrics || {}))];
-    const groups = K.kpiBattleDetailGroups(keys).filter(group => group.keys.length);
-    const detailRows = stores.flatMap((row, index) => groups.flatMap(group => group.keys.map(key => {
+    const groups = K.kpiBattleDetailGroups(keys).filter(group => group.keys.length || (overview && group.id === 'addon'));
+    const detailRows = stores.flatMap((row, index) => groups.flatMap(group => {
+      const attrs = ` data-store="${index}" data-group="${group.id}"${index !== selectedStore ? ' hidden' : ''}`;
+      const rows = group.keys.map(key => {
       const metric = row.metrics?.[key];
       return kpiRow(e(key), [num(metric?.target), num(metric?.actual), rateCell(metric?.rate), dailyTarget(row.daily_targets?.[key]),
-        num(metric?.daily_gap), rate(metric?.dod)], ` data-store="${index}" data-group="${group.id}"${index ? ' hidden' : ''}`);
-    })));
+        num(metric?.daily_gap), rate(metric?.dod)], attrs);
+      });
+      if(overview && group.id === 'addon') rows.push(
+        kpiRow('附掛得分',['—',num(row.addon_score),'—','—','—','—'],attrs),
+        kpiRow('保險搭售率',['—',rate(row.insurance_attach_rate),'—','—','—','—'],attrs));
+      return rows;
+    }));
     const storeOptions = stores.map((row, index) => `<option value="${index}">${e(storeName(row))}</option>`);
     const storeIndex = new Map(stores.slice(1).map((row, index) => [storeName(row), index + 1]));
     const otherStores = [...new Set(people.map(storeName))].filter(name => !storeIndex.has(name));
@@ -223,8 +253,8 @@
     const html = `<main>
       <header class="report-header"><h1>北一二B KPI 戰情</h1><p class="cutoff"><small>資料截止日</small>${e(cutoff)}</p></header>
       <p class="note report-notice">離線唯讀，內容以匯出當下為準。請妥善保管含個績的檔案。</p>
-      <dl class="summary" aria-label="全區摘要">${cards.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-      <nav aria-label="報表章節"><a href="#stores">門市總覽</a><a href="#core">核心指標</a><a href="#store-details">門市明細</a><a href="#personal">個人績效</a><a href="#source">資料與口徑</a></nav>
+      <nav aria-label="報表章節"><a href="#stores">門市總覽</a>${overview?'':'<a href="#core">核心指標</a>'}<a href="#store-details">門市明細</a><a href="#personal">個人績效</a><a href="#source">資料與口徑</a></nav>
+      ${overview || `<dl class="summary" aria-label="全區摘要">${cards.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
       <div class="overview">
         <section id="stores"><div class="section-head"><h2>門市 KPI 總覽</h2></div>
           ${kpiTable('門市 KPI 總覽', ['門市', 'KPI 達成率', '公司排名', '附掛得分', '保險搭售'], storeRows, 'store-table')}
@@ -234,10 +264,10 @@
           ${kpiTable('核心指標比較', ['門市', ...coreMetrics.map(([label]) => label)], coreRows, 'core-table')}
           <p class="note rule">顯示各項目在報表截止日的進度達成率。</p>
         </section>
-      </div>
+      </div>`}
       <section id="store-details"><div class="section-head"><h2>門市 KPI 明細</h2></div>
-        <div class="filters"><label>門市<select id="detail-store">${storeOptions.join('')}</select></label>
-        <label>項目分類<select id="detail-group"><option value="">全部項目</option>${groups.map(group => `<option value="${group.id}">${group.label}</option>`).join('')}</select></label></div>
+        <div class="filters"><label>門市<select id="detail-store">${storeOptions.map((option,index)=>index===selectedStore?option.replace('<option ','<option selected '):option).join('')}</select></label>
+        <label>項目分類<select id="detail-group"><option value="">全部項目</option>${groups.map(entry => `<option value="${entry.id}"${entry.id===group?' selected':''}>${entry.label}</option>`).join('')}</select></label></div>
         ${kpiTable('門市 KPI 明細', ['項目', '月目標', '月累計實績', '進度達成率', '日目標（不打折）', '進度差', '較前日變動'], detailRows)}
         <p class="note empty" id="no-metrics" role="status" hidden>目前篩選範圍沒有項目。</p>
         <p class="note rule">日目標以月目標除以${basis}後向上取整。全區先逐店進位後加總，目標缺漏時標示部分合計。件數、點數與金額沿用原報表單位。</p>
@@ -331,34 +361,72 @@
       '姓名沿用來源遮罩。'+kpiNote(data),filters,scope);
   }
 
-  function buildAwards(data){
+  function buildAwards(data,{store,basis='actual',rankingType='stores'}={}){
     if(!data?.supervisor||!data.overall||!Array.isArray(data.stores)||!data.stores.length)throw Error('台獎來源尚未核對');
-    const units=[{...data.overall,store:data.overall.store||'北一二B整體'},...data.stores];
+    const units=[data.overall,...data.stores];
+    const selected=units.find(row=>row.store===store)||units[0];
+    const unitName=row=>row===data.overall&&!row.store?'北一二B整體':storeName(row);
     const award=r=>[money(r.actual_total),money(r.projected),n(r.rank),eligibility(r.award)];
     const [actual,projected,rank,status]=award(data.supervisor);
     const eligible=data.stores.filter(r=>r.award?.award==='Y').length;
     const eligibleKnown=data.stores.every(r=>['Y','N'].includes(r.award?.award));
-    const lead=tiles([['督導區實際獎金',actual],['督導區推估獎金',projected],['督導區排名',rank],['督導區領獎資格',status.text,status.tone]]);
+    const lead=tiles([['督導區實際獎金',actual],['督導區推估獎金',projected],['督導區排名',rank],['是否領獎',status.text,status.tone],
+      ['有領獎店',n(eligibleKnown?eligible:null),'good'],['未領獎店',n(eligibleKnown?data.stores.length-eligible:null),'bad']]);
     const storeAward=section('store-awards','區／店獎金',
       paragraph('重點機款 '+n(data.phone_items)+' 項｜店點及整體 '+n(data.store_rows)+' 列｜有領獎店 '+n(eligibleKnown?eligible:null)+
         '｜未領獎店 '+n(eligibleKnown?data.stores.length-eligible:null))+
-      table(['店點','實際獎金','推估獎金','排名','領獎資格'],units.map(r=>[storeName(r),...award(r.award||{})])));
-    const priorities=units.map((r,i)=>detail(storeName(r),
-      table(['機款','實際','目標','達成率','差異','增加獎金','下一獎階'],(r.priorities||[]).map(m=>[
-        m.display_name,n(m.actual),n(m.target),reportRate(m.rate),n(m.difference??m.gap),money(m.incremental_award),m.next_label||'—'
-      ])),i===0)).join('');
+      table(['店點','實際獎金','推估獎金','排名','領獎資格'],units.map(r=>[unitName(r),...award(r.award||{})])));
+    const priorityLists=new Map(units.map(r=>[r,A.novemberPriorities(data,r)]));
+    const difference=m=>{
+      const diff=A.awardDifference(m);
+      return Number.isFinite(diff)?cell((diff>0?'+':'')+n(diff),'',diff<0?'bad':'good'):cell(missing);
+    };
+    const gapText=value=>value===null?'待確認':value===0?'已達標':n(value)+' 台';
+    const priorities=units.map((r,i)=>{
+      const threshold=i===0?'80%':'50%';
+      const rows=A.awardGaps(r);
+      const gaps=rows.filter(row=>row.first!==0||row.full!==0);
+      const waiting=rows.filter(row=>row.first===null||row.full===null).length;
+      const priority=priorityLists.get(r);
+      return detail(unitName(r),
+        (priority?.length?'<div class="award-priority-grid">'+priority.map((item,index)=>
+          '<article class="award-priority-card"><small>順位 '+(index+1)+'</small><br>'+A.priorityText(item)+'</article>'
+        ).join('')+'</div>':paragraph(priority?'目前沒有符合優先順位的機款':'當月優先清單或規則尚待核對'))+
+        '<h3>未達標機款</h3>'+paragraph(threshold+' 門檻未達 '+rows.filter(row=>row.first>0).length+' 款｜100% 門檻未達 '+
+          rows.filter(row=>row.full>0).length+' 款'+(waiting?'｜待確認 '+waiting+' 款':''))+
+        (gaps.length?table(['機款','實際台數',threshold+' 門檻','距 '+threshold+' 還差','距 100% 還差'],gaps.map(row=>[
+          row.item.display_name,n(row.actual),n(row.firstGoal),gapText(row.first),cell(gapText(row.full),'門檻 '+n(row.goal))
+        ]),[0]):paragraph('所有機款已達 100% 門檻。')),r===selected);
+    }).join('');
+    const storePriorities=section('store-priorities','九店優先順位',table(['門市','第一順位','第二順位','第三順位'],data.stores.map(r=>[
+      storeName(r),...[0,1,2].map(i=>{
+        const item=priorityLists.get(r)?.[i];
+        return item?cell(item.display_name,[item.next_label,numeric(item.units_needed)?'差 '+n(item.units_needed)+' 台':'',
+          numeric(item.incremental_award)?'預估 +'+money(item.incremental_award):'預估待確認'].filter(Boolean).join(' · ')):cell('—');
+      })
+    ]),[1,2,3]));
+    const rankingTable=(rows,people)=>table(['區內名次',people?'同仁':'門市','獎金','追平前一名還差'],rows.map(row=>[
+      n(row.rank),people?cell(row.name,storeName(row)):storeName(row),money(row.amount),row.rank===1?'目前領先':money(row.gap)
+    ]),[1]);
+    const rankings=section('award-ranking','區內獎金排名',[
+      ['actual','實際獎金'],['projected','推估獎金']
+    ].map(([key,label])=>{
+      const people=data.viewer?.rankings?.[key];
+      const masked=Array.isArray(people)&&people.length&&people.every(row=>/^[^\s*＊○][*＊○]{1,3}[^\s*＊○]?$/.test(row.name||''));
+      return detail(label,detail('門市排名',rankingTable(A.awardRankRows(data.stores,key),false),rankingType!=='people'||!masked)+
+        (masked?detail('同仁排名',rankingTable(people,true),rankingType==='people'):''),basis===key);
+    }).join(''));
     const models=units.map((r,i)=>{
       if(!Array.isArray(r.items))throw Error('台獎機款明細尚未核對');
       const district=i===0;
-      return detail(storeName(r)+'｜'+(district?'督導 80%／100%':'店長 50%／100%'),
+      return detail(unitName(r)+'｜'+(district?'督導 80%／100%':'店長 50%／100%'),
         table(['機款','實際','目標','達成率','差異','門檻目標',district?'80% 獎金':'50% 獎金','100% 獎金'],r.items.map(m=>[
-          m.display_name,n(m.actual),n(m.target),reportRate(m.rate),n(m.difference??m.gap),n(m.threshold_target),
+          m.display_name,n(m.actual),n(m.target),reportRate(m.rate),difference(m),n(m.threshold_target),
           money(district?m.district_reward_80:m.store_reward_50),money(district?m.district_reward_100:m.store_reward_100)
-        ])));
+        ])),r===selected);
     }).join('');
-    const links=[['priorities','優先追分機款'],['store-awards','區／店獎金'],['models','全部機款']];
-    const body=section('priorities','優先追分機款',paragraph('沿用台獎報表各區／店的前三優先機款。')+priorities)+
-      storeAward+section('models','全部機款明細',models);
+    const links=[['priorities','優先追蹤機款'],['store-priorities','九店優先順位'],['award-ranking','區內獎金排名'],['store-awards','區／店獎金'],['models','全部機款']];
+    const body=section('priorities','優先追蹤機款',priorities)+storePriorities+rankings+storeAward+section('models','全部機款明細',models);
     return reportDocument('台獎戰情',data,links,body,lead);
   }
   return Object.freeze({buildKpi,buildPersonal,buildAwards});

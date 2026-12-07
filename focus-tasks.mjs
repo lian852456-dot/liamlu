@@ -1,4 +1,4 @@
-import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261130-report-export';
+import {downloadReadonly,section,table} from './store-readonly-export.mjs?v=20261207-export-layout';
 import {parseFocus,tasks,additionalTasks,families,standing} from './focus-tasks-core.mjs?v=20261204-focus-details';
 import {openLocalReport,readPreviousFocusReport,verifiedBattleProof} from './battle-local-reports.mjs?v=20261129-local-reports';
 const $ = id=>document.getElementById(id);
@@ -95,15 +95,10 @@ function gta6Breakdown(values) {
   }
   return breakdown;
 }
-function gta6StoreCell(values,showBreakdown) {
+function gta6StoreCell(values) {
   const count=values[3]+'／—';
   const status=badge('無門市目標','neutral');
   const breakdown=gta6Breakdown(values);
-  if(showBreakdown){
-    const cell=progressCell(count,status);
-    cell.append(breakdown);
-    return cell;
-  }
   const cell=el('div',count);
   const detail=el('details',null,'gta6-detail');
   const summary=el('summary');
@@ -113,10 +108,10 @@ function gta6StoreCell(values,showBreakdown) {
   cell.append(detail);
   return cell;
 }
-function shopCells(s,showGta6Breakdown=false) {
+function shopCells(s) {
   const {eero,gta6}=s.additional??{};
   const eeroCell=eero?progressCell(eeroNumbers(eero),eeroStatus(eero[2],false)):'—';
-  const gta6Cell=gta6?gta6StoreCell(gta6,showGta6Breakdown):'—';
+  const gta6Cell=gta6?gta6StoreCell(gta6):'—';
   return [s.name,...tasks.map((_,i)=>progressCell(numbers(s,i),progress(s,i))),eeroCell,gta6Cell];
 }
 function taskCard(label,value,hint) {
@@ -177,30 +172,28 @@ $('exportReadonly').onclick=()=>{
   lead.append(...taskCards(code?stores[0]:report.area));
   const shops=section(code?'門市進度':'九店進度',false,'store-progress');
   const overview=table(shopHeaders);
-  for(const s of stores)row(overview.body,shopCells(s,true));
-  shops.append(el('p','進度欄顯示實績／目標，缺值以「—」標示。'),overview.wrapper);
+  for(const s of stores)row(overview.body,shopCells(s));
+  shops.append(el('p',$('shops').closest('section').querySelector('p').textContent));
+  if(!$('shopDataNotice').hidden)shops.append(el('p',$('shopDataNotice').textContent));
+  shops.append(overview.wrapper);
 
   const staff=section('同仁表現',false,'staff');
   const band=bands[+$('band').value];
   const peopleInScope=report.people.filter(p=>!code||p.code===code);
-  const selectedCount=filteredPeople(peopleInScope,band).length;
-  staff.append(el('p','表現篩選為「'+band+'」，共 '+selectedCount+'／'+peopleInScope.length+
+  const people=filteredPeople(peopleInScope,band);
+  staff.append(el('p','表現篩選為「'+band+'」，共 '+people.length+'／'+peopleInScope.length+
     ' 位。完成 3～5 項為優異，2 項為一般，0～1 項為落後。'));
-  for(const s of stores){
-    const all=peopleInScope.filter(p=>p.code===s.code);
-    const people=filteredPeople(all,band);
-    const group=section(s.name+' · '+people.length+'／'+all.length+' 位',true);
-    group.open=!!code||band!=='全部'&&people.length>0;
-    const grid=table(personHeaders().slice(1));
-    for(const p of people)row(grid.body,personCells(p,s).slice(1));
-    group.append(people.length?grid.wrapper:el('p',all.length?'此門市沒有符合條件的同仁。':'個人表未列此門市同仁。'));
-    staff.append(group);
-  }
+  const peopleGrid=table(personHeaders());
+  for(const p of people)row(peopleGrid.body,personCells(p,stores.find(s=>s.code===p.code)));
+  staff.append(people.length?peopleGrid.wrapper:el('p',peopleInScope.length?'此門市沒有符合條件的同仁。':'個人表未列此門市同仁。'));
+  const missing=stores.filter(s=>!peopleInScope.some(p=>p.code===s.code)).map(s=>s.name);
+  if(missing.length&&peopleInScope.length)staff.append(el('p','個人表未列此門市同仁：'+missing.join('、')+'。'));
   if(!code)staff.append(el('p',$('coverage').textContent));
 
   const inventory=section('機型庫存與銷量',false,'inventory');
   for(const [key,label] of Object.entries(families)){
     const group=section(label,true), grid=table(['門市','庫存','銷量','去化率']);
+    group.open=key===$('family').value;
     for(const s of stores){
       const [stock,sales,rate]=s.inventory[key];
       row(grid.body,[s.name,stock,sales,pct(rate)]);

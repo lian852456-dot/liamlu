@@ -530,8 +530,13 @@
           store:doc.getElementById('kpiBattlePersonalStore')?.value,
           role:doc.getElementById('kpiBattlePersonalRole')?.value
         };
+        const kpiOverview=kind==='kpi'?renderCompactStores(true):null;
         const html=kind==='personal'?exporter.buildPersonal(current,filters):
-          kind==='awards'?exporter.buildAwards(current):exporter.buildKpi(current);
+          kind==='awards'?exporter.buildAwards(current,{
+            store:doc.getElementById('awardsStoreSelect')?.value,
+            basis:doc.getElementById('awardsRankingBasis')?.value,
+            rankingType:doc.getElementById('awardsRankingType')?.value
+          }):exporter.buildKpi(current,{overview:kpiOverview,store:config.compactOverview?state.store:doc.getElementById('kpiBattleStoreSelect')?.value,group:state.metricGroup});
         const label={kpi:'KPI個績',personal:'個績排名',awards:'台獎'}[kind];
         win.OfflineHtml.download(html,'北一二B_'+label+'_'+String(current.data_as_of_date||current.report_date||'快照')+'.html',doc);
         if(status)status.textContent='HTML 已交給瀏覽器下載，可離線開啟。';
@@ -729,7 +734,7 @@
       return `<td data-conversion-rate>AQ ${percent(totals.aq_rate)}<br>RT ${percent(totals.rt_rate)}</td>`;
     }
 
-    function renderCompactStores() {
+    function renderCompactStores(overviewOnly = false) {
       const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const number = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : formatNumber(value);
       const percent = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : formatPercent(value);
@@ -746,11 +751,11 @@
       };
       const rows = [{...aggregate, store:'北一二B整體',isDistrict:true},...stores];
       const selected = rows.find(row=>row.store===state.store)||rows[0];
-      state.store=selected.store;
+      if(!overviewOnly)state.store=selected.store;
       const metrics=selected.metrics||{};
       const labels={'AQ V+D 999 (含)以上':'A999','AQ V+D 1399 (含)以上':'A1399','好速案銷售點數':'好速','RT V+D 999 (含)以上':'R999','RT V+D 1399 (含)以上':'R1399','RT上線點數':'RT達成率'};
       const groups=kpiBattleDetailGroups(state.data.metric_keys||Object.keys(metrics));
-      if(state.metricGroup!=='all'&&!groups.some(group=>group.id===state.metricGroup&&(group.keys.length||group.id==='addon')))state.metricGroup='all';
+      if(!overviewOnly&&state.metricGroup!=='all'&&!groups.some(group=>group.id===state.metricGroup&&(group.keys.length||group.id==='addon')))state.metricGroup='all';
       const visibleGroups=groups.filter(group=>(group.keys.length||group.id==='addon')&&(state.metricGroup==='all'||state.metricGroup===group.id));
       const pairedGroups=state.metricGroup==='all'&&visibleGroups.some(group=>group.id==='core');
       const hasCompleteCoverage=target=>target?.status==='ok'&&target.total>0&&target.known===target.total&&!target.noTarget;
@@ -774,13 +779,13 @@
         return `<section class="compact-metric-group" data-kpi-group="${group.id}"><h4>${group.label}</h4>${metricTable(group.keys.map(key=>metricRow(labels[key]||key,metrics[key],key,true)).join('')+extra)}</section>`;
       }).join('');
       const summary=(label,value,dod)=>`<article class="summary-card"><div class="sc-label">${label}</div><div class="sc-val">${value}</div><div class="sc-sub">DOD：${dod}</div></article>`;
-      return `<div class="summary-grid compact-summary">
+      const overview=`<div class="summary-grid compact-summary">
         ${summary('全區 KPI',percent(aggregate.overall_kpi),delta(aggregate.overall_kpi_dod,'pp'))}
         ${summary('公司排名',number(aggregate.company_rank),aggregate.company_rank_dod==null?'—':kpiBattleRankDod(aggregate.company_rank_dod).replace('DOD ',''))}
         ${summary('附掛得分',number(aggregate.addon_score),delta(aggregate.addon_score_dod,'分'))}
         ${summary('保險搭售',percent(aggregate.insurance_attach_rate),delta(aggregate.insurance_attach_rate_dod,'pp'))}
       </div>
-      <section class="compact-overview" aria-labelledby="storeOverviewHeading"><div class="compact-section-heading"><h2 id="storeOverviewHeading">北一二B／店點 KPI 排名</h2>${rankMark('top','區內TOP3')}${rankMark('bottom','區內BOT3')}<span class="kpi-battle-note">依有效 KPI 排名；缺值不列名次</span></div>
+      <section id="stores" class="compact-overview" aria-labelledby="storeOverviewHeading"><div class="compact-section-heading"><h2 id="storeOverviewHeading">北一二B／店點 KPI 排名</h2>${rankMark('top','區內TOP3')}${rankMark('bottom','區內BOT3')}<span class="kpi-battle-note">依有效 KPI 排名；缺值不列名次</span></div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="北一二B整體與九店 KPI 排名，可左右捲動"><table class="compact-matrix"><thead><tr><th>店點／區內標示</th><th>公司排名</th><th>KPI總達成</th><th scope="col" class="kpi-aq-visitors-heading" aria-describedby="kpiBattleConversionBasis">AQ 來客數</th>${conversionHeading()}<th>DOD<br>（較前日）</th><th>附掛得分</th><th>保險<br>搭售率</th><th>A999</th><th>A1399</th><th>好速</th><th>RT</th><th>R1399</th></tr></thead><tbody>
       ${rows.map(row=>{
         const totals=conversionTotals(row);
@@ -788,8 +793,8 @@
       }).join('')}
       </tbody></table></div>
       <p class="kpi-battle-note" id="kpiBattleConversionBasis">AQ 來客數與締結率使用同一期間及版本。AQ 採上線數／來客數。RT 採原 TWM 與原 TST 合計的符合續約資格上線數／來客數。</p>
-      <p class="kpi-battle-note">KPI 以 100% 標色提醒；保險搭售率依 50% 門檻獨立標色，缺值顯示 —。</p></section>
-      <section class="compact-store-details" aria-labelledby="storeDetailHeading"><h2 id="storeDetailHeading">各店詳細成績</h2>
+      <p class="kpi-battle-note">KPI 以 100% 標色提醒；保險搭售率依 50% 門檻獨立標色，缺值顯示 —。</p></section>`;
+      return overviewOnly?overview:overview+`<section class="compact-store-details" aria-labelledby="storeDetailHeading"><h2 id="storeDetailHeading">各店詳細成績</h2>
         <div class="kpi-battle-filter"><label>選擇門市<select id="kpiBattleStoreSelect">${rows.map(row=>`<option value="${esc(row.store)}"${row.store===selected.store?' selected':''}>${esc(displayStoreName(row.store))}</option>`).join('')}</select></label><label>項目分類<select id="kpiBattleMetricGroup"><option value="all"${state.metricGroup==='all'?' selected':''}>全部項目</option>${groups.filter(group=>group.keys.length||group.id==='addon').map(group=>`<option value="${group.id}"${state.metricGroup===group.id?' selected':''}>${group.label}</option>`).join('')}</select></label></div>
         <div class="compact-detail-heading">
           <h3>${esc(displayStoreName(selected.store))}｜KPI 分類明細</h3>

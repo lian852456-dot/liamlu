@@ -5,7 +5,7 @@ let server,base;const results=[];
 test.beforeAll(async()=>{const root=path.resolve(__dirname,'..');server=http.createServer(async(req,res)=>{try{const f=path.resolve(root,'.'+new URL(req.url,'http://local').pathname);if(path.relative(root,f).startsWith('..'))throw Error();const b=await fs.readFile(f);res.writeHead(200,{'Content-Type':({'.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2'}[path.extname(f)]||'text/html')+';charset=utf-8'});res.end(b);}catch{res.writeHead(404).end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;});
 test.afterAll(async()=>{await fs.writeFile(path.join(test.info().project.outputDir,'html-download-coverage.json'),JSON.stringify(results,null,2));await new Promise(r=>server.close(r));});
 async function route(page,handler){await page.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin===base)return r.continue();if(u.hostname!=='script.google.com')return r.abort();let p;try{p=JSON.parse(r.request().postData());}catch{p=JSON.parse(new URLSearchParams(r.request().postData()).get('payload'));}if(!p)p=Object.fromEntries(u.searchParams);const data=handler(p);if(u.searchParams.get('transport')==='iframe'){const m=JSON.stringify({type:'north12b-gas-response-v1',requestId:u.searchParams.get('requestId'),body:data}).replace(/</g,'\\u003c');return r.fulfill({contentType:'text/html;charset=utf-8',body:'<meta charset="utf-8"><script>top.postMessage('+m+',"*")</script>'});}return r.fulfill({json:data});});}
-async function openDownloadedOffline(browser,bytes,kind,info){
+async function openDownloadedOffline(browser,bytes,kind,info,website){
  const html=bytes.toString('utf8');expect(Buffer.from(html).equals(bytes)).toBe(true);expect(html.startsWith('<!doctype html>\n')).toBe(true);expect(html).toContain('north12-single-html/v1');
  const context=await browser.newContext({offline:true,viewport:{width:390,height:900}}),page=await context.newPage(),network=[],errors=[];page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
  // Load the actual downloaded bytes into a fresh browser while it is already
@@ -13,6 +13,15 @@ async function openDownloadedOffline(browser,bytes,kind,info){
  await page.setContent(html,{waitUntil:'load'});await expect(page.locator('h1').first()).toBeVisible();
  await expect(page.locator('script[src],link[href],iframe,form,input[type=file],input[type=password]')).toHaveCount(0);
  if(kind==='kpi'){
+  await expect(page.locator('#stores')).toContainText('區內TOP3');
+  await expect(page.locator('#stores')).toContainText('AQ 來客數');
+  await expect(page.locator('#stores')).toContainText('締結率');
+  if(website?.matrix){
+   expect(await page.locator('#stores table tr').allTextContents()).toEqual(website.matrix);
+   await expect(page.locator('#stores [data-conversion-version]')).toContainText('版本 1');
+   await expect(page.locator('#detail-group')).toHaveValue('addon');
+   await expect(page.locator('#store-details tbody tr:visible').filter({hasText:'附掛得分'})).toHaveCount(1);
+  }
   await page.locator('#search').fill('找不到的合成值');
   await expect(page.locator('#personal tbody tr:visible')).toHaveCount(0);
   await page.locator('#search').fill('');
@@ -32,22 +41,30 @@ async function openDownloadedOffline(browser,bytes,kind,info){
   expect(mobileLayout).toMatchObject({type:'grid',fits:true});
   expect(mobileLayout.label).not.toBe('none');
   if(kind==='awards'){
-   const group=page.locator('#models details',{hasText:'店長'}).first();
+   await expect(page.locator('#priorities > details[open] h3')).toHaveText('未達標機款');
+   await expect(page.locator('#store-priorities tbody tr')).toHaveCount(9);
+   if(website?.awardBasis)await expect(page.locator('#award-ranking > details[open] > summary')).toHaveText('推估獎金');
+   const group=page.locator('#models details:not([open])',{hasText:'店長'}).first();
    await expect(group).not.toHaveAttribute('open','');
+   const label=await group.locator('summary').textContent();
    await group.locator('summary').click();
-   await expect(group.locator('tbody tr').first()).toBeVisible();
+   await expect(page.locator('#models details[open]',{hasText:label}).locator('tbody tr').first()).toBeVisible();
   }
   if(kind==='personal'){
    await expect(page.locator('#performance tbody tr')).toHaveCount(1);
    await expect(page.locator('#personal-awards tbody tr')).toHaveCount(1);
   }
   if(kind==='focus-tasks'){
+   expect(await page.locator('#staff thead th').allTextContents()).toEqual(website.headers);
+   await expect(page.locator('#inventory details[open] summary')).toHaveText(website.family);
    await expect(page.locator('#staff')).toContainText('表現篩選為「落後」，共 1／2 位');
    await expect(page.locator('#staff')).toContainText('個人表未列此門市同仁');
    await expect(page.locator('#staff')).not.toContainText('測＊一');
    await expect(page.locator('#staff')).toContainText('測＊二');
   }
   if(kind==='op-series'){
+   expect(await page.locator('#store-progress th').allTextContents()).toEqual(website.headers);
+   await expect(page.locator('#structure details[open] details[open] summary')).toHaveText('商品');
    await expect(page.locator('#store-progress tbody tr')).toHaveCount(1);
    await expect(page.locator('#store-progress')).toContainText('差 3 件');
    await expect(page.locator('#structure')).not.toContainText('合成另一商品');
@@ -63,7 +80,14 @@ async function openDownloadedOffline(browser,bytes,kind,info){
   await page.setViewportSize({width:390,height:900});
  }
  if(kind==='store'){await page.locator('[data-tab=traffic]').click();await page.locator('#store').selectOption({index:1});}
- if(kind==='officer'){await page.locator('[data-tab=insights]').click();await expect(page.locator('#content')).toContainText('Tier A～F');}
+ if(kind==='officer'){
+  await expect(page.locator('#region')).toHaveValue(website.region);
+  await expect(page.locator('#store')).toHaveValue(website.store);
+  await expect(page.locator('#channel')).toHaveValue('aq');
+  await expect(page.locator('#source')).toHaveAttribute('open','');
+  expect(await page.locator('#overview').textContent()).toBe(website.overview);
+  await page.locator('[data-tab=insights]').click();await expect(page.locator('#content')).toContainText('Tier A～F');
+ }
  if(kind==='department'){await page.locator('[data-tab=gold]').click();await expect(page.locator('#peopleBody')).toContainText('測＊員');}
  if(kind==='patrol'){await page.locator('#query').fill('合成缺失');await expect(page.locator('#visible')).toContainText('1');}
  if(kind==='tradein'){await expect(page.locator('main')).toContainText('合成高價機');await expect(page.locator('main')).toContainText('1,000 元');await page.locator('#query').fill('不存在');await expect(page.locator('#count')).toContainText('顯示 0');await page.locator('#query').fill('');}
@@ -89,6 +113,7 @@ async function passwordBattle(page,f){
 }
 async function battle(page,entry){
  const f=fixture();
+ f.privateResult.snapshot.conversionStatus={status:'verified',revision:1};
  const compact=entry.page.startsWith('kpi-battle');
  if(compact){
   await passwordBattle(page,f);
@@ -156,6 +181,7 @@ async function tradein(page){
 }
 for(const entry of inventory.entries)test(entry.id+' downloads its real HTML and opens in a fresh offline browser',async({page,browser},info)=>{
  let control=page.locator(entry.control);
+ let website;
  if(['kpi','awards','personal'].includes(entry.kind))await battle(page,entry);
  else if(entry.kind==='focus-tasks')control=await focusTasks(page,entry);
  else if(entry.kind==='op-series')control=await opSeries(page,entry);
@@ -165,5 +191,31 @@ for(const entry of inventory.entries)test(entry.id+' downloads its real HTML and
  else if(entry.kind==='patrol')await patrol(page);
  else if(entry.kind.startsWith('query-')){const F=require('./threec-search-fixture.cjs');await route(page,p=>F[p.kind]());await page.goto(base+'/'+entry.page);await expect(page.locator(entry.control)).toBeEnabled();}
  else await tradein(page);
- const pending=page.waitForEvent('download');await control.click();const download=await pending;expect(download.suggestedFilename()).toMatch(/\.html$/);const bytes=await fs.readFile(await download.path());await download.saveAs(info.outputPath(entry.id+'.html'));const checks=await openDownloadedOffline(browser,bytes,entry.kind,info);if(entry.kind==='tradein'){await page.locator('#reminderPriceDate').fill('2026-11-15');await page.locator('#reminderPriceDate').dispatchEvent('change');await expect(page.locator('#reminderText')).not.toHaveValue(/1,000 元/);await expect(page.locator('#reminderText')).toHaveValue(/無有效且完整/);const wait=page.waitForEvent('download');await page.locator(entry.control).click();const expired=await wait;expect(await fs.readFile(await expired.path(),'utf8')).not.toContain('1,000 元');}results.push({...entry,...checks,bytes:bytes.length,downloadedFilename:download.suggestedFilename(),status:'passed'});
+ if(entry.id==='battle-kpi'){
+  await page.locator('#kpiBattleStoreSelect').selectOption({index:1});
+  await page.locator('#kpiBattleMetricGroup').selectOption('addon');
+  website={matrix:await page.locator('.compact-matrix tr').allTextContents()};
+ }
+ if(entry.id==='battle-awards'){
+  await page.locator('#awardsStoreSelect').selectOption({index:1});
+  await page.locator('#awardsRankingBasis').selectOption('projected');
+  website={awardBasis:'projected'};
+ }
+ if(entry.kind==='focus-tasks'){
+  const frame=page.frameLocator('#panel-focus-tasks iframe');
+  await frame.locator('#family').locator('..').locator('..').locator('summary').click();
+  await frame.locator('#family').selectOption({index:1});
+  website={headers:await frame.locator('#personHead th').allTextContents(),family:await frame.locator('#family option:checked').textContent()};
+ }
+ if(entry.kind==='op-series'){
+  await page.getByRole('button',{name:'商品',exact:true}).click();
+  website={headers:await page.locator('#storeHead th').allTextContents()};
+ }
+ if(entry.kind==='officer'){
+  await page.locator('#store').selectOption({index:1});
+  await page.locator('#channel').selectOption('aq');
+  await page.locator('#source summary').click();
+  website={region:(await page.locator('#store option:checked').textContent()).split('／')[0],store:await page.locator('#store').inputValue(),overview:await page.locator('#overview').textContent()};
+ }
+ const pending=page.waitForEvent('download');await control.click();const download=await pending;expect(download.suggestedFilename()).toMatch(/\.html$/);const bytes=await fs.readFile(await download.path());await download.saveAs(info.outputPath(entry.id+'.html'));const checks=await openDownloadedOffline(browser,bytes,entry.kind,info,website);if(entry.kind==='tradein'){await page.locator('#reminderPriceDate').fill('2026-11-15');await page.locator('#reminderPriceDate').dispatchEvent('change');await expect(page.locator('#reminderText')).not.toHaveValue(/1,000 元/);await expect(page.locator('#reminderText')).toHaveValue(/無有效且完整/);const wait=page.waitForEvent('download');await page.locator(entry.control).click();const expired=await wait;expect(await fs.readFile(await expired.path(),'utf8')).not.toContain('1,000 元');}results.push({...entry,...checks,bytes:bytes.length,downloadedFilename:download.suggestedFilename(),status:'passed'});
 });
