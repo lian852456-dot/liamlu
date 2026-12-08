@@ -158,6 +158,8 @@
   .sep25-group strong{display:block;font-size:18px;color:var(--tw-black)}
   .sep25-group span{display:block;margin-top:3px;font-size:14px;color:var(--muted);line-height:1.45}
   .sep25-group.warn strong{color:var(--miss)}
+  .sep25-group .inventory-status{margin-top:6px;color:#146743;font-weight:700}
+  .sep25-group.warn .inventory-status{color:#9d2f24}
   .sep25-catalog{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
   .sep25-catalog summary{cursor:pointer;font-size:16px;font-weight:800;color:var(--tw-orange)}
   .sep25-catalog .item{align-items:flex-start}
@@ -1981,9 +1983,9 @@ function sep25CatalogHTML(){
   return groups.map(([title,items])=>`<div class="miss-group"><h4>${esc(title)}</h4>${items.map(no=>{const item=PatrolQuestionVersions.SEP25_BY_NO[no];return `<div class="item"><div class="no">${no}</div><div class="txt">${esc(item.text)}</div><span class="tag">${esc(item.label)}</span></div>`;}).join('')}</div>`).join('');
 }
 
-function sep25GroupCard(label,completed,total,note){
+function sep25GroupCard(label,completed,total,note,inventoryStatus=''){
   const missing=total-completed;
-  return `<div class="sep25-group ${missing?'warn':''}"><strong>${completed}/${total}</strong><span>${esc(label)}${note?`<br>${esc(note)}`:''}</span></div>`;
+  return `<div class="sep25-group ${missing?'warn':''}"><strong>${completed}/${total}</strong><span>${esc(label)}${note?`<br>${esc(note)}`:''}</span>${inventoryStatus?`<span class="inventory-status">${esc(inventoryStatus)}</span>`:''}</div>`;
 }
 
 function sep25DateLabel(value){
@@ -2065,9 +2067,14 @@ function renderSep25Dashboard(){
     : '<strong>✓ 九店本月皆已完成 2 次巡店，且日期至少相隔 7 天</strong>';
   overview.innerHTML=`<div class="stat"><div class="num">${model.visitedStores}</div><div class="lbl">本月有到店店數</div></div><div class="stat"><div class="num good">${model.fullyDoneStores}</div><div class="lbl">巡店完整完成店數</div></div><div class="stat"><div class="num good">${model.visitCadenceCompleteStores}</div><div class="lbl">2 次且相隔 7 天店數</div></div><div class="stat"><div class="num good">${model.questionCompleteStores}</div><div class="lbl">25 項完成店數</div></div><div class="stat"><div class="num ${model.unvisitedStores.length?'warn':''}">${model.unvisitedStores.length}</div><div class="lbl">尚未巡店店數</div></div>`;
   const monthlyDone=model.stores.filter(store=>store.monthly.missing===0).length;
-  const bimonthlyDone=model.stores.filter(store=>store.bimonthly.missing===0).length;
+  const inventoryPending=model.stores.filter(store=>store.bimonthly.missing>0);
+  const inventoryStatus=inventoryPending.length
+    ? `未全盤（${inventoryPending.length} 店）：${inventoryPending.map(store=>store.name).join('、')}`
+    : '本期各店皆已完成全盤';
   const nccDone=model.stores.filter(store=>store.ncc.missing===0).length;
-  groups.innerHTML=sep25GroupCard('每月到店檢查・第 1–9 項',monthlyDone,model.totalStores,'每店每月完成')+sep25GroupCard('到店全盤・第 10 項',bimonthlyDone,model.totalStores,`${model.window.label}共用進度`)+sep25GroupCard('NCC 知悉宣導・第 11–25 項',nccDone,model.totalStores,'每店每月 15 項');
+  groups.innerHTML=sep25GroupCard('每月到店檢查・第 1–9 項',monthlyDone,model.totalStores,'每店每月完成')
+    +sep25GroupCard('到店全盤・第 10 項',model.totalStores-inventoryPending.length,model.totalStores,`${model.window.label}共用進度`,inventoryStatus)
+    +sep25GroupCard('NCC 知悉宣導・第 11–25 項',nccDone,model.totalStores,'每店每月 15 項');
   const attention=model.stores.filter(store=>store.status==='attention').sort((a,b)=>b.missingItems-a.missingItems);
   const done=model.stores.filter(store=>store.status==='complete');
   const pending=model.stores.filter(store=>store.status==='pending');
