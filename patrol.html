@@ -339,6 +339,10 @@
   .mi-dlg dt{color:var(--muted);font-weight:700}
   .mi-dlg dd{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .mi-dlg .act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .mi-order-list{list-style:none;padding:0;margin:12px 0}
+  .mi-order-list li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}
+  .mi-order-list .mi-order-name{flex:1;min-width:7em;font-weight:700}
+  .mi-order-list .mi-order-time{display:block;font-size:14px;color:var(--muted);font-weight:400}
   @media (prefers-reduced-motion:reduce){
     .mi-node{animation:none}
     .mi-car{animation:none;left:calc(50% - 7px)}
@@ -707,7 +711,7 @@
   <section id="mileageView" class="secure-view" aria-label="每日移動里程">
     <div class="secure-card">
       <h2>每日移動里程</h2>
-      <p class="hint">登入後直接讀取正式巡店雲端明細：同日多店依<b>到店時間</b>逐段加總，同店重複只取最早一筆，不需貼上資料或匯入 JSON。距離取自受控版車資對照表，未知路段一律留白標「待查」，不填 0、不猜測、不平均拆分。</p>
+      <p class="hint">登入後直接讀取正式巡店雲端明細：同日多點預設依<b>到店時間</b>逐段加總，可在「月份彙整」調整順序。同店重複只取最早一筆，不需貼上資料或匯入 JSON。距離取自受控版車資對照表，未知路段一律留白標「待查」，不填 0、不猜測、不平均拆分。</p>
       <div class="secure-toolbar">
         <button class="mi-btn ghost" type="button" onclick="MI.shiftMonth(-1)">◀ 上個月</button>
         <label>檢視月份<input id="miMonth" type="month" onchange="MI.setMonth(this.value)"></label>
@@ -744,6 +748,20 @@
       <div class="mi-sum-wrap"><table class="mi-sum" id="miSummary"></table></div>
     </div>
   </section>
+
+  <dialog class="mi-dlg" id="miOrderDlg" aria-labelledby="miOrderTitle">
+    <div class="bd">
+      <h3 id="miOrderTitle">調整出差地點順序</h3>
+      <p>由上到下為報銷路線，順序儲存在這個瀏覽器。</p>
+      <ol class="mi-order-list" id="miOrderList" aria-label="出差地點順序"></ol>
+      <p id="miOrderMessage" role="status"></p>
+      <div class="act">
+        <button class="mi-btn ghost" type="button" onclick="this.closest('dialog').close()">取消</button>
+        <button class="mi-btn ghost" id="miOrderReset" type="button" onclick="MI.saveOrder(true)">恢復預設順序</button>
+        <button class="mi-btn primary" id="miOrderSave" type="button" onclick="MI.saveOrder(false)">儲存順序</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="mi-dlg" id="miExportDlg">
     <div class="bd">
@@ -3177,6 +3195,7 @@ const MI = (function(){
   const COST_DEPT='北一二區直營部', COST_OWNER='盧蔚榮';
   const SINGLE_NOTE='單店，不計油料里程';
   const LEG_NOTE='同日多店依到店時間逐段加總';
+  const ORDERED_LEG_NOTE='同日依調整後的地點順序逐段加總';
 
   // ---- 地點主檔（代碼以實際巡店明細為準，佐證見「門市代碼別名對照表」）----
   const NODES=[
@@ -3263,6 +3282,7 @@ const MI = (function(){
   let manualLegs=[];
   let manualLegsLoaded=false;
   let loadGeneration=0;
+  let routeDraft=null;
 
   function canonicalMonth(value){
     const month=String(value||'').trim();
@@ -3466,6 +3486,8 @@ const MI = (function(){
     loadGeneration+=1;
     serverRowsByMonth={}; previewRowsByMonth={}; loadedMonths={};
     manualLegs=[]; manualLegsLoaded=false;
+    routeDraft=null;
+    document.getElementById('miOrderDlg')?.close();
     state={date:'',month:'',loading:false,error:null,progress:'',slow:null,diagnostic:null,provisional:false};
   }
 
@@ -3474,7 +3496,10 @@ const MI = (function(){
     try{ return Object.assign({nodes:[],manualLegs:[],dayEdits:{},exportLog:[]}, JSON.parse(localStorage.getItem(LS)||'{}')); }
     catch(e){ return {nodes:[],manualLegs:[],dayEdits:{},exportLog:[]}; }
   }
-  function save(s){ try{ localStorage.setItem(LS, JSON.stringify(s)); }catch(e){} }
+  function save(s){
+    try{ localStorage.setItem(LS,JSON.stringify(s)); return true; }
+    catch(e){ return false; }
+  }
 
   function allNodes(){ return NODES.concat(store().nodes||[]); }
   function nodeOf(name){ return allNodes().find(n=>n.name===name)||null; }
@@ -3607,7 +3632,6 @@ const MI = (function(){
     });
     // 併入人工新增的節點（依指定時間插入排序）
     const s=store();
-    (s.manualLegs||[]).forEach(()=>{});
     Object.keys(s.dayEdits||{}).forEach(d=>{
       const e=s.dayEdits[d]||{};
       (e.addNodes||[]).forEach(n=>{
@@ -3616,7 +3640,14 @@ const MI = (function(){
       });
       (e.removeNodes||[]).forEach(nm=>{ if(out[d]) out[d]=out[d].filter(x=>x.name!==nm); });
       if(out[d]) out[d].sort((x,y)=>x.key.localeCompare(y.key));
-      if(e.order && out[d]) out[d].sort((x,y)=>e.order.indexOf(x.name)-e.order.indexOf(y.name));
+      if(Array.isArray(e.order)&&out[d]){
+        // 新增或重新讀回的地點保留時間排序的位置，已排序的地點才依使用者設定替換。
+        const byName=new Map(out[d].map(node=>[node.name,node]));
+        const ordered=new Set(e.order.filter(name=>byName.has(name)));
+        const replacements=[...ordered].map(name=>byName.get(name));
+        let next=0;
+        out[d]=out[d].map(node=>ordered.has(node.name)?replacements[next++]:node);
+      }
     });
     return out;
   }
@@ -3632,15 +3663,16 @@ const MI = (function(){
     if(nodes.length<2){
       plan.km=0; plan.note=SINGLE_NOTE; return plan;
     }
+    const edits=(store().dayEdits||{})[date]||{};
+    const legNote=Array.isArray(edits.order)?ORDERED_LEG_NOTE:LEG_NOTE;
     // 由正式報銷表提供的兩店日：當日里程即該唯一一段店到店距離
     const off=officialRow(date);
     if(off && nodes.length===2 && nodes.every(n=>n.official)){
       const src='2026 年 6 月正式公司報銷表';
       plan.legs=[{from:nodes[0].name,to:nodes[1].name,km:off[2],month:'Y2606',date,source:src,verify:'official'}];
-      plan.km=off[2]; plan.note=LEG_NOTE; plan.official=true;
+      plan.km=off[2]; plan.note=legNote; plan.official=true;
       return plan;
     }
-    const edits=(store().dayEdits||{})[date]||{};
     let sum=0, anyTodo=false;
     for(let i=0;i<nodes.length-1;i++){
       const a=nodes[i].name,b=nodes[i+1].name;
@@ -3653,11 +3685,11 @@ const MI = (function(){
     }
     const forced=DAY_TOTAL_ONLY.find(d=>d.date===date);
     if(anyTodo && forced){
-      plan.km=forced.km; plan.totalOnly=true; plan.note=LEG_NOTE+'（部分路段待補路段明細）';
+      plan.km=forced.km; plan.totalOnly=true; plan.note=legNote+'（部分路段待補路段明細）';
     }else if(anyTodo){
       plan.km=null; plan.note='待查：'+plan.todo.join('、');
     }else{
-      plan.km=Math.round(sum*10)/10; plan.note=LEG_NOTE;
+      plan.km=Math.round(sum*10)/10; plan.note=legNote;
     }
     return plan;
   }
@@ -3998,10 +4030,16 @@ const MI = (function(){
     plans.forEach(p=>{
       const w=Math.round(((p.km||0)/max)*100);
       const nb=(p.km===0);
-      rows+=`<tr class="${p.todo.length?'todo':''}"><td>${esc2(p.date)}</td><td class="num">${p.storeCount}</td><td>${esc2(p.nodes.map(n=>n.name).join('/'))}</td><td class="num">${km1(p.km)}</td><td><div class="mi-bar" style="width:${w}%"></div></td><td>${esc2(p.note)}${nb?'<span class="mi-tag todo">不列入報銷</span>':''}</td></tr>`;
+      const order=!state.provisional&&p.nodes.length>1
+        ? ` <button class="mi-btn ghost" type="button" data-mi-order-date="${esc2(p.date)}" onclick="MI.openOrder(this.dataset.miOrderDate)">調整順序</button>`
+        : '';
+      rows+=`<tr class="${p.todo.length?'todo':''}"><td>${esc2(p.date)}</td><td class="num">${p.storeCount}</td><td>${esc2(p.nodes.map(n=>n.name).join('/'))}${order}</td><td class="num">${km1(p.km)}</td><td><div class="mi-bar" style="width:${w}%"></div></td><td>${esc2(p.note)}${nb?'<span class="mi-tag todo">不列入報銷</span>':''}</td></tr>`;
     });
     const tot=Math.round(bill.reduce((a,p)=>a+p.km,0)*10)/10;
-    el.innerHTML=`<thead><tr><th>日期</th><th>巡店數</th><th>出差地點</th><th>公里</th><th>趨勢</th><th>備註</th></tr></thead><tbody>${rows}<tr class="tot"><td>合計</td><td class="num">—</td><td>${bill.length} 個報銷出差日</td><td class="num">${km1(tot)}</td><td></td><td>${(store().exportLog||[]).some(x=>x.month===state.month)?'已匯出':'尚未匯出'}</td></tr></tbody>`;
+    const saved=store(), revision=routeRevision(saved,state.month);
+    const lastExport=(saved.exportLog||[]).filter(entry=>entry.month===state.month).at(-1);
+    const exportStatus=lastExport?((lastExport.routeRevision||0)===revision?'已匯出':'地點順序已更新，請重新匯出'):'尚未匯出';
+    el.innerHTML=`<thead><tr><th>日期</th><th>巡店數</th><th>出差地點</th><th>公里</th><th>趨勢</th><th>備註</th></tr></thead><tbody>${rows}<tr class="tot"><td>合計</td><td class="num">—</td><td>${bill.length} 個報銷出差日</td><td class="num">${km1(tot)}</td><td></td><td>${exportStatus}</td></tr></tbody>`;
   }
 
   /* ---------- 日期／月份切換 ---------- */
@@ -4029,6 +4067,80 @@ const MI = (function(){
   function today(){ setDate(new Date().toISOString().slice(0,10)); }
 
   /* ---------- 人工調整 ---------- */
+  function routeRevision(saved,month){
+    return Object.entries(saved.dayEdits||{}).reduce((revision,[date,edit])=>
+      date.slice(0,7)===month?revision+(Number(edit?.orderRevision)||0):revision,0);
+  }
+
+  function sameOrder(a,b){
+    return a.length===b.length&&a.every((node,index)=>node.name===b[index].name);
+  }
+
+  function renderOrder(){
+    const {nodes,original}=routeDraft;
+    const moveButton=(node,index,delta,label,disabled)=>
+      `<button class="mi-btn ghost" type="button" onclick="MI.moveOrder(${index},${delta})" data-order-move="${index}:${delta}" aria-label="${esc2(node.name)} ${label}" ${disabled?'disabled':''}>${label}</button>`;
+    document.getElementById('miOrderList').innerHTML=nodes.map((node,index)=>
+      `<li><span class="mi-order-name">${index+1}. ${esc2(node.name)}${node.time?`<span class="mi-order-time">到店 ${esc2(node.time)}</span>`:''}</span>`+
+      moveButton(node,index,-1,'上移',index===0)+moveButton(node,index,1,'下移',index===nodes.length-1)+'</li>').join('');
+    document.getElementById('miOrderSave').disabled=sameOrder(original,nodes);
+  }
+
+  function openOrder(date){
+    const dialog=document.getElementById('miOrderDlg');
+    if(state.loading||state.error||state.provisional||date.slice(0,7)!==state.month||dialog.open) return;
+    const nodes=days()[date]||[];
+    if(nodes.length<2) return;
+    routeDraft={date,nodes:nodes.slice(),original:nodes};
+    document.getElementById('miOrderTitle').textContent=date+' 調整出差地點順序';
+    document.getElementById('miOrderMessage').textContent='';
+    document.getElementById('miOrderReset').hidden=!Array.isArray(store().dayEdits?.[date]?.order);
+    renderOrder();
+    dialog.showModal();
+  }
+
+  function moveOrder(index,delta){
+    const dialog=document.getElementById('miOrderDlg');
+    if(!dialog.open||!routeDraft) return;
+    const {nodes}=routeDraft, target=index+delta;
+    if(!nodes[index]||Math.abs(delta)!==1||!nodes[target]) return;
+    [nodes[index],nodes[target]]=[nodes[target],nodes[index]];
+    document.getElementById('miOrderMessage').textContent='';
+    renderOrder();
+    const move=direction=>dialog.querySelector(`[data-order-move="${target}:${direction}"]:enabled`);
+    (move(delta)||move(-delta))?.focus();
+  }
+
+  function saveOrder(reset){
+    const dialog=document.getElementById('miOrderDlg');
+    if(!dialog.open||!routeDraft) return;
+    const {date,nodes,original}=routeDraft;
+    const message=document.getElementById('miOrderMessage');
+    if(state.loading||state.error||state.provisional||date.slice(0,7)!==state.month||!sameOrder(original,days()[date]||[])){
+      message.textContent='路線資料已變更，請關閉視窗後重新開啟調整。';
+      return;
+    }
+    const saved=store();
+    const edit=saved.dayEdits[date]||{};
+    if(reset){
+      if(!Array.isArray(edit.order)) return;
+      delete edit.order;
+    }else{
+      if(sameOrder(original,nodes)) return;
+      edit.order=nodes.map(node=>node.name);
+    }
+    edit.orderRevision=(Number(edit.orderRevision)||0)+1;
+    saved.dayEdits[date]=edit;
+    if(!save(saved)){
+      message.textContent='瀏覽器無法儲存，請確認已開放網站儲存空間後再試一次。';
+      return;
+    }
+    dialog.close();
+    routeDraft=null;
+    setDate(date);
+    document.querySelector(`[data-mi-order-date="${date}"]`)?.focus();
+  }
+
   function addLegPrompt(){
     const names=allNodes().map(n=>n.name).join('、');
     const nm=prompt('新增節點到 '+state.date+'\n可用地點：'+names+'\n（新名稱會建立為特殊地點）');
@@ -4251,13 +4363,13 @@ const MI = (function(){
     downloadFareExcel(name,sheets);
     if(!draft){
       const s=store();
-      s.exportLog.push({month:state.month,at:new Date().toISOString(),days:plans.length,totalKm:total,fileName:name});
+      s.exportLog.push({month:state.month,at:new Date().toISOString(),days:plans.length,totalKm:total,fileName:name,routeRevision:routeRevision(s,state.month)});
       save(s);
     }
     dlgClose(); render();
   }
 
-  return {render,open,clear,preview,discardPreview,refresh,setMonth,shiftMonth,setDate,step,today,addLegPrompt,setLegKm,saveLegInput,removeNode,setCost,
+  return {render,open,clear,preview,discardPreview,refresh,setMonth,shiftMonth,setDate,step,today,openOrder,moveOrder,saveOrder,addLegPrompt,setLegKm,saveLegInput,removeNode,setCost,
           importPick,importFile,exportDetails,exportConfirm,doExport,dlgClose,runDiagnostic,
           _reconcile:reconcile,_billable:billable,_officialPlans:officialPlans,OFFICIAL,
           _days:days,_dayPlan:dayPlan,_monthPlans:monthPlans,_coverage:coverage,

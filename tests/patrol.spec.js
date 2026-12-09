@@ -2024,6 +2024,79 @@ test('台北電信為特殊地點，不計入巡店門市數但可作里程起�
   expect(r.verify).toBe('manual');
 });
 
+test('月份彙整可交換杭州南與電信，刷新後保留並依新順序匯出', async ({ page }) => {
+  const month='2026-08';
+  const visit=(day,time,store,code='')=>({month,store,code,arriveTime:`2026/8/${day} ${time}`,item:'1'});
+  cloudRows=[
+    visit(27,'10:00','台北杭州南','DNB10146'),
+    visit(28,'09:00','台北三創','DNB10307'),
+    visit(28,'11:00','台北杭州南','DNB10146'),
+    visit(28,'15:00','台北電信'),
+    visit(29,'10:00','台北三創','DNB10307'),
+  ];
+  mileageLegs=[{from:'台北杭州南',to:'台北電信',km:4.2,updatedAt:'2026-08-27T12:00:00+08:00'}];
+  await stubGas(page);
+  await page.addInitScript(()=>{
+    const key='bei12b_mileage_v1';
+    if(localStorage.getItem(key)===null){
+      localStorage.setItem(key,JSON.stringify({
+        dayEdits:{'2026-08-27':{addNodes:[{name:'台北電信',time:'15:00'}]}},
+        exportLog:[{month:'2026-08'}],
+      }));
+    }
+  });
+  await openAndUnlock(page,PT_KEY,month);
+  const mileageTab=page.locator('[data-view="mileage"]');
+  await mileageTab.click();
+  const row=day=>page.locator('#miSummary tbody tr').filter({hasText:`2026-08-${day}`});
+  const orderButton=day=>row(day).getByRole('button',{name:'調整順序'});
+  await expect(row('27')).toContainText('台北杭州南/台北電信');
+  await expect(orderButton('29')).toHaveCount(0);
+  await page.setViewportSize({width:390,height:844});
+  const editor=page.locator('#miOrderDlg');
+  await orderButton('27').click();
+  await editor.getByRole('button',{name:'台北電信 上移'}).click();
+  await editor.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(row('27')).toContainText('台北杭州南/台北電信');
+
+  await orderButton('27').click();
+  await editor.getByRole('button',{name:'台北電信 上移'}).click();
+  await editor.getByRole('button',{name:'儲存順序'}).click();
+  await expect(row('27')).toContainText('台北電信/台北杭州南');
+  await expect(row('27').getByRole('cell').nth(1)).toHaveText('1');
+  await expect(row('27').getByRole('cell').nth(3)).toHaveText('4.2');
+  await expect(page.locator('#miTimeline .mi-node-name')).toHaveText(['台北電信','台北杭州南']);
+  await expect(page.locator('#miSummary .tot')).toContainText('請重新匯出');
+
+  await page.reload();
+  await mileageTab.click();
+  await expect(row('27')).toContainText('台北電信/台北杭州南');
+  const exportDialog=page.locator('#miExportDlg');
+  await page.getByRole('button',{name:'匯出公司報銷 Excel'}).click();
+  const downloading=page.waitForEvent('download');
+  await exportDialog.getByRole('button',{name:'匯出正式報銷檔'}).click();
+  const xml=await fs.readFile(await (await downloading).path(),'utf8');
+  expect(xml).toContain('台北電信/台北杭州南');
+  expect(xml).toMatch(/2026\/8\/27<\/Data><\/Cell><Cell[^>]*><Data[^>]*>台北電信<\/Data><\/Cell><Cell[^>]*><Data[^>]*>台北杭州南<\/Data>/);
+  await expect(page.locator('#miSummary .tot')).toContainText('已匯出');
+
+  await orderButton('28').click();
+  await editor.getByRole('button',{name:'台北電信 上移'}).click();
+  await editor.getByRole('button',{name:'儲存順序'}).click();
+  await expect(row('28')).toContainText('待查：台北三創→台北電信');
+  await page.getByRole('button',{name:'匯出公司報銷 Excel'}).click();
+  await expect(exportDialog.getByRole('button',{name:'匯出正式報銷檔'})).toBeDisabled();
+  await exportDialog.getByRole('button',{name:'取消',exact:true}).click();
+
+  await orderButton('28').click();
+  await editor.getByRole('button',{name:'恢復預設順序'}).click();
+  await expect(row('28')).toContainText('台北三創/台北杭州南/台北電信');
+  await expect(row('28').getByRole('cell').nth(3)).toHaveText('7.2');
+  await expect(row('27')).toContainText('台北電信/台北杭州南');
+  expect(mileageLegWriteCalls).toBe(0);
+  expect(writeCalls).toBe(0);
+});
+
 test('1.5KM 路段為台北電信→台北復興南，且不存在萬大→復興南', async ({ page }) => {
   await openMileage(page);
   const r = await page.evaluate(() => ({
