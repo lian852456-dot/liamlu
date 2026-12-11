@@ -3,6 +3,7 @@ const FONT_SIZE = 13;
 const LEFT = .45;
 const TABLE_TOP = 1.76;
 const TABLE_HEIGHT = 5.25;
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const COLUMNS = {
   audit: [1, 1.26, 1, 1.24, 7.9],
   documents: [1, 1.26, 1.2, 1.15, .59, 3.65, 3.55],
@@ -73,7 +74,7 @@ export async function makeStoreOperationsDeck(Pptx, model) {
       slide.background = { color: 'FFFFFF' };
       const titleText = title + (index ? '（續 ' + (index + 1) + '）' : '');
       slide.addImage({ data: logo.data, x: LEFT, y: .31, w: 1.62, h: 1.62 * logo.ratio, altText: '台灣大哥大標誌' });
-      slide.addText(titleText, { x: 2.24, y: .22, w: 10.65, h: .56, fontSize: 27, bold: true, color: '231C16', margin: 0, valign: 'mid' });
+      slide.addText(titleText, { x: 2.24, y: .22, w: 10.65, h: .56, fontSize: 27, bold: true, color: '231C16', margin: 0, valign: 'middle' });
       slide.addText(model.month + ' · ' + model.scope, { x: LEFT, y: .89, w: 12.4, h: .23, fontSize: 13, bold: true, margin: 0, color: '74340A' });
       slide.addText(metadata || '目前無資料', { x: LEFT, y: 1.17, w: 12.4, h: .46, fontSize: 12, margin: 0, color: '514842', valign: 'top' });
       if (page.rows.length) {
@@ -89,7 +90,7 @@ export async function makeStoreOperationsDeck(Pptx, model) {
         })));
         slide.addTable(cells, {
           x: LEFT, y: TABLE_TOP, colW: widths, rowH: [.43, ...page.heights], autoPage: false,
-          fontFace: FONT, fontSize: FONT_SIZE, valign: 'mid', margin: [3, 6, 3, 6],
+          fontFace: FONT, fontSize: FONT_SIZE, valign: 'middle', margin: [3, 6, 3, 6],
           border: { type: 'solid', color: 'E7E0D7', pt: .5 }
         });
       }
@@ -108,6 +109,34 @@ export async function makeStoreOperationsDeck(Pptx, model) {
     model.reviews.map(row => [row.store, row.rating.toFixed(1), row.count, row.themes, {text: 'Google 地圖', url: row.url}]),
     [1.08, .85, 1, 7.93, 1.54], [1, 2]);
   return deck;
+}
+
+async function rewritePart(zip, path, edit) {
+  const file = zip.file(path);
+  if (!file) throw new Error('PowerPoint 封裝缺少必要檔案。');
+  zip.file(path, edit(await file.async('string')));
+}
+
+export async function writeStoreOperationsPptx(deck, Zip = globalThis.JSZip) {
+  const zip = await Zip.loadAsync(await deck.write({ outputType: 'uint8array' }));
+  const relationshipFiles = ['ppt/_rels/presentation.xml.rels', ...Object.keys(zip.files)
+    .filter(path => /^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(path))];
+
+  // This report has no speaker notes. PptxGenJS 4.0.1 emits unused notes parts
+  // and registers slide masters that are absent from the package.
+  zip.remove('ppt/notesMasters');
+  zip.remove('ppt/notesSlides');
+  await Promise.all([
+    rewritePart(zip, '[Content_Types].xml', xml => xml.replace(
+      /<Override\b[^>]*\bPartName="\/(ppt\/(?:slideMasters|notesMasters|notesSlides)\/[^\"]+)"[^>]*\/>/g,
+      (entry, path) => zip.file(path) ? entry : ''
+    )),
+    rewritePart(zip, 'ppt/presentation.xml', xml => xml.replace(/<p:notesMasterIdLst>[\s\S]*?<\/p:notesMasterIdLst>/, '')),
+    ...relationshipFiles.map(path => rewritePart(zip, path, xml => xml.replace(
+      /<Relationship\b[^>]*\bType="[^\"]*\/(?:notesMaster|notesSlide)"[^>]*\/>/g, ''
+    )))
+  ]);
+  return zip.generateAsync({ type: 'blob', mimeType: PPTX_MIME, compression: 'DEFLATE' });
 }
 
 export function startPresentationDownload(blob, filename) {

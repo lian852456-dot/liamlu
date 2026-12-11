@@ -1,7 +1,7 @@
 import { createSupervisorAccess, PATROL_API, SESSION_KEY } from './tradein-supervisor-auth.mjs?v=20261211-store-return';
 import { CONTRACT, KINDS, STORES, documentRowKey, parseReport, prepareDocumentRows, scoreTable, sourceDateFromName } from './store-operations-core.mjs?v=20261211-tracking';
 import { REVIEW_DATE, REVIEWS } from './store-operations-reviews.mjs';
-import { makeStoreOperationsDeck, startPresentationDownload } from './store-operations-pptx.mjs?v=20261211-report';
+import { makeStoreOperationsDeck, startPresentationDownload, writeStoreOperationsPptx } from './store-operations-pptx.mjs?v=20261212-office';
 
 const $ = id => document.getElementById(id);
 const fields = { audit: ['店點', '查核日期', '方式', '代碼', '缺失說明'],
@@ -412,7 +412,7 @@ async function exportReport() {
       })),
       reviews: model.reviews, reviewDate: REVIEW_DATE
     });
-    const blob = await deck.write({ outputType: 'blob', compression: true });
+    const blob = await writeStoreOperationsPptx(deck);
     if (access.requireCurrent().token !== verified.token) return;
     startPresentationDownload(blob, '北一二B店務報告_' + selectedMonth + '_' + scope + '.pptx');
     status('workspace-message', 'PowerPoint 已下載。');
