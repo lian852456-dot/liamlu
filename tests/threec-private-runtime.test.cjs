@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { gzipSync, gunzipSync } = require('node:zlib');
 
 const source = fs.readFileSync(process.env.THREEC_RUNTIME_CODE_PATH || path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
 const start = source.indexOf('const THREEC_PRIVATE_FOLDER_PROPERTY');
@@ -17,6 +18,11 @@ const threecBlock = source.slice(start, end);
 function digest(algorithm, value) {
   const name = algorithm === 'sha256' ? 'sha256' : 'md5';
   return [...crypto.createHash(name).update(Buffer.isBuffer(value) ? value : String(value)).digest()];
+}
+
+function blob(value, _type, name) {
+  const bytes = Buffer.from(value);
+  return { getBytes: () => bytes, getDataAsString: () => bytes.toString('utf8'), getName: () => name };
 }
 
 function runtime(options = {}) {
@@ -42,7 +48,13 @@ function runtime(options = {}) {
     getId() { return this.id; },
     getName() { return this.name; },
     getSharingAccess() { return this.sharing; },
-    createFile(name, content) {
+    createFile(name, content, mimeType) {
+      if (typeof name === 'object') {
+        content = name.getDataAsString();
+        name = name.getName();
+      } else if (mimeType && Buffer.byteLength(content) > 10 * 1024 * 1024) {
+        throw new Error('Drive createFile(name, content, mimeType): 10 MB limit');
+      }
       const id = 'file-' + (++nextFileId);
       const file = {
         id,
@@ -119,7 +131,11 @@ function runtime(options = {}) {
       DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
       Charset: { UTF_8: 'UTF-8' },
       computeDigest: digest,
-      newBlob: value => ({ getBytes: () => Buffer.from(String(value)) }),
+      newBlob: blob,
+      base64Decode: value => Buffer.from(value, 'base64'),
+      base64Encode: value => Buffer.from(value).toString('base64'),
+      gzip: value => blob(gzipSync(value.getBytes())),
+      ungzip: value => blob(gunzipSync(value.getBytes())),
       formatDate: () => '2026-09-28T12:00:00+08:00',
       getUuid: () => '00000000-0000-4000-8000-' + String(++nextUuid).padStart(12, '0'),
     },
@@ -243,6 +259,38 @@ function publish(env, snapshot, extra = {}) {
     ...extra,
   });
 }
+
+test('大型手機價快照可完成壓縮預覽、發布及正式讀回', () => {
+  const env = runtime();
+  const snapshot = shoppingSnapshot({date:'2026-12-15', rows:14058, excluded:0});
+  const projectPrices = Object.fromEntries(Array.from({length:24}, (_, index) => [
+    '新增續約 ' + (599 + 100 * index) + ' 型 24期資費專案價', index === 1 ? '' : String(index * 100),
+  ]));
+  for (const row of snapshot.rows) {
+    row.colorless_model = 'iPhone ' + Math.ceil(row.source_row_number / 4);
+    row.project_prices = projectPrices;
+  }
+  const sourceJson = JSON.stringify(snapshot);
+  const snapshotGzipBase64 = gzipSync(sourceJson).toString('base64');
+  assert.ok(Buffer.byteLength(sourceJson) > 10 * 1024 * 1024);
+  assert.ok(snapshotGzipBase64.length < 1024 * 1024);
+  const request = { ...env.auth, snapshotGzipBase64 };
+  const preview = env.context.threec_diff_preview(request);
+  assert.equal(preview.changeSet.counts.added, Math.ceil(snapshot.row_count / 4) * 25);
+  assert.equal(env.createdFileCount, 0);
+  assert.throws(() => env.context.threec_diff_preview({...request, snapshotJson:sourceJson}), /傳輸格式/);
+  assert.throws(() => env.context.threecPublish({...request, confirmPublish:true, snapshotGzipBase64:'abcd'}), /無法解壓縮/);
+  assert.equal(env.createdFileCount, 0);
+  const published = env.context.threecPublish({...request, confirmPublish:true, requiresDiffCheck:true, expectedActiveHash:preview.basis.snapshot_hash});
+  assert.equal(published.status, 'published');
+  assert.equal(published.registry.shopping.active.row_count, snapshot.row_count);
+  const readback = env.context.threec_readback({...env.auth, kind:'shopping', snapshotEncoding:'gzip-base64/v1'});
+  assert.equal(readback.changeSet, null);
+  assert.equal(readback.snapshot, undefined);
+  const actual = JSON.parse(gunzipSync(Buffer.from(readback.snapshotGzipBase64, 'base64')));
+  assert.deepEqual(actual.rows, snapshot.rows);
+  assert.equal(actual.source_file_sha256, snapshot.source_file_sha256);
+});
 
 test('首次發布會寫入快照、讀回並切換 active，未確認不得寫入', () => {
   const env = runtime();
