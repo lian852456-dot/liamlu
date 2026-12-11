@@ -45,13 +45,13 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
     'https://twm-store-inspection.liamlu245.chatgpt.site/',
     'threec-query.html'
   ]);
-  assert.equal(cards(navigation('督導專區')).length, 9);
+  assert.equal(cards(navigation('督導專區')).length, 10);
   const city = cardFor(html, 'city-play.html');
   assert.match(city, /data-search="[^"]*小城/);
   const market = cardFor(html, 'https://north12b-telecom-market.liamlu245.chatgpt.site/');
   assert.match(market, /target="_blank" rel="noopener noreferrer"/);
   assert.match(market, /<h2>北一二B電信零售市場週報<\/h2>/);
-  assert.equal(cards(html).length, 6 + staffHrefs.length + 9 + 2);
+  assert.equal(cards(html).length, 6 + staffHrefs.length + 10 + 2);
 });
 
 test('staff gold lookup lives under performance tools and uses the existing viewer', () => {
@@ -76,7 +76,8 @@ test('home omits supervisor gold entry and moves the original intelligence stati
   assert.doesNotMatch(html, /href="north12b-gold-ops\.html"/);
   assert.ok(fs.existsSync(path.resolve(__dirname, '../north12b-gold-ops.html')));
   const management=supervisor.match(/<div class="management-grid"[^>]*>([\s\S]*?)<\/div>\s*<div class="supervisor-grid"/)[1];
-  assert.deepEqual(cards(management).map(card=>card.match(/href="([^"]+)"/)[1]),['access-management.html','department-ops.html','readonly-dashboard.html','patrol.html']);
+  assert.deepEqual(cards(management).map(card=>card.match(/href="([^"]+)"/)[1]),['access-management.html','department-ops.html','store-operations.html','readonly-dashboard.html','patrol.html']);
+  assert.match(cardFor(supervisor,'store-operations.html'), /<h3>北一二B店務管理<\/h3>/);
   const intel=cardFor(supervisor,'patrol.html');
   assert.match(intel, /class="card tool-card management-card"/);
   assert.match(intel, /<h3>Liam 情報站<\/h3>/);

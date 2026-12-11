@@ -1,0 +1,44 @@
+:root {
+  font: 16px/1.55 "Microsoft YaHei", "Noto Sans TC", system-ui, sans-serif;
+  color: #24221f;
+  background: #f6f5f2;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+.page { width: min(1280px, calc(100% - 32px)); margin: auto; padding: 20px 0 48px; }
+.breadcrumb, .controls, .masthead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.breadcrumb { font-size: .9rem; }
+a { color: #924000; text-underline-offset: 3px; }
+.masthead { justify-content: space-between; margin: 22px 0 18px; }
+.masthead img { display: block; width: 150px; height: auto; }
+h1 { margin: 8px 0 0; font-size: clamp(1.95rem, 5vw, 2.8rem); line-height: 1.2; }
+h2 { margin: 0 0 8px; font-size: 1.35rem; }
+.panel { background: #fff; border: 1px solid #e3dfd7; border-radius: 14px; padding: 18px; min-width: 0; margin: 0 0 14px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; }
+.controls { align-items: end; }
+.controls label { display: grid; gap: 4px; font-size: .9rem; font-weight: 700; }
+input, select, button { font: inherit; color: inherit; min-height: 42px; border-radius: 8px; }
+input, select { border: 1px solid #9f9588; background: #fff; padding: 6px 8px; max-width: 100%; }
+button { border: 1px solid #9d4600; padding: 7px 13px; background: #9d4600; color: white; font-weight: 700; cursor: pointer; }
+button.secondary { border-color: #b8ada0; color: #342b22; background: #fff; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #a44d00; outline-offset: 3px; }
+.metadata, [role="status"] { font-size: .9rem; margin: 6px 0; color: #62574a; }
+[role="status"]:empty { display: none; }
+.error { color: #a12f16; font-weight: 700; }
+.report-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; vertical-align: top; border-bottom: 1px solid #ede9e2; }
+thead th { background: #faf3e9; white-space: nowrap; color: #643713; }
+tbody th { white-space: nowrap; }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
+tr.area { font-weight: 700; background: #fff8ee; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.upload { padding-top: 12px; margin-top: 12px; border-top: 1px solid #ede9e2; }
+summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 720px) {
+  .report-grid { grid-template-columns: 1fr; gap: 0; }
+  .panel { padding: 13px; }
+}
