@@ -14,7 +14,7 @@ function accessError(message, code = 'SUPERVISOR_REQUIRED') {
 const cancelled = () => new DOMException('督導驗證已取消，請重新驗證。', 'AbortError');
 const signedToken = value => typeof value === 'string' && value.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value);
 
-export function createSupervisorAccess({ onRevoke = () => {} } = {}) {
+export function createSupervisorAccess({ onRevoke = () => {}, retainOnReturn = false } = {}) {
   let verified = null;
   let knownDeadline = null;
   let pending = null;
@@ -29,7 +29,7 @@ export function createSupervisorAccess({ onRevoke = () => {} } = {}) {
     catch { return ''; }
   }
   function activeDocument(allowLogin = false) {
-    if (destroyed || document.hidden || window.PortalLogout?.isLocked()) throw cancelled();
+    if (destroyed || (!retainOnReturn && document.hidden) || window.PortalLogout?.isLocked()) throw cancelled();
     window.PortalLogout?.assertActive();
     if (logoutBlocked && !allowLogin) throw accessError('督導已登出，請重新輸入通行碼驗證。', 'AUTH_LOGGED_OUT');
   }
@@ -207,11 +207,22 @@ export function createSupervisorAccess({ onRevoke = () => {} } = {}) {
     else if (event.key === null) clear();
     else if (event.key === SESSION_KEY) credentialsChanged();
   };
-  const onVisibility = () => { if (document.hidden) clear(); };
-  const onPageShow = event => { if (event.persisted) clear(); };
+  function onVisibility() {
+    if (retainOnReturn) {
+      if (!document.hidden) current();
+    } else if (document.hidden) clear();
+  }
+  function onPageHide(event) {
+    if (!retainOnReturn || !event.persisted) clear();
+  }
+  function onPageShow(event) {
+    if (!event.persisted) return;
+    if (retainOnReturn) current();
+    else clear();
+  }
   const listeners = [
     [window, 'portal-before-logout', onLogout], [window, 'portal-login-changed', credentialsChanged],
-    [window, 'storage', onStorage], [window, 'pagehide', clear],
+    [window, 'storage', onStorage], [window, 'pagehide', onPageHide],
     [window, 'pageshow', onPageShow], [document, 'visibilitychange', onVisibility]
   ];
   listeners.forEach(([target, event, listener]) => target.addEventListener(event, listener));
