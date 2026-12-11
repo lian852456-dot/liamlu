@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <script src="portal-logout.js?v=20261128-entry"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>北一二B店務管理</title>
+  <link rel="stylesheet" href="store-operations.css">
+  <script defer src="department-scores-core.js"></script>
+  <script defer src="workbook-reader.js"></script>
+  <script type="module" src="store-operations.mjs"></script>
+</head>
+<body>
+  <main class="page">
+    <nav class="breadcrumb" aria-label="所在位置"><a href="home.html#zone-supervisor">督導專區</a><span aria-hidden="true">/</span><span>北一二B店務管理</span></nav>
+    <header class="masthead">
+      <div><img src="assets/brand/twm-logo.png" alt="台灣大哥大"><h1>北一二B店務管理</h1></div>
+      <button id="portal-logout" class="secondary" type="button" hidden>登出</button>
+    </header>
+    <section id="gate" class="panel" aria-labelledby="gate-title">
+      <h2 id="gate-title">督導驗證</h2>
+      <form id="login" class="controls">
+        <label>督導通行碼<input id="passcode" type="password" autocomplete="current-password" required></label>
+        <button type="submit">驗證並載入</button>
+      </form>
+      <p id="auth-message" role="status"></p>
+    </section>
+    <div id="workspace" hidden>
+      <section class="panel toolbar" aria-label="篩選與匯出">
+        <div class="controls">
+          <label>查閱月份<input id="month" type="month" required></label>
+          <label>查閱範圍<select id="store"><option value="">北一二B九店</option></select></label>
+        </div>
+        <div class="controls"><button id="refresh" class="secondary" type="button">重新讀取</button><button id="export" type="button">一鍵匯出 Excel 報告</button></div>
+      </section>
+      <p id="workspace-message" role="status"></p>
+      <section class="panel" aria-labelledby="score-title">
+        <h2 id="score-title">近半年店務成績</h2>
+        <p id="score-source" class="metadata"></p>
+        <div id="scores" class="table" tabindex="0" aria-label="近半年店務成績"></div>
+      </section>
+      <div class="report-grid">
+        <section class="panel" aria-labelledby="audit-title">
+          <h2 id="audit-title">當月服務查核缺失</h2>
+          <p id="audit-meta" class="metadata"></p>
+          <div id="audit-table" class="table" tabindex="0" aria-label="當月服務查核缺失明細"></div>
+        </section>
+        <section class="panel" aria-labelledby="gs-title">
+          <h2 id="gs-title">GS</h2>
+          <p id="gs-meta" class="metadata"></p>
+          <div id="gs-table" class="table" tabindex="0" aria-label="GS 客訴明細"></div>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="documents-title">
+        <h2 id="documents-title">文件回送</h2>
+        <p id="documents-meta" class="metadata"></p>
+        <div id="documents-table" class="table" tabindex="0" aria-label="文件回送明細"></div>
+        <form id="upload-documents" class="upload controls">
+          <label>資料截止日<input name="cutoff" type="date"></label>
+          <label>Excel 開啟密碼（選填）<input name="password" type="password" autocomplete="off"></label>
+          <input name="file" type="file" accept=".xlsx,.xls" hidden>
+          <button name="choose" type="button">上傳並更新文件回送</button>
+        </form>
+        <p class="metadata">可從檔名辨識日期，例如「文件回送 1210.xlsx」。原始檔與開啟密碼在瀏覽器處理。</p>
+        <p id="documents-upload-message" role="status"></p>
+      </section>
+      <section class="panel" aria-labelledby="reviews-title">
+        <h2 id="reviews-title">Google 評價</h2>
+        <p id="reviews-meta" class="metadata"></p>
+        <div id="reviews" class="table" tabindex="0" aria-label="Google 評價"></div>
+      </section>
+      <details class="panel">
+        <summary>更新服務查核或 GS 報表</summary>
+        <form id="upload-other" class="upload controls">
+          <label>報表<select name="kind"><option value="audit">服務查核缺失</option><option value="gs">GS</option></select></label>
+          <label>資料截止日<input name="cutoff" type="date" required></label>
+          <label>Excel 開啟密碼（選填）<input name="password" type="password" autocomplete="off"></label>
+          <input name="file" type="file" accept=".xlsx,.xls" hidden>
+          <button name="choose" type="button">上傳並更新</button>
+        </form>
+        <p id="other-upload-message" role="status"></p>
+      </details>
+    </div>
+  </main>
+</body>
+</html>
