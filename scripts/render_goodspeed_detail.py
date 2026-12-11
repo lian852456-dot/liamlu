@@ -53,11 +53,14 @@ def display(value) -> str:
 
 
 def number(value: str) -> Decimal:
-    text = str(value or "0").replace(",", "").strip()
+    text = str(value).replace(",", "").strip()
     try:
-        return Decimal(text)
+        amount = Decimal(text)
     except Exception as exc:
         fail(f"invalid numeric value {value!r}: {exc}")
+    if not amount.is_finite():
+        fail(f"non-finite numeric value {value!r}")
+    return amount
 
 
 def sha256(path: Path) -> str:
@@ -99,18 +102,25 @@ def read_rows(workbook_path: Path) -> tuple[str, list[Row], list[str]]:
         nonempty = sum(bool(value) for value in values)
         if nonempty == 0:
             continue
-        if values[0].startswith(("資料日：", "戰報加碼（")):
+        if nonempty == 1 and values[0].startswith(("資料日：", "戰報加碼（", "公司正式好速欄位")):
             footers.append(values[0])
             continue
         if nonempty < 7:
             fail(f"incomplete worksheet row after header: {values!r}")
         row = Row(values)
-        if not all(row.values[index] for index in KEY_COLUMNS[:5]):
-            fail(f"stable key is incomplete: {row.values!r}")
+        if not all(row.values[index] for index in KEY_COLUMNS[:4]):
+            fail("store, date, staff or plan missing from the transaction")
+        if row.values[3] != "來源剔除":
+            number(row.values[11])
+        number(row.values[12])
         rows.append(row)
     if header_row is None:
         fail("header row was not found")
     return title, rows, footers
+
+
+def company_points(rows: Sequence[Row]) -> Decimal:
+    return sum((number(row.values[11]) for row in rows if row.values[3] != "來源剔除"), Decimal(0))
 
 
 def find_font(explicit: str | None, bold: bool = False) -> str:
@@ -212,7 +222,7 @@ def render(workbook_path: Path, output: Path, receipt_path: Path,
                                "drawn_cells": drawn_cells})
         table_bottom = title_h + margin + header_h + row_h * len(page_rows)
         footer_font = ImageFont.truetype(regular_path, 22)
-        receipt = f"逐列核對：{len(rows)}/{len(rows)} 筆｜公司點數 {sum(number(r.values[11]) for r in rows)}｜戰報點數 {sum(number(r.values[12]) for r in rows)}"
+        receipt = f"逐列核對：{len(rows)}/{len(rows)} 筆｜公司點數 {company_points(rows)}｜戰報點數 {sum(number(r.values[12]) for r in rows)}"
         footer_texts = ([receipt] + footers[:2]) if page_index == page_count - 1 else [receipt]
         for line_no, line in enumerate(footer_texts):
             draw.text((margin + 8, table_bottom + 18 + line_no * 29), line,
@@ -231,7 +241,7 @@ def render(workbook_path: Path, output: Path, receipt_path: Path,
         "source": str(workbook_path),
         "source_sha256": sha256(workbook_path),
         "row_count": len(rows),
-        "company_points": str(sum(number(row.values[11]) for row in rows)),
+        "company_points": str(company_points(rows)),
         "battle_points": str(sum(number(row.values[12]) for row in rows)),
         "row_keys": expected,
         "drawn_rows": drawn_rows,
@@ -250,7 +260,7 @@ def verify(workbook_path: Path, receipt_path: Path) -> dict:
         fail("receipt row keys do not match workbook")
     if receipt.get("row_count") != len(rows):
         fail("receipt row count does not match workbook")
-    if receipt.get("company_points") != str(sum(number(row.values[11]) for row in rows)):
+    if receipt.get("company_points") != str(company_points(rows)):
         fail("company point total does not match workbook")
     if receipt.get("battle_points") != str(sum(number(row.values[12]) for row in rows)):
         fail("battle point total does not match workbook")
