@@ -24,7 +24,7 @@ const EXPECTED_HREFS = [
   'kpi-battle.html', 'kpi-battle.html#awards', 'index.html', 'gold-medal.html',
   'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html', MARKET_URL,
   'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
-  'access-management.html', 'department-ops.html', 'readonly-dashboard.html', 'patrol.html',
+  'access-management.html', 'department-ops.html', 'store-operations.html', 'readonly-dashboard.html', 'patrol.html',
   'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
   'phone-stock-dashboard.html'
 ];
@@ -146,7 +146,7 @@ test('首頁保留 PR179 個績入口與 PR181 測試入口移除，逐一核對
   await ready(page);
   await expect(page.locator('[aria-label="常用入口"] .card')).toHaveCount(6);
   await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(6);
-  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(9);
+  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(10);
   expect(await page.locator('a.card').evaluateAll(cards => cards.map(card => card.getAttribute('href')))).toEqual(EXPECTED_HREFS);
   await expect(page.locator('.quick-card').first()).toHaveAttribute('href','kpi-battle.html');
   await expect(page.locator('.quick-card').first()).toContainText('KPI 戰情');
@@ -174,7 +174,7 @@ test('同仁金牌查詢與常用明細保留，督導金牌入口移除、情�
   const supervisor = page.locator('[aria-label="督導專區"]');
   const maintenance = supervisor.locator('a.card[href="north12b-gold-ops.html"]');
   await expect(maintenance).toHaveCount(0);
-  expect(await supervisor.locator('.management-grid a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','readonly-dashboard.html','patrol.html']);
+  expect(await supervisor.locator('.management-grid a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','readonly-dashboard.html','patrol.html']);
   await expect(supervisor.locator('.supervisor-grid a[href="patrol.html"]')).toHaveCount(0);
   await expect(supervisor.locator('a[href="gold-medal.html"]')).toHaveCount(0);
   expect(calls).toEqual([]);
@@ -251,7 +251,7 @@ for (const viewport of [{width:1280,height:1300},{width:390,height:844},{width:3
     const {calls,errors}=await start(page,{viewport});await ready(page);
     const management=page.locator('.management-grid');
     const intel=management.locator('a.card[href="patrol.html"]');
-    expect(await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','readonly-dashboard.html','patrol.html']);
+    expect(await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','readonly-dashboard.html','patrol.html']);
     await expect(page.locator('a.card[href="patrol.html"]')).toHaveCount(1);
     const boxes=await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().toJSON()));
     if(viewport.width===1280) {expect(boxes[1].y).toBe(boxes[0].y);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);}
@@ -264,6 +264,8 @@ for (const viewport of [{width:1280,height:1300},{width:390,height:844},{width:3
     await noOverflow(page);
     await fs.mkdir(SCREENSHOTS,{recursive:true});await page.locator('#zone-supervisor').screenshot({path:path.join(SCREENSHOTS,`GOLD-ENTRY-${viewport.width}.png`)});
     await management.locator('a.card[href="department-ops.html"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(management.getByRole('link', {name:/北一二B店務管理/})).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(management.getByRole('link', {name:/主管唯讀看板/})).toBeFocused();
     await page.keyboard.press('Tab');
