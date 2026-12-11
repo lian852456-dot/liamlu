@@ -6,10 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <title>北一二B店務管理</title>
-  <link rel="stylesheet" href="store-operations.css">
+  <link rel="stylesheet" href="store-operations.css?v=20261211-tracking">
   <script defer src="department-scores-core.js"></script>
   <script defer src="workbook-reader.js"></script>
-  <script type="module" src="store-operations.mjs"></script>
+  <script defer src="department-store-presentation-browser.js"></script>
+  <script type="module" src="store-operations.mjs?v=20261211-tracking-pptx"></script>
 </head>
 <body>
   <main class="page">
@@ -32,7 +33,7 @@
           <label>查閱月份<input id="month" type="month" required></label>
           <label>查閱範圍<select id="store"><option value="">北一二B九店</option></select></label>
         </div>
-        <div class="controls"><button id="refresh" class="secondary" type="button">重新讀取</button><button id="export" type="button">一鍵匯出 Excel 報告</button></div>
+        <div class="controls"><button id="refresh" class="secondary" type="button">重新讀取</button><button id="export" type="button">一鍵匯出 PowerPoint</button></div>
       </section>
       <p id="workspace-message" role="status"></p>
       <section class="panel" aria-labelledby="score-title">
@@ -55,6 +56,11 @@
       <section class="panel" aria-labelledby="documents-title">
         <h2 id="documents-title">文件回送</h2>
         <p id="documents-meta" class="metadata"></p>
+        <div id="document-progress-controls" class="controls progress-controls" hidden>
+          <button id="save-document-progress" class="secondary" type="button" disabled>儲存回送狀況</button>
+          <span id="document-progress-pending" class="metadata"></span>
+        </div>
+        <p id="document-progress-message" role="status"></p>
         <div id="documents-table" class="table" tabindex="0" aria-label="文件回送明細"></div>
         <form id="upload-documents" class="upload controls">
           <label>資料截止日<input name="cutoff" type="date"></label>

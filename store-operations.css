@@ -37,6 +37,8 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
 tr.area { font-weight: 700; background: #fff8ee; }
 .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .upload { padding-top: 12px; margin-top: 12px; border-top: 1px solid #ede9e2; }
+.progress-controls { margin: 10px 0; }
+.document-progress { width: 15rem; min-width: 11rem; }
 summary { cursor: pointer; font-weight: 700; }
 @media (max-width: 720px) {
   .report-grid { grid-template-columns: 1fr; gap: 0; }

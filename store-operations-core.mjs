@@ -31,11 +31,6 @@ export function dateKey(value) {
   return date.toISOString().slice(0, 10);
 }
 
-export function priorMonths(month) {
-  const [year, number] = month.split('-').map(Number);
-  return Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(year, number - 7 + i, 1)).toISOString().slice(0, 7));
-}
-
 export function sourceDateFromName(name, month) {
   const date = clean(name).match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?=\D|$)/);
   if (date) return dateKey(date.slice(1).join('-'));
@@ -44,8 +39,12 @@ export function sourceDateFromName(name, month) {
   return dateKey(month.slice(0, 4) + '-' + short.slice(1).join('-'));
 }
 
-export function scoreTable(months, keys, Core) {
-  const scope = months.filter(item => keys.includes(item.month.monthKey));
+export function scoreTable(months, throughMonth, Core) {
+  const published = months.filter(({ month }) => month.monthKey <= throughMonth &&
+    month.available !== false && month.records.some(record => record.region === ZONE));
+  const keys = Core.periodMonths(published.map(item => item.month), 'half').map(month => month.monthKey);
+  const scope = published.filter(item => keys.includes(item.month.monthKey))
+    .sort((a, b) => a.month.monthKey.localeCompare(b.month.monthKey));
   const rows = scope.flatMap(item => item.month.records
     .filter(record => record.region === ZONE)
     .map(record => ({ ...record, store: normalizeStore(record.store), month: item.month.monthKey }))
@@ -54,7 +53,7 @@ export function scoreTable(months, keys, Core) {
     const group = store === ZONE ? rows : rows.filter(row => row.store === store);
     return { store, months: keys.map(month => Core.summarize(group.filter(row => row.month === month))), total: Core.summarize(group) };
   });
-  return { rows, summaries, sources: scope.map(item => ({ month: item.month.monthKey, ...item.active })) };
+  return { keys, rows, summaries, sources: scope.map(item => ({ month: item.month.monthKey, ...item.active })) };
 }
 
 const headers = {
@@ -69,6 +68,7 @@ const headers = {
   gsItem: ['事件描述', '客訴類別', '事件類別'],
   gsStatus: ['督導確認疏失', '認列狀態', '認列結果'],
   docReturn: ['回送日'],
+  docReference: ['申請序號/單號', '申請序號', '申請單號', '案件編號'],
   docApplication: ['申請日', '申辦日'],
   docSystem: ['系統狀態'],
   docDecision: ['判斷'],
@@ -172,7 +172,7 @@ export function parseReport(workbook, XLSX, kind, month, cutoff) {
           get('docDecision') && redact(get('docDecision'), 45),
           get('docAudit') && '查核 ' + redact(get('docAudit'), 26)
         ].filter(Boolean).join(' · ') : '';
-        rows.push({ store, date, item, detail, status, count });
+        rows.push({ store, date, item, detail, status, count, sourceCase: clean(get('docReference')) });
       }
     }
   }
@@ -182,4 +182,23 @@ export function parseReport(workbook, XLSX, kind, month, cutoff) {
     throw new Error(months ? `這份原檔有 ${months} 的資料，沒有 ${month} 明細。` : inScope ? '九店有資料列，但沒有可用明細，請核對原欄位。' : '原檔沒有符合北一二B九店的資料列。');
   }
   return rows.sort((a, b) => a.date.localeCompare(b.date) || STORES.indexOf(a.store) - STORES.indexOf(b.store));
+}
+
+export async function prepareDocumentRows(rows) {
+  const identities = rows.map(row => row.sourceCase
+    ? JSON.stringify(['north12b-document', row.store, row.date, row.item, row.sourceCase])
+    : null);
+  const counts = new Map();
+  identities.forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+  const encoder = new TextEncoder();
+  const caseKeys = await Promise.all(identities.map(async key => {
+    if (!key || counts.get(key) !== 1) return null;
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(key));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }));
+  return { rows: rows.map(({ sourceCase, ...row }) => row), caseKeys };
+}
+
+export function documentRowKey(report, index) {
+  return report.caseKeys?.[index] || report.version + ':' + index;
 }
