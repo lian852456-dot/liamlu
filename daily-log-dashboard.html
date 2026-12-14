@@ -9,6 +9,16 @@
 <link rel="stylesheet" href="daily-log-dashboard.css?v=20261124-board-1">
 <script src="workbook-reader.js?v=20261128-1"></script>
 <script src="daily-log-core.js?v=20260902-6"></script>
+<style>
+.log-toolbar { flex-wrap: wrap; }
+.daily-date-row .compact-field { display:flex; flex-wrap:wrap; align-items:center; }
+.day-step { background:var(--orange-bg, #fff2e6); color:#994100; border:1px solid #efc39f; border-radius:8px; font:inherit; padding:0 7px; min-height:34px; cursor:pointer; }
+.day-step:hover { background:#ffdfbf; }
+@media (max-width: 440px) {
+  .daily-date-row label { width:100%; }
+  .day-step { min-height:40px; }
+}
+</style>
 </head>
 <body>
 <main class="page">
@@ -86,10 +96,12 @@
       </div>
       <div class="report-actions">
         <div class="daily-date-row">
-          <label class="field compact-field" for="viewDate">
-            <span>查看日期</span>
+          <div class="field compact-field">
+            <label for="viewDate">查看日期</label>
+            <button type="button" class="day-step" data-days="-1">前一日</button>
             <input id="viewDate" type="date">
-          </label>
+            <button type="button" class="day-step" data-days="1">後一日</button>
+          </div>
         </div>
       </div>
     </div>
@@ -131,5 +143,16 @@
 </dialog>
 
 <script src="daily-log-dashboard.js?v=20261128-reader"></script>
+<script>
+document.querySelectorAll('.day-step').forEach(button => {
+  button.addEventListener('click', () => {
+    const input = document.getElementById('viewDate');
+    if (!input.value) input.dispatchEvent(new Event('change', { bubbles:true }));
+    if (!input.value) return;
+    input.stepUp(Number(button.dataset.days));
+    input.dispatchEvent(new Event('change', { bubbles:true }));
+  });
+});
+</script>
 </body>
 </html>
