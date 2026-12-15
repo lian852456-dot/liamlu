@@ -39,33 +39,41 @@
       fold('逐日分子與分母',table(['日期','AQ 上線','AQ 來客','RT 續約','RT 合格來客','完整性'],m.daily.map(r=>[r.date,fmt(r.total?.aq_n),fmt(r.total?.aq_d),fmt(r.total?.rt_n),fmt(r.total?.rt_d),r.complete?'齊備':r.gaps.join('、')])));
   }
   function trend(m,opt){
-    const {base,ch,kind}=opt,baseName=base==='office'?m.office?.name||'處級基準未提供':T.ALL;
+    const {base,ch}=opt,actual=opt.kind==='actual',kind=actual?'rate':opt.kind;
+    const office=m.office?.name==='北一區'?'北一處':m.office?.name||'北一處';
+    const baseName=base==='office'?office:T.ALL;
+    const ids=[...m.children.filter(id=>id!==T.ALL),'department','office'];
+    const colorOf=id=>id==='office'?'#596474':id==='department'?'#c33262':seriesColor(id,m);
     const unit=kind==='level'?'%':' 個百分點',value=v=>kind==='level'?fmt(v):pct(v),rows=[],lines={};
-    const label=id=>m.comparisons.find(r=>r.id===id)?.label||id;
-    for(const id of m.children)lines[id]=[];
+    const label=id=>id==='office'?office:id==='department'?T.ALL:m.comparisons.find(r=>r.id===id)?.label||id;
+    for(const id of ids)lines[id]=[];
     for(const w of m.series){
       const b=w[base]?.[ch];
-      for(const id of m.children){
-        const a=w.values[id][ch],diff=T.gap(a[kind],b?.[kind],kind);
-        const text=dates(w.period)+(w.partial?'（本週截至 '+w.period.end+'）':'')+' '+label(id)+' '+value(a[kind])+' ／ '+baseName+' '+value(b?.[kind])+' ／ 差距 '+signed(diff,unit)+' ／ '+a.days+' 店日；基準 '+fmt(b?.days)+' 店日';
+      for(const id of ids){
+        const a=(id==='office'||id==='department'?w[id]:w.values[id])?.[ch]||{},gap=T.gap(a[kind],b?.[kind],kind);
+        const diff=actual?(a.rate==null?null:100*a.rate):gap;
+        const text=dates(w.period)+(w.partial?'（本週截至 '+w.period.end+'）':'')+' '+label(id)+' '+value(a[kind])+' ／ '+baseName+' '+value(b?.[kind])+' ／ 差距 '+signed(gap,unit)+' ／ '+fmt(a.days)+' 店日；基準 '+fmt(b?.days)+' 店日';
         lines[id].push({diff,text});
         const reading=kind==='growth'&&a.growth<0&&b?.growth<0&&diff>0?'衰退幅度較小':'';
-        rows.push([dates(w.period)+(w.partial?'（部分週）':w.incomplete?'（缺店日）':''),label(id),value(a[kind]),baseName,value(b?.[kind]),signed(diff,unit),a.days+' ／ '+fmt(b?.days),reading||(diff==null?'缺可比資料或有效基數':'可核對')]);
+        rows.push([dates(w.period)+(w.partial?'（部分週）':w.incomplete?'（缺店日）':''),label(id),value(a[kind]),baseName,value(b?.[kind]),signed(gap,unit),fmt(a.days)+' ／ '+fmt(b?.days),reading||(gap==null?'缺可比資料或有效基數':'可核對')]);
       }
     }
     const max=Math.max(1,...Object.values(lines).flatMap(l=>l.map(v=>Math.abs(v.diff||0))));
+    const points=Object.values(lines).flat().map(v=>v.diff).filter(v=>v!=null);
+    const low=actual?Math.max(0,Math.floor(Math.min(...points,100)-1)):-max;
+    const top=actual?Math.max(low+2,Math.ceil(Math.max(...points,0)+1)):max;
     const left=70,right=830,mid=104,high=77;
     const x=i=>m.series.length===1?(left+right)/2:left+i*(right-left)/Math.max(1,m.series.length-1);
-    const y=v=>mid-high*v/max;
-    let svg='<svg class="plot" viewBox="0 0 900 242" role="img" aria-label="每週與'+esc(baseName)+'差距，中央零線為基準">';
-    for(const v of [max,max/2,0,-max/2,-max]){
-      svg+='<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="'+(v?'#dfe4e6':'#5b6872')+'"/><text x="60" y="'+(y(v)+4)+'" text-anchor="end">'+signed(v)+'</text>';
+    const y=v=>mid+high-2*high*(v-low)/(top-low);
+    let svg='<svg class="plot" viewBox="0 0 900 242" role="img" aria-label="'+(actual?'每週實際締結率':'每週與'+esc(baseName)+'差距，中央零線為基準')+'">';
+    for(const v of (actual?[0,1,2,3,4].map(i=>top-i*(top-low)/4):[max,max/2,0,-max/2,-max])){
+      svg+='<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="'+(v?'#dfe4e6':'#5b6872')+'"/><text x="60" y="'+(y(v)+4)+'" text-anchor="end">'+(actual?v.toFixed(2)+'%':signed(v))+'</text>';
     }
     for(const [id,line] of Object.entries(lines)){
       let previous=null;
       line.forEach((v,i)=>{
         if(v.diff==null){previous=null;return;}
-        const color=seriesColor(id,m);
+        const color=colorOf(id);
         if(previous!==null&&T.shift(m.series[i-1].period.start,7)===m.series[i].period.start)svg+='<line x1="'+x(i-1)+'" y1="'+y(previous)+'" x2="'+x(i)+'" y2="'+y(v.diff)+'" stroke="'+color+'" stroke-width="2.5"/>';
         svg+='<circle tabindex="0" cx="'+x(i)+'" cy="'+y(v.diff)+'" r="4" fill="'+color+'"><title>'+esc(v.text)+'</title></circle>';
         previous=v.diff;
@@ -73,11 +81,11 @@
     }
     m.series.forEach((w,i)=>{svg+='<text x="'+x(i)+'" y="207" text-anchor="middle">'+w.period.start.slice(5)+'～'+w.period.end.slice(5)+'</text>'+((w.partial||w.incomplete)?'<text x="'+x(i)+'" y="225" text-anchor="middle">'+(w.partial?'截至當日':'缺店日')+'</text>':'');});
     svg+='</svg>';
-    const legend=m.children.map(id=>'<span class="swatch"><svg width="13" height="12"><circle cx="6" cy="6" r="4" fill="'+seriesColor(id,m)+'"/></svg>'+esc(label(id))+'</span>').join('');
-    const note=kind==='level'?'每店日均＝來客合計 ÷ 完整店日；差異＝（實際 ÷ 基準 − 1）× 100%。':kind==='growth'?'成長差＝共同門市來客成長率減基準成長率，單位為百分點。':'締結率差＝區／店加權締結率減基準加權締結率，單位為百分點。';
+    const legend=ids.map(id=>'<span class="swatch"><svg width="13" height="12"><circle cx="6" cy="6" r="4" fill="'+colorOf(id)+'"/></svg>'+esc(label(id)+(lines[id].some(v=>v.diff!=null)?'':'（缺資料）'))+'</span>').join('');
+    const note=actual?'實際締結率＝各層級當週締結分子合計 ÷ 分母合計。缺資料時折線中斷。':kind==='level'?'每店日均＝來客合計 ÷ 完整店日；差異＝（實際 ÷ 基準 − 1）× 100%。':kind==='growth'?'成長差＝共同門市來客成長率減基準成長率，單位為百分點。':'締結率差＝區／店加權締結率減基準加權締結率，單位為百分點。';
     const hasPoints=Object.values(lines).some(l=>l.some(v=>v.diff!=null));
-    return [legend,p(baseName+' ｜ '+note)+(base==='office'&&!m.office?p('處級基準未提供，可在上方比較基準選取北一二部。'):'')+
-      (hasPoints?'<div class="chart-scroll">'+svg+'</div>':p('此指標沒有通過核對的比較點。'))+fold('圖表對照表（'+rows.length+' 筆）',table(['週期間','區／店','實際值','基準','基準值','差距','實際／基準店日','判讀'],rows))];
+    return [legend,p(actual?note:'基準 '+baseName+' ｜ '+note)+(base==='office'&&!m.office?p('處級基準未提供，可在上方比較基準選取北一二部。'):'')+
+      (hasPoints?'<div class="chart-scroll">'+svg+'</div>':p('此指標沒有通過核對的比較點。'))+fold('圖表對照表（'+rows.length+' 筆）',table(['週期間','比較對象','實際值','基準','基準值','差距','實際／基準店日','判讀'],rows))];
   }
   function tier(m,opt){
     const {base,threshold,heatMetric,tierSource}=opt,store=tierSource==='store',groups=store?m.heat:m.originHeat[tierSource],rows=[];
