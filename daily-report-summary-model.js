@@ -76,14 +76,12 @@
     }).filter(Boolean).sort((a,b)=>a.seconds-b.seconds);
     return times.length ? times[times.length-1].text : null;
   }
-  function personal(response, date, seg, stores, local) {
+  function personal(response, date, seg, stores) {
     if (!response || response.status !== 'ok' || !object(response.data)) throw new Error('個人明細未取得');
     const result = {};
     for (const store of stores) {
       const cloud = object(response.data[store]) ? response.data[store] : {};
-      const localRows = object(local?.[store]) ? local[store] : {};
-      result[store] = [...new Set([...Object.keys(cloud),...Object.keys(localRows)])].map(name=>{
-        const record = matches(localRows[name],date,seg,store) ? localRows[name] : cloud[name];
+      result[store] = Object.entries(cloud).map(([name,record])=>{
         return {name,record};
       }).filter(({record})=>matches(record,date,seg,store));
     }
