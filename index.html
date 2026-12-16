@@ -2099,7 +2099,8 @@
           <input type="number" id="p_film" placeholder="0">
         </div>
       </div>
-      <button onclick="submitPersonalData()" style="width:100%;margin-top:12px;background:linear-gradient(135deg,#ff6600,#ff8533);color:#fff;border:none;border-radius:10px;padding:13px;font-size:14px;font-weight:800;cursor:pointer;">✅ 確認送出</button>
+      <button onclick="submitPersonalData()" style="width:100%;margin-top:12px;background:linear-gradient(135deg,#ff6600,#ff8533);color:#fff;border:none;border-radius:10px;padding:13px;font-size:14px;font-weight:800;cursor:pointer;">下一步｜檢查回報內容</button>
+      <p style="font-size:12px;color:var(--text-dim);">若有未過關項目，填完說明後還要按「送出未過關說明」。看到「已確認儲存至雲端」才算送出成功。</p>
     </div>
 
     <!-- 未過關說明區（動態顯示） -->
@@ -2157,7 +2158,7 @@
 
   <!-- 今日回報記錄 -->
   <div id="personalTodaySection" style="display:none;">
-    <div class="section-divider">📋 今日已回報記錄</div>
+    <div class="section-divider">📋 今日回報與儲存狀態</div>
     <div id="personalToday"></div>
   </div>
 
@@ -2198,8 +2199,8 @@
 </div>
 
 
-<script src="daily-report-summary-model.js?v=20261118-cobranded-card-1"></script>
-<script src="daily-report-summary-controller.js?v=20261118-cobranded-card-1"></script>
+<script src="daily-report-summary-model.js?v=20261216-cloud-record"></script>
+<script src="daily-report-summary-controller.js?v=20261216-cloud-record"></script>
 <script src="daily-report-read-transport.js?v=20261008-pair-1"></script>
 <script src="readonly-dashboard-core.js?v=20261113-conversion-1"></script>
 <script src="kpi-battle-controller.js?v=20261207-export-layout"></script>
@@ -2756,7 +2757,7 @@ function showReportSaveState(payload, state, detail = '') {
   const matches = personal
     ? document.getElementById('personalStore').value === payload.store && document.getElementById('personalName').value.trim() === payload.name && personalSeg === Number(payload.seg)
     : document.getElementById('fillStore').value === payload.store && currentSeg === Number(payload.seg);
-  if (!matches || document.getElementById('fillDate').value !== payload.date) return;
+  if (!matches || ((personal ? document.getElementById('fillDate').value || today() : document.getElementById('fillDate').value) !== payload.date)) return;
   let node = document.getElementById(personal ? 'personalFailSavedStatus' : 'reportSaveStatus');
   if (!node) {
     node = document.createElement('div'); node.id = 'reportSaveStatus'; node.className = 'daily-note';
@@ -2764,7 +2765,7 @@ function showReportSaveState(payload, state, detail = '') {
   }
   const messages = {local:'本機草稿，尚未送出。', checking:'正在核對雲端提交狀態…', uploading:'上傳中；請等候雲端確認。',
     confirmed:'已確認儲存至雲端。', failed:'送出前核對失敗，尚未上傳；本機資料已保留。', conflict:'雲端已有不同版本；未覆蓋，草稿已保留。', unconfirmed:'儲存結果尚未確認；本機資料已保留。'};
-  node.textContent = `${personal ? '個人回報' : '門市回報'}｜${payload.store} ${payload.date} ${payload.seg}:00｜${messages[state]} ${detail}`;
+  node.textContent = `${personal ? `個人回報｜${payload.name}` : '門市回報'}｜${payload.store} ${payload.date} ${payload.seg}:00｜${messages[state]} ${detail}`;
   node.style.display = 'block';
   if (personal && payload.record?.failed?.length) node.append(' ', personalFailQualificationMessage(payload.date, payload.seg, personalFailTextCheck(payload.date, payload.record.extra || {})));
   if (state === 'failed' || state === 'unconfirmed' || state === 'conflict') {
@@ -3169,11 +3170,6 @@ function getDailySummaryController() {
     root:document.getElementById('panel-summary'), stores:STORES, today,
     readDay:(date, seg, options) => privateDashboardPost({action:'read', date, seg}, options),
     readPersonal:(date, seg, options) => privateDashboardPost({action:'pread', date, seg}, options),
-    localPersonal:(date, seg) => {
-      let index = {};
-      try { index = JSON.parse(localStorage.getItem(`pIdx_${date}_${seg}`) || '{}'); } catch (_) {}
-      return Object.fromEntries(STORES.map(store => [store, Object.fromEntries(Object.keys(index[store] || {}).map(name => [name,_loadReview(store,name,date,seg)]))]));
-    },
     personalItems:PERSONAL_ITEMS,
     onSegmentChange:seg => {sumSeg = seg;},
     assertActive:() => globalThis.PortalLogout?.assertActive(),
@@ -3313,17 +3309,15 @@ async function renderStorePersonalDetail(date, seg, dayCache, targetId) {
   const segLabel = seg === 16 ? '16:00' : '21:00';
   // 雲端個人回報 { store: { name: record } }
   const pCloud = await _fetchPersonalCloud(date, seg);
-  // 本機索引 { store: { name: hasFail } }
-  const pIdx = (() => { try { return JSON.parse(localStorage.getItem(`pIdx_${date}_${seg}`) || '{}'); } catch { return {}; } })();
-  // 合併：雲端先鋪底，本機覆蓋（本機較即時）
+  // 正式紀錄以雲端為準，裝置上的草稿不計入督導明細。
+  const pIdx = {};
   Object.entries(pCloud).forEach(([store, people]) => {
     if (!pIdx[store]) pIdx[store] = {};
     Object.entries(people || {}).forEach(([name, rec]) => {
       if (!(name in pIdx[store])) pIdx[store][name] = !!(rec && rec.failed && rec.failed.length > 0);
     });
   });
-  // 讀取記錄：本機優先，沒有就用雲端
-  const loadRec = (store, name) => _loadReview(store, name, date, seg) || (pCloud[store] && pCloud[store][name]) || null;
+  const loadRec = (store, name) => pCloud[store]?.[name] || null;
   const itemLabelMap = Object.fromEntries(PERSONAL_ITEMS.map(i => [i.key, i.label]));
 
   const fmt = (v, isP) => {
@@ -4671,6 +4665,10 @@ function restorePersonalDraft() {
     const payload = {action:'pwrite', store:document.getElementById('personalStore').value, name:document.getElementById('personalName').value.trim(), date:document.getElementById('fillDate').value, seg:personalSeg};
     const pending = reportSaves.pending(payload);
     if (pending) showReportSaveState(pending.payload, 'unconfirmed', '已取回先前送出，請先確認結果。');
+    else {
+      const local = _loadReview(payload.store, payload.name, payload.date, payload.seg);
+      if (local?.cloudState === 'local') showReportSaveState({...payload, record:local}, 'unconfirmed', '已取回本機副本，可重試上傳。');
+    }
   } catch { /* Invalid local state is not a saved report. */ }
   updatePersonalFailFeedback();
 }
@@ -4699,7 +4697,6 @@ function submitPersonalData() {
   const name  = document.getElementById('personalName').value.trim();
   if (!store || !name) { showToast('⚠️ 請先選擇門市與姓名'); return; }
   const td = document.getElementById('fillDate').value || today();
-
   if (!validateReportCardInput('p_cobranded_card')) return;
   const data = {
     kpi:      parseFloat(document.getElementById('p_kpi').value)      || 0,
@@ -4728,11 +4725,19 @@ function submitPersonalData() {
   });
 
   if (failed.length === 0) {
-    // 全過關 → 直接儲存並慶祝
-    _savePersonalRecord(store, name, td, personalSeg, data, [], {});
+    // 全過關也須通過雲端回條核對才算送出成功。
+    if (!_savePersonalRecord(store, name, td, personalSeg, data, [], {})) return;
     showToast('已保留本機個人回報，正在確認雲端儲存');
-    if (typeof CelebFX !== 'undefined') { CelebFX.coins(30); CelebFX.confetti(50); }
     renderPersonal();
+    return;
+  }
+
+  const previousStage = window._pPending;
+  if (previousStage?.store === store && previousStage.name === name && previousStage.td === td && previousStage.seg === personalSeg) {
+    window._pPending = {...previousStage, data, failed};
+    savePersonalDraft();
+    document.getElementById('personalFailSection').scrollIntoView({behavior:'smooth'});
+    showToast('尚未送出：請完成說明後按「送出未過關說明」。');
     return;
   }
 
@@ -4848,7 +4853,7 @@ function submitPersonalFail() {
     customers:     (document.getElementById('p_customers')?.value || '').trim(),
     sold_items:    (document.getElementById('p_sold_items')?.value || '').trim(),
   };
-  _savePersonalRecord(store, name, td, seg, data, failed, extra);
+  if (!_savePersonalRecord(store, name, td, seg, data, failed, extra)) return;
   document.getElementById('personalFailSection').style.display = 'none';
   window._pPending = null;
   showToast('個人回報已儲存於本機；雲端結果尚待確認');
@@ -4859,13 +4864,17 @@ function _savePersonalRecord(store, name, date, seg, data, failed, extra) {
   const record = { date, seg, store, name, data, failed: failed.map(f=>f.key), extra, ts: Date.now(), cloudState:'local' };
   const payload = {action:'pwrite', date, seg, store, name, record};
   if (reportSaves.busy(payload) || reportSaves.pending(payload)) {
-    showReportSaveState(payload, 'unconfirmed', '上一筆尚待核對，請先確認原送出。'); return;
+    const pending = reportSaves.pending(payload);
+    showReportSaveState(pending?.payload || payload, pending ? 'unconfirmed' : 'checking', '上一筆尚待核對，請先確認原送出。'); return false;
   }
-  localStorage.setItem(_reviewKey(store, name, date, seg), JSON.stringify(record));
-  // 同步到督導彙整用的公共索引
-  _updateSummaryIndex(store, name, date, seg, failed.length > 0);
+  try {
+    localStorage.setItem(_reviewKey(store, name, date, seg), JSON.stringify(record));
+  } catch {
+    showToast('本機儲存失敗，尚未送出。請保留畫面並聯絡督導。'); return false;
+  }
   // 同步上雲端（跨裝置彙整用）
   _pushPersonalToCloud(store, name, date, seg, record);
+  return true;
 }
 
 // ── 個人回報上雲（失敗不影響本機儲存）──
@@ -4878,6 +4887,7 @@ async function _pushPersonalToCloud(store, name, date, seg, record, retryOnly = 
     const stored = _loadReview(store, name, date, seg);
     if (stored?.ts === record.ts) {
       localStorage.setItem(_reviewKey(store, name, date, seg), JSON.stringify({...result.readback, cloudState:'confirmed'}));
+      _updateSummaryIndex(store, name, date, seg, !!result.readback.failed?.length);
       delete _pCloudCache[`${date}_${seg}`];
       if (draft === localStorage.getItem(draftKey)) localStorage.removeItem(draftKey);
       renderPersonal();
@@ -4956,7 +4966,7 @@ function renderPersonal() {
 
 function _renderTodayCard(record, seg) {
   if (!record) {
-    return `<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">${seg}:00 ─ 尚未回報</div>`;
+    return `<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">${seg}:00 ─ 此裝置無紀錄</div>`;
   }
   const { data, failed, extra } = record;
   const allPass = !failed || failed.length === 0;
@@ -4968,7 +4978,7 @@ function _renderTodayCard(record, seg) {
         <span style="font-size:12px;font-weight:700;color:var(--text-dim);">${seg}:00 回報</span>
         <span style="font-size:12px;font-weight:800;color:${statusColor};">${statusText}</span>
       </div>
-      <div style="font-size:12px;overflow-wrap:anywhere;">${record.cloudState === 'confirmed' ? '雲端已確認' : '僅有本機紀錄；雲端待確認'}</div>
+      <div style="font-size:12px;overflow-wrap:anywhere;">${record.cloudState === 'confirmed' ? '✅ 已確認儲存至雲端' : '⚠️ 僅有本機紀錄；不代表送出成功'}${record.cloudState === 'confirmed' && record._report_commit?.at ? `｜確認時間 ${new Date(record._report_commit.at).toLocaleString('zh-TW', {timeZone:'Asia/Taipei', hour12:false})}` : ''}</div>
       <div class="report-today-metrics" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0;font-size:12px;">
         <span style="color:var(--text-dim);">KPI <strong style="color:var(--text);">${data.kpi||0}</strong></span>
         <span style="color:var(--text-dim);">R999 <strong style="color:var(--text);">${data.achieve||0} 筆</strong></span>
