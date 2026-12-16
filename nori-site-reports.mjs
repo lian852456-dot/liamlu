@@ -8,10 +8,12 @@ export function goldAnswer(ledger,question,today=todayTW()){
   const record=globalThis.North12BGoldPublic.latest(ledger,today);
   if(!record)return '目前沒有已確認的金牌日結。';
   if(/今天|今日|當日/.test(q) && record.date!==today)return '今天尚無已確認日結，最新結算日為 '+record.date+'。';
-  const stores=globalThis.North12BGoldPublic.STORES.filter(store=>q.includes(store));
+  const storeAliases={'杭州南':'杭州','復興南':'復興','大稻埕':'大稻','六張犁':'六張'};
+  const stores=globalThis.North12BGoldPublic.STORES.filter(store=>q.includes(store)|| (storeAliases[store]&&q.includes(storeAliases[store])));
   if(stores.length>1)return '請指定一家門市或一位同仁的金牌代稱。';
   const store=stores[0],area=/全區|九店|北一二b/.test(q);
-  const remaining=q.replace(store || /^$/,'').replace(/請幫我查|幫我查|請問|幫我|查詢|查一下|目前|現在|今天|今日|最新|本月|累計|總共|全區|九店|北一二b|門市|同仁|金牌|扣牌|加牌|總牌數|增減|加減|餘額|怎麼扣|為什麼|幾枚|幾張|幾個|多少|幾|原因|的|有|是|嗎/g,'');
+  const storeText=store&&(q.includes(store)?store:storeAliases[store]);
+  const remaining=q.replace(storeText || /^$/,'').replace(/請幫我查|幫我查|請問|幫我|查詢|查一下|目前|現在|今天|今日|最新|本月|累計|總共|全區|九店|北一二b|門市|同仁|個人|我的|本人|金牌|扣牌|加牌|總牌數|增減|加減|餘額|怎麼扣|為什麼|幾枚|幾張|幾面|幾個|多少|幾|原因|的|有|是|嗎/g,'');
   let rows=record.rows.filter(r=>!store || store===r.store);
   if(remaining)rows=rows.filter(r=>strip(r.alias)===remaining);
   if(!rows.length)return '這次結算查無對應紀錄。個人金牌請用金牌表上的同仁代稱及門市。';

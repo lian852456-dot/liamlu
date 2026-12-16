@@ -52,6 +52,13 @@ test('金牌依日結日期及代稱精確比對，日誌無檔時提供具體�
   assert.match(goldAnswer(ledger,'通化乙金牌',today),/查無/);
   assert.match(logAnswer('通化日誌完成率',null,today),/套用至本機預覽/);
 });
+test('個人金牌接受門市簡稱、emoji 代稱與負數，重名不猜測',()=>{
+  const ledger=globalThis.North12BGoldPublic.validate({schema:'north12b-public-gold/v1',settlements:[{date:'2026-11-24',rows:[{store:'杭州南',alias:'🐈',balance:-2,delta:-3},{store:'通化',alias:'甲',balance:9,delta:null},{store:'萬大',alias:'甲',balance:4,delta:1}]}]});
+  assert.match(goldAnswer(ledger,'杭州 🐈 個人有幾面金牌',today),/杭州南.*-2 枚金牌.*-3 枚/);
+  assert.match(goldAnswer(ledger,'甲金牌',today),/多家門市/);
+  assert.match(goldAnswer(ledger,'通化甲金牌',today),/9 枚金牌.*未列/);
+  assert.match(goldAnswer(ledger,'我的金牌',today),/想查哪家/);
+});
 test('首頁所有卡片可依實際標題提問，子項指向正確系統',()=>{
   const html=file('home.html'),cards=[...html.matchAll(/<a\b([^>]*data-search="[^"]*"[^>]*)>([\s\S]*?)<\/a>/g)].map(m=>{
     const title=m[2].match(/<h[23][^>]*>(.*?)<\/h[23]>/s)?.[1].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&');

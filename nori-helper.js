@@ -14,6 +14,7 @@
   const shortcuts = [
     ['所有項目', '所有項目'],
     ['個人 KPI', '個人 KPI 達成率'],
+    ['個人金牌', '個人金牌'],
     ['回收查價', '手機舊換新去哪裡查價？'],
     ['OP 進度', '我們店 OP 還差幾件？'],
     ['動店任務', '動店任務進度在哪裡？'],
@@ -122,7 +123,7 @@
         if(controller.signal.aborted)return;
         result={message:await readPrice(question,controller.signal)};
       }else{
-        const mod=await import('./nori-site-reports.mjs');
+        const mod=await import('./nori-site-reports.mjs?v=20261216-gold');
         if(controller.signal.aborted)return;
         result={message:topic==='gold'?await mod.readGold(question,controller.signal):mod.logAnswer(question,JSON.parse(localStorage.getItem('bei12b_daily_log_snapshot_v1') || 'null'))};
       }
@@ -164,6 +165,11 @@
     byId('nori-asked').textContent=raw.trim();
     input.value='';
     if(/所有項目|全部項目|可以問什麼|能問什麼|工具清單/.test(q)){listTopics();return;}
+    if(/^(?:查詢?|查一下)?(?:個人|我的|本人)?金牌(?:查詢|餘額|總牌數|有幾枚|有幾張|有幾面|多少)?[？?。！!]*$/.test(q)){
+      respond('請輸入金牌表上的門市與同仁代稱，例如「通化 甲」。海苔會查詢最新已確認的金牌餘額及當日增減，不需要重新輸入金牌。');
+      followReport={topic:'gold',question:'金牌'};
+      link('查看金牌明細','gold-medal.html');input.focus();return;
+    }
     const hits=window.NoriCatalog.find(raw,cards),best=hits[0];
     const how=/怎麼用|怎麼使用|如何使用|怎麼查|哪裡|哪邊|去哪|如何|如何操作|怎麼匯|上傳|匯入|匯出|哪個入口|功能|怎麼填|怎麼補/.test(q);
     const topic=identify(q);
@@ -184,6 +190,7 @@
     }
     if(/上傳|匯入/.test(q) && !special){destination('在快速上傳選擇對應報表類型，核對來源與日期後更新。','開啟資料快速上傳','quick-upload.html');return;}
     if(topic && (!special || topic==='log') && !how){void readReport(topic,raw);return;}
+    if(previous?.topic==='gold' && !topic && !how && !special){void readReport('gold',raw+' 金牌');return;}
     if(best){
       const specific=lookup && !how;
       const message=specific?'海苔目前沒有連到「'+best.title+'」的這筆明細。'+best.help:best.help;
@@ -315,6 +322,7 @@
       if (activeRead) respond('查詢已收合，可重新輸入問題。');
       cancelRead();
       expectTradeinSubject = false;
+      followReport = null;
     }
     panel.hidden = !open;
     resumeCat();
