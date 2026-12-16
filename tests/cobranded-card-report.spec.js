@@ -67,14 +67,14 @@ test('mobile personal card zero stays on original pass route, both segments read
   await page.locator('#pSeg'+seg).click();
   for(const key of ['a999','haosu','r1399','achieve'])await page.locator('#p_'+key).fill('1');await page.locator('#p_insurance').fill('80');
   for(const value of ['0','4','']){
-   await page.locator('#p_cobranded_card').fill(value);await page.getByRole('button',{name:'✅ 確認送出',exact:true}).click();
+   await page.locator('#p_cobranded_card').fill(value);await page.getByRole('button',{name:'下一步｜檢查回報內容',exact:true}).click();
    await expect(page.locator('#toast')).toContainText('個人回報已確認儲存至雲端');
    const record=s.api.readPersonal(date,seg)[store][name];expect(record.data.cobranded_card).toBe(value===''?'':Number(value));expect(record.failed).toEqual([]);
    await expect(page.locator('#personalFailSection')).toBeHidden();
   }
  }
  const count=s.calls.filter(p=>p.action==='pwrite').length;
- await page.locator('#p_cobranded_card').fill('-1');await page.getByRole('button',{name:'✅ 確認送出',exact:true}).click();await expect(page.locator('#toast')).toContainText('非負整數');expect(s.calls.filter(p=>p.action==='pwrite')).toHaveLength(count);
+ await page.locator('#p_cobranded_card').fill('-1');await page.getByRole('button',{name:'下一步｜檢查回報內容',exact:true}).click();await expect(page.locator('#toast')).toContainText('非負整數');expect(s.calls.filter(p=>p.action==='pwrite')).toHaveLength(count);
  const historical=await page.evaluate(()=>_renderTodayCard({data:{a999:1},failed:[],extra:{},cloudState:'confirmed'},16));expect(historical).toContain('聯名卡上線數 <strong>未提供</strong>');
  await expect(page.locator('#personalFormSection')).not.toContainText('目標 3');
  await page.locator('#p_cobranded_card').fill('0');await page.locator('#p_cobranded_card').scrollIntoViewIfNeeded();await page.addStyleTag({content:'#celebCanvas{visibility:hidden!important}'});await page.screenshot({path:info.outputPath('SYNTHETIC-person-card.png')});
