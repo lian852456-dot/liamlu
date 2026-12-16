@@ -123,7 +123,7 @@
         if(controller.signal.aborted)return;
         result={message:await readPrice(question,controller.signal)};
       }else{
-        const mod=await import('./nori-site-reports.mjs?v=20261216-gold');
+        const mod=await import('./nori-site-reports.mjs?v=20261216-gold-history');
         if(controller.signal.aborted)return;
         result={message:topic==='gold'?await mod.readGold(question,controller.signal):mod.logAnswer(question,JSON.parse(localStorage.getItem('bei12b_daily_log_snapshot_v1') || 'null'))};
       }
@@ -189,7 +189,7 @@
       else void tradeinAnswer(raw);return;
     }
     if(/上傳|匯入/.test(q) && !special){destination('在快速上傳選擇對應報表類型，核對來源與日期後更新。','開啟資料快速上傳','quick-upload.html');return;}
-    if(topic && (!special || topic==='log') && !how){void readReport(topic,raw);return;}
+    if(topic && (!special || topic==='log' || (topic==='gold' && /(?:最近|近|過去)(?:3|三)(?:日|天)/.test(q))) && !how){void readReport(topic,raw);return;}
     if(previous?.topic==='gold' && !topic && !how && !special){void readReport('gold',raw+' 金牌');return;}
     if(best){
       const specific=lookup && !how;

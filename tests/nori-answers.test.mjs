@@ -59,6 +59,14 @@ test('個人金牌接受門市簡稱、emoji 代稱與負數，重名不猜測',
   assert.match(goldAnswer(ledger,'通化甲金牌',today),/9 枚金牌.*未列/);
   assert.match(goldAnswer(ledger,'我的金牌',today),/想查哪家/);
 });
+test('近三日金牌依最新結算截止，逐日呈現不加總餘額且保留缺日',()=>{
+  const ledger=globalThis.North12BGoldPublic.validate({schema:'north12b-public-gold/v1',settlements:[{date:'2026-11-22',rows:[{store:'酒泉',alias:'甲',balance:10,delta:null}]},{date:'2026-11-24',rows:[{store:'酒泉',alias:'甲',balance:8,delta:-2}]}]});
+  for(const q of ['酒泉甲金牌近3日變化','酒泉甲金牌近三日變化','酒泉甲最近三天金牌趨勢']){
+    const result=goldAnswer(ledger,q,today);
+    assert.match(result,/酒泉「甲」近三日金牌變化.*2026-11-22：餘額 10 枚，增減 未列.*2026-11-23：尚無已確認日結.*2026-11-24：餘額 8 枚，增減 -2 枚/);
+    assert.doesNotMatch(result,/餘額 18 枚/);
+  }
+});
 test('首頁所有卡片可依實際標題提問，子項指向正確系統',()=>{
   const html=file('home.html'),cards=[...html.matchAll(/<a\b([^>]*data-search="[^"]*"[^>]*)>([\s\S]*?)<\/a>/g)].map(m=>{
     const title=m[2].match(/<h[23][^>]*>(.*?)<\/h[23]>/s)?.[1].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&');

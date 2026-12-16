@@ -45,6 +45,10 @@ test('homepage reads only on a verified question and clears a late answer on log
   await expect(answer).toContainText('2026-11-24');
   expect(calls).toContain('department_gold_access');
   expect(calls).not.toContain('employee_dashboard_read');
+  await ask('通化甲金牌近三日變化');
+  await expect(answer).toContainText('近三日金牌變化');
+  await expect(answer).toContainText('2026-11-23：尚無已確認日結');
+  await expect(answer).toContainText('2026-11-24：餘額 12 枚，增減 -2 枚');
   await ask('督導面談紀錄在哪裡');
   await expect(answer).toContainText('情報站');
   await ask('測試甲今天KPI達成？');

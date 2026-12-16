@@ -3,7 +3,10 @@ const todayTW=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).form
 const strip=s=>s.normalize('NFKC').toLowerCase().replace(/[\s，、。？！?!：「」]/g,'');
 const dayOnly=/昨天|昨日|上週|上周|上月|上個月|\d[/-]\d|\d+[月日]|去年/;
 export function goldAnswer(ledger,question,today=todayTW()){
-  const q=strip(question);
+  const raw=strip(question);
+  const recentThree=/(?:最近|近|過去)(?:3|三)(?:日|天)/;
+  const history=recentThree.test(raw);
+  const q=history?raw.replace(recentThree,'').replace(/變化|趨勢|紀錄|記錄|明細/g,''):raw;
   if(dayOnly.test(q))return '指定歷史日期可在金牌明細選擇日結日期。';
   const record=globalThis.North12BGoldPublic.latest(ledger,today);
   if(!record)return '目前沒有已確認的金牌日結。';
@@ -19,6 +22,23 @@ export function goldAnswer(ledger,question,today=todayTW()){
   if(!rows.length)return '這次結算查無對應紀錄。個人金牌請用金牌表上的同仁代稱及門市。';
   if(!remaining && !store && !area)return '想查哪家門市或哪位同仁？個人金牌請使用金牌表上的代稱。';
   if(remaining && rows.length>1)return '這個代稱對應多家門市，請加上門市名稱再問。';
+  if(history){
+    const person=remaining?rows[0]:null;
+    const name=person?person.store+'「'+person.alias+'」':(store||'全區');
+    const lines=[];
+    for(let offset=2;offset>=0;offset--){
+      const d=new Date(record.date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-offset);
+      const date=d.toISOString().slice(0,10);
+      const settlement=ledger.settlements.find(item=>item.date===date);
+      if(!settlement){lines.push(date+'：尚無已確認日結');continue;}
+      const matched=settlement.rows.filter(r=>person?r.store===person.store&&strip(r.alias)===strip(person.alias):!store||r.store===store);
+      if(!matched.length){lines.push(date+'：沒有對應紀錄');continue;}
+      const balance=matched.reduce((n,r)=>n+r.balance,0);
+      const change=matched.every(r=>Number.isSafeInteger(r.delta))?matched.reduce((n,r)=>n+r.delta,0):null;
+      lines.push(date+'：餘額 '+balance+' 枚，增減 '+(change===null?'未列':(change>0?'+':'')+change+' 枚'));
+    }
+    return name+'近三日金牌變化（以最新已確認結算日 '+record.date+' 為截止）：'+lines.join('；')+'。';
+  }
   const sum=rows.reduce((n,r)=>n+r.balance,0);
   const delta=rows.every(r=>Number.isSafeInteger(r.delta))?rows.reduce((n,r)=>n+r.delta,0):null;
   const label=remaining?rows[0].store+'「'+rows[0].alias+'」':(store || '全區')+'已列入結算的 '+rows.length+' 位同仁';
