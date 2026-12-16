@@ -26,6 +26,7 @@ test('homepage reads only on a verified question and clears a late answer on log
     calls.push(action);
     const results={employee_status:{enabled:true,passwordAvailable:true},
       employee_login:{trustSource:'password-bound',expiresAt,token:'B1_a_'+'a'.repeat(64)},
+      department_gold_access:{ledger:{schema:'north12b-public-gold/v1',settlements:[{date:'2026-11-24',rows:[{store:'通化',alias:'甲',balance:12,delta:-2}]}]}},
       employee_session:{trustSource:'password-bound',expiresAt,phoneEligible:false},employee_dashboard_read:bundle};
     if(action==='employee_dashboard_read' && hold)await new Promise(resolve=>{release=resolve;});
     await route.fulfill({json:{status:'ok',...results[action]}}).catch(()=>{});
@@ -35,6 +36,19 @@ test('homepage reads only on a verified question and clears a late answer on log
   await page.goto(origin+'/home.html#ask-nori');
   const answer=page.locator('#nori-answer');
   async function ask(question){await page.locator('#nori-question').fill(question);await page.locator('#nori-question').press('Enter');}
+  await page.getByRole('button',{name:'個人金牌',exact:true}).click();
+  await expect(answer).toContainText('門市與同仁代稱');
+  expect(calls).not.toContain('department_gold_access');
+  await ask('通化 甲');
+  await expect(answer).toContainText('12 枚金牌');
+  await expect(answer).toContainText('-2 枚');
+  await expect(answer).toContainText('2026-11-24');
+  expect(calls).toContain('department_gold_access');
+  expect(calls).not.toContain('employee_dashboard_read');
+  await ask('通化甲金牌近三日變化');
+  await expect(answer).toContainText('近三日金牌變化');
+  await expect(answer).toContainText('2026-11-23：尚無已確認日結');
+  await expect(answer).toContainText('2026-11-24：餘額 12 枚，增減 -2 枚');
   await ask('督導面談紀錄在哪裡');
   await expect(answer).toContainText('情報站');
   await ask('測試甲今天KPI達成？');
