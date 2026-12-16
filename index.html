@@ -4662,7 +4662,7 @@ function restorePersonalDraft() {
       Object.entries(draft.values).forEach(([id,value]) => { const input = document.getElementById(id); if (input) input.value = value; });
       status.textContent = '已取回此裝置草稿；尚未確認雲端儲存。'; status.style.display = 'block';
     }
-    const payload = {action:'pwrite', store:document.getElementById('personalStore').value, name:document.getElementById('personalName').value.trim(), date:document.getElementById('fillDate').value, seg:personalSeg};
+    const payload = {action:'pwrite', store:document.getElementById('personalStore').value, name:document.getElementById('personalName').value.trim(), date:document.getElementById('fillDate').value || today(), seg:personalSeg};
     const pending = reportSaves.pending(payload);
     if (pending) showReportSaveState(pending.payload, 'unconfirmed', '已取回先前送出，請先確認結果。');
     else {
@@ -4832,7 +4832,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function submitPersonalFail() {
   if (!window._pPending) return;
   const { store, name, td, seg, data, failed } = window._pPending;
-  if (store !== document.getElementById('personalStore').value || name !== document.getElementById('personalName').value.trim() || td !== document.getElementById('fillDate').value || seg !== personalSeg) {
+  if (store !== document.getElementById('personalStore').value || name !== document.getElementById('personalName').value.trim() || td !== (document.getElementById('fillDate').value || today()) || seg !== personalSeg) {
     showToast('日期、門市、姓名或時段已變更；請重新確認送出'); return;
   }
   const formExtra = personalFailFormExtra();
