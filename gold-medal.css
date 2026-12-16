@@ -53,7 +53,7 @@
 .gold-page .daily-detail td:first-child { font-variant-numeric: tabular-nums; }
 .gold-page .reason-cell { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
 .gold-page .gold-note-head { align-items: center; flex-wrap: wrap; gap: 10px 20px; }
-.gold-page .gold-note-filter { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 14px; font-weight: 700; }
+.gold-page .gold-note-filter { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 0 auto; white-space: nowrap; color: var(--muted); font-size: 14px; font-weight: 700; }
 .gold-page .gold-note-filter select { width: min(240px, 100%); min-height: 40px; padding: 6px 10px; border: 1px solid #d0d4db; border-radius: 8px; background: #fff; color: var(--ink); font-size: 15px; }
 .gold-page .gold-note-batches { max-height: min(42vh, 340px); margin-top: 12px; overflow: auto; border-radius: 8px; }
 .gold-page .gold-note-batches .table-scroll { max-height: none; overflow: auto; }
