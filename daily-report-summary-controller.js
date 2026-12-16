@@ -6,7 +6,7 @@
   const fmt = value => value === null || value === undefined ? '—' : new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(value);
   const pct = value => value === null || value === undefined ? '—' : value.toFixed(1)+'%';
   function create(options) {
-    const {root,stores,readDay,readPersonal,localPersonal,today,onSegmentChange,assertActive} = options;
+    const {root,stores,readDay,readPersonal,today,onSegmentChange,assertActive} = options;
     const byId = id => root.querySelector('#'+id);
     const state = {date:today(),seg:16,group:'sales',store:'all',filter:'all',status:'idle',rows:[],people:null,personalStatus:'idle',receivedAt:null,updating:false,updateError:''};
     let generation = 0, personalGeneration = 0, locked = false;
@@ -111,7 +111,7 @@
       try {
         active();const response=await readPersonal(date,seg,{signal:personalController.signal});active();
         if(token!==personalGeneration||dayToken!==generation)return;
-        state.people=M.personal(response,date,seg,stores,localPersonal(date,seg));state.personalStatus='ready';
+        state.people=M.personal(response,date,seg,stores);state.personalStatus='ready';
       } catch (_) {if(token!==personalGeneration||dayToken!==generation)return;state.people=null;state.personalStatus='error';}
       remember();render();
     }

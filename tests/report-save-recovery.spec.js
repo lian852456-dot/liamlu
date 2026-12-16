@@ -78,7 +78,7 @@ test('personal draft and failed upload expose recovery, with immutable segment a
  for(const [id,value]of Object.entries({p_a999:'1',p_haosu:'1',p_r1399:'1',p_achieve:'1',p_insurance:'80'}))await page.locator('#'+id).fill(value);
  await page.reload();await page.locator(".tab-btn[onclick=\"switchTab('personal')\"]").click();await page.waitForFunction(()=>document.getElementById('personalStore').options.length>1);
  await page.evaluate(d=>{document.getElementById('fillDate').value=d;document.getElementById('personalStore').value='酒泉';document.getElementById('personalName').value='合成同仁';onPersonalNameChange();},date);
- await expect(page.locator('#p_a999')).toHaveValue('1');s.lost=true;await page.getByRole('button',{name:'✅ 確認送出',exact:true}).click();await expect(page.locator('#personalFailSavedStatus')).toContainText('尚未確認');
+ await expect(page.locator('#p_a999')).toHaveValue('1');s.lost=true;await page.getByRole('button',{name:'下一步｜檢查回報內容',exact:true}).click();await expect(page.locator('#personalFailSavedStatus')).toContainText('尚未確認');
  await page.getByRole('button',{name:'確認／重試原送出'}).click();await expect(page.locator('#personalFailSavedStatus')).toContainText('已確認儲存至雲端');expect(writes(s)).toHaveLength(1);
  expect(s.api.readPersonal(date,16)[store]['合成同仁'].data.a999).toBe(1);await page.locator('#personalFailSavedStatus').scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('personal-recovery-390.png'),fullPage:false});
  await page.locator('#pSeg21').click();await expect(page.locator('#p_a999')).toHaveValue('');expect(s.errors).toEqual([]);
