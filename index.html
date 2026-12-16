@@ -4884,11 +4884,13 @@ async function _pushPersonalToCloud(store, name, date, seg, record, retryOnly = 
   const draft = localStorage.getItem(draftKey);
   try {
     const result = await reportSaves.save(payload, undefined, retryOnly);
+    // 唯讀重試也可能首次確認上次寫入成功，必須清掉正式個人明細快取。
+    dailySummaryController?.invalidate(date, seg);
+    delete _pCloudCache[`${date}_${seg}`];
     const stored = _loadReview(store, name, date, seg);
     if (stored?.ts === record.ts) {
       localStorage.setItem(_reviewKey(store, name, date, seg), JSON.stringify({...result.readback, cloudState:'confirmed'}));
       _updateSummaryIndex(store, name, date, seg, !!result.readback.failed?.length);
-      delete _pCloudCache[`${date}_${seg}`];
       if (draft === localStorage.getItem(draftKey)) localStorage.removeItem(draftKey);
       renderPersonal();
       if (document.getElementById('personalStore').value === store && document.getElementById('personalName').value.trim() === name && document.getElementById('fillDate').value === date && personalSeg === Number(seg)) showToast('✅ 個人回報已確認儲存至雲端');
