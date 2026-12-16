@@ -94,3 +94,27 @@
 @media (max-width: 360px) {
   .gold-page .filter-panel { grid-template-columns: 1fr; }
 }
+
+/* Compact expandable weekly settlement strip; detail uses the full card width. */
+.gold-page .weekly-head { align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.gold-page .weekly-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.gold-page .weekly-card { min-width: 0; display:flex; flex-direction:column; gap: 4px; padding:12px; background: #fff; color:var(--ink); border:1px solid #d3d7de; border-radius:9px; font:inherit; cursor:pointer; text-align:left; }
+.gold-page .weekly-card:hover { border-color: #e47725; }
+.gold-page .weekly-card[aria-expanded="true"] { border-color: #e47725; box-shadow: inset 0 0 0 1px #e47725; background:#fff7ee; }
+.gold-page .weekly-card-head { display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px; }
+.gold-page .weekly-card-head strong { font-size: 20px; }
+.gold-page .weekly-indicator { color:#b65a17; font-size:20px; font-weight:800; }
+.gold-page .weekly-card-status { color:var(--muted); font-size:14px; line-height:1.4; }
+.gold-page .weekly-card > strong { font-size:20px; }
+.gold-page .weekly-detail { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
+.gold-page .weekly-detail h4 { font-size:18px; margin:0 0 6px; }
+.gold-page .weekly-detail-meta,.gold-page .weekly-empty { font-size:14px; color:var(--muted); margin:0 0 10px; }
+.gold-page .weekly-detail .table-scroll { max-height:460px; }
+.gold-page .weekly-detail table { min-width:0; table-layout:fixed; }
+.gold-page .weekly-detail th:nth-child(1){width:15%}
+.gold-page .weekly-detail th:nth-child(2){width:10%}
+.gold-page .weekly-detail th:nth-child(3){width:11%}
+.gold-page .weekly-detail th:nth-child(4){width:15%;text-align:right}
+.gold-page .weekly-detail th,.gold-page .weekly-detail td{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:900px){.gold-page .weekly-detail .table-scroll{max-height:480px;border:0;overflow:auto}.gold-page .weekly-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.gold-page .weekly-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gold-page .weekly-card{padding:10px}}

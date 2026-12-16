@@ -30,6 +30,7 @@
     const changes=CORE.changes(ledger).filter(row=>validRange()&&matches(row)&&inRange(row.date)&&(!$('viewerMonth').value||row.date===$('viewerMonth').value)).reverse();
     $('viewerDailyBody').innerHTML=changes.map(row=>`<tr><td data-label="日期">${esc(row.date)}</td><td data-label="店點">${esc(row.store)}</td><td data-label="同仁">${esc(row.alias)}</td><td data-label="增減" class="number ${row.delta!==null&&row.delta<0?'down':''}">${row.delta===null?'—':(row.delta>0?'+':'')+fmt(row.delta)}</td><td data-label="增減原因／免扣" class="reason-cell"><span>${esc([row.reason,row.exemption].filter(Boolean).join('／')||(row.delta===null?'尚未建立前一日基準':'尚未提供增減原因'))}</span></td><td data-label="狀態">${row.delta===null?'總牌數已確認':esc(row.status)}</td></tr>`).join('')||'<tr><td colspan="6">目前篩選沒有日結紀錄。</td></tr>';
     $('viewerMeta').textContent=item?`${item.date} 結算｜${rows.length} 人${publicView?'':`｜${item.source||''}`}`:'目前篩選沒有結算資料';
+    if(publicView)window.renderGoldWeekly?.(ledger);
     const status=$('viewerFilterStatus');if(status){status.hidden=validRange();status.textContent=validRange()?'':'紀錄起日不能晚於迄日，請調整日期。';status.className='message error';}
   }
   window.openGoldDaily=function(result){publicView=result.ledger?.schema==='north12b-public-gold/v1';CORE=publicView?North12BGoldPublic:North12BGoldDaily;ledger=CORE.validate(result.ledger);$('goldViewer').hidden=false;$('viewerMonth').innerHTML='<option value="">最新結算</option>'+ledger.settlements.slice().reverse().map(item=>`<option value="${item.date}">${esc(item.date)} 結算</option>`).join('');refresh();render();};
