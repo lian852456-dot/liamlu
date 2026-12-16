@@ -40,3 +40,26 @@ test('storage failures stop before upload and do not create a success state', ()
   assert.equal(uploaded,0);
   assert.match(toast,/尚未送出/);
 });
+
+test('retry receipt refreshes the confirmed personal card and invalidates supervisor cache', async () => {
+  const start=html.indexOf('async function _pushPersonalToCloud(');
+  const end=html.indexOf('// ── 從雲端抓',start);
+  const record={date,store,seg:16,name:'合成甲',ts:7,cloudState:'local'};
+  const response={readback:{...record,_report_commit:{id:'receipt-id',at:'2099-10-02T09:00:00Z'}}};
+  let local, invalidation, cardRefresh=0;
+  const cached={[`${date}_16`]:{}};
+  const ctx=vm.createContext({record, GAS_URL:'synthetic',personalSeg:16,
+    reportSaves:{save:async (_payload,_revision,retryOnly)=>{assert.equal(retryOnly,true);return response;}},
+    localStorage:{getItem:()=>null,setItem:(_key,value)=>local=JSON.parse(value),removeItem(){}},
+    dailySummaryController:{invalidate:(...args)=>invalidation=args},_pCloudCache:cached,
+    _loadReview:()=>record,_reviewKey:()=>'',_updateSummaryIndex(){},renderPersonal:()=>cardRefresh++,
+    document:{getElementById:id=>({value:{personalStore:store,personalName:record.name,fillDate:date}[id]})},
+    showToast(){},showReportSaveState:(_,state,detail)=>{throw Error(state+': '+detail);}
+  });
+  await vm.runInContext(html.slice(start,end)+';_pushPersonalToCloud(record.store, record.name, record.date, record.seg, record, true);',ctx);
+  assert.deepEqual(invalidation,[date,16]);
+  assert.equal(Object.keys(cached).length,0);
+  assert.equal(cardRefresh,1);
+  assert.equal(local.cloudState,'confirmed');
+  assert.equal(local._report_commit.id,'receipt-id');
+});
