@@ -36,10 +36,12 @@ test('reported is record presence, not completeness; management afternoon option
  const record=row('通化',{aq999:0});assert.ok(project({通化:record})[0].missingFields.length);assert.equal(project({通化:record})[0].managementMissing,false);
  const night=M.project({status:'ok',data:{通化:{...record,seg:21}}},date,21,stores)[0];assert.equal(night.managementMissing,true);
 });
-test('personal records remain in matched context and cannot survive failed pread via local fallback',()=>{
- const local={通化:{'合成人員':{date,seg:16,store:'通化',name:'合成人員',failed:[]}}};
- assert.equal(M.personal({status:'ok',data:{}},date,16,stores,local).通化.length,1);
- assert.equal(M.personal({status:'ok',data:local},date,21,stores,{}).通化.length,0);
+test('personal records require a matched cloud record; neither an empty nor a failed pread promotes a local draft',()=>{
+ const local={通化:{'合成人員':{date,seg:16,store:'通化',name:'合成人員',failed:[],cloudState:'local'}}};
+ assert.equal(M.personal({status:'ok',data:{}},date,16,stores,local).通化.length,0);
+ const cloud={通化:{'合成人員':{date,seg:16,store:'通化',name:'合成人員',failed:[]}}};
+ assert.equal(M.personal({status:'ok',data:cloud},date,16,stores,local).通化.length,1);
+ assert.equal(M.personal({status:'ok',data:cloud},date,21,stores,{}).通化.length,0);
  assert.throws(()=>M.personal({status:'error',data:{}},date,16,stores,local));
 });
 test('latest source time is real clock display, rejects invalid time',()=>{
