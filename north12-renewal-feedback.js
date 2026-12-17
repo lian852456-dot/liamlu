@@ -111,6 +111,7 @@
       }catch(error){
         if(valid())say(error.message==='RENEWAL_VERSION_CONFLICT'
           ?'另一裝置已更新這一天的回填。目前輸入仍保留。請先留存，再讀取最新資料。'
+          :error.message==='RENEWAL_LOGIN_EXPIRED'?'回填登入已到期。請先留存目前輸入，再重新登入後儲存。'
           :'雲端儲存尚未確認。目前輸入仍保留，可以重試。');
       }finally{busy=false;if(valid())render();}
     }

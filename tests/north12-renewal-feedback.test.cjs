@@ -26,7 +26,7 @@ function setup(){
   const context=vm.createContext({
     SPREADSHEET_ID:'synthetic',Utilities:{formatDate:()=> '2026-12-17'},
     SpreadsheetApp:{openById:()=>({getSheetByName:()=>exists?sheet:null,insertSheet:()=>{exists=true;return sheet;}})},
-    TradeinPerformanceCore:{STORES:stores,storeName:name=>name},
+    ReadonlyDashboardCore:{STORES:stores.map(([id,short])=>({id,short}))},
     privateDashboardBShape_:(obj,keys)=>assert.deepEqual(Object.keys(obj).sort(),[...keys].sort()),
     privateDashboardBInt_:(n,min)=>assert(Number.isSafeInteger(n)&&n>=min),
   });

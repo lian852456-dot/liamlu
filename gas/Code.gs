@@ -10024,7 +10024,7 @@ function privateDashboardCreateGasB_(options) {
       const s=matches[0],time=now();
       const battleRead=p.action==='employee_dashboard_read' && p.battleView===true;
       const renewalFeedback=p.action.indexOf('employee_renewal_feedback_')===0;
-      const grants=battleRead || renewalFeedback || p.action==='employee_logout' ? battleGrants(bucket) : null;
+      const grants=battleRead || p.action==='employee_renewal_feedback_read' || p.action==='employee_logout' ? battleGrants(bucket) : null;
       const deadline=grants?battleDeadline(s,grants):s.expiresAt;
       if(s.revoked || time<s.issuedAt || time>=deadline)throw new Error('B_SESSION_DENIED');
       // Logout may invalidate the matching session after an authority change;
@@ -10190,8 +10190,8 @@ function renewalFeedbackRows_(rows) {
 // Called only inside the owner session transaction. One row per store-day;
 // an identical retry returns the stored version even if the first response was lost.
 function renewalFeedbackOperation_(payload,viewer) {
-  const allStores=TradeinPerformanceCore.STORES.map(function(s){return {code:s[0],name:s[1]};});
-  const home=allStores.find(function(s){return s.name===TradeinPerformanceCore.storeName(viewer.store);})?.code||'';
+  const allStores=ReadonlyDashboardCore.STORES.map(function(s){return {code:s.id,name:s.short};});
+  const home=allStores.find(function(s){return s.name===viewer.store;})?.code||'';
   const stores=viewer.supervisor?allStores:allStores.filter(function(s){return s.code===home;});
   const save=payload.action==='employee_renewal_feedback_save';
   const day=payload.day, requested=payload.store;
