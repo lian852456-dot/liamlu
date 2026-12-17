@@ -11,7 +11,7 @@
   const RETRYABLE_PRIVATE_ACTIONS = new Set(['private_access', 'kpicalc_access']);
   const DEFAULT_RETRY_DELAYS_MS = [2000, 5000];
   const KPI_BATTLE_CORE_KEYS = { a999: 'AQ V+D 999 (含)以上', a1399: 'AQ V+D 1399 (含)以上', haosu: '好速案銷售點數', r1399: 'RT V+D 1399 (含)以上' };
-  const KPI_BATTLE_PERSONAL_KEYS = { A999: 'AQ V+D 999 (含)以上', A1399: 'AQ V+D 1399 (含)以上', '好速': '好速案銷售點數', R1399: 'RT V+D 1399 (含)以上', R999: 'RT V+D 999 (含)以上', RT: 'RT上線點數', '特維': '特殊維繫用戶續約數', '配件': '配件及其他營收', '包膜': '包膜與保貼營收' };
+  const KPI_BATTLE_PERSONAL_KEYS = { A999: 'AQ V+D 999 (含)以上', A1399: 'AQ V+D 1399 (含)以上', '好速': '好速案銷售點數', R1399: 'RT V+D 1399 (含)以上', R999: 'RT V+D 999 (含)以上', RT: 'RT上線點數', '特維': '特殊維繫用戶續約數', '配件': '配件及其他營收', '包膜': '包膜與保貼營收', AQ: 'TTL AQ上線點數' };
   // Display grouping from the approved Y26/11 KPI weight chart. These keys
   // only order the existing source fields; they never alter values or weights.
   const KPI_DETAIL_GROUPS = Object.freeze([
@@ -410,6 +410,18 @@
     if (number > 0) return `<span class="kpi-dod up">DOD ↑ ${number}名</span>`;
     if (number < 0) return `<span class="kpi-dod down">DOD ↓ ${Math.abs(number)}名</span>`;
     return '<span class="kpi-dod">DOD 持平</span>';
+  }
+
+  // Local rank is a separate presentation aid, never a substitute for company rank.
+  // Compute on the entire loaded district roster before any store/role filter.
+  function kpiBattleDistrictPersonalRanks(people) {
+    const known = people.map(row => row.overall_rate)
+      .filter(value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value)))
+      .map(Number).sort((a, b) => b - a);
+    const byRate = new Map();
+    known.forEach((rate, index) => { if (!byRate.has(rate)) byRate.set(rate, index + 1); });
+    return people.map(row => ({ ...row, district_rank: row.overall_rate == null || String(row.overall_rate).trim() === ''
+      ? null : byRate.get(Number(row.overall_rate)) ?? null }));
   }
 
   function kpiBattleRate(value, dod) {
@@ -834,7 +846,7 @@
     }
 
     function renderPersonal() {
-      const people = state.data.personal || [];
+      const people = kpiBattleDistrictPersonalRanks(state.data.personal || []);
       const storeOptions = [...new Set(people.map(row => row.store))];
       const roleOptions = [...new Set(people.map(row => row.category))];
       const store = doc.getElementById('kpiBattlePersonalStore')?.value || 'all';
@@ -848,7 +860,7 @@
         const insurance = row.insurance_attach_rate == null ? kpiPendingCell()
           : `<span class="kpi-rate rate-only">${formatPercent(row.insurance_attach_rate)}</span><span class="kpi-sub">個人搭售率</span>`;
         const values = [row.name, kpiBattleRate(row.overall_rate, row.overall_rate_dod),
-          `${row.rank ?? kpiPendingCell()}${kpiBattleRankDod(row.rank_dod)}`, kpiBattleAwardCell(row), insurance,
+          `${row.rank ?? kpiPendingCell()}${kpiBattleRankDod(row.rank_dod)}${row.rank == null && row.district_rank != null ? `<span class="kpi-sub">區內第 ${row.district_rank} 名</span>` : ''}`, kpiBattleAwardCell(row), insurance,
           displayStoreName(row.store), row.role || '—', ...metrics.map(metric => kpiBattleMetricCell(row.metrics?.[metric], false, compact))];
         const cells = values.map((value, index) => {
           const label = compact ? `<span class="personal-kpi-label" hidden aria-hidden="true">${columns[index]}</span>` : '';
@@ -860,7 +872,7 @@
         <div class="card personal-kpi-filter"><div class="kpi-battle-filter">
           <label>店點<select id="kpiBattlePersonalStore"><option value="all">全部店點</option>${storeOptions.map(value => `<option value="${value}" ${value === store ? 'selected' : ''}>${displayStoreName(value)}</option>`).join('')}</select></label>
           <label>職類<select id="kpiBattlePersonalRole"><option value="all">全部職類</option>${roleOptions.map(value => `<option value="${value}" ${value === role ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
-          <span class="kpi-battle-note">共 ${rows.length} 人｜姓名已遮罩</span>
+          <span class="kpi-battle-note">共 ${rows.length} 人｜姓名已遮罩${people.some(row => row.rank == null) ? '｜公司排名缺值時另列區內排名（依當期總達成率）' : ''}</span>
           ${win.BattleHtmlExport?.buildPersonal&&win.OfflineHtml?'<button type="button" data-battle-html-export="personal"'+(state.loading?' disabled':'')+'>一鍵匯出個績 HTML</button>':''}
         </div></div>
         <div class="card personal-kpi-card"${compact ? '' : ' style="padding:14px 10px;"'}><div class="table-wrap"><table class="personal-kpi-table" role="table" aria-label="個績排名">
@@ -1099,6 +1111,7 @@
     resolveGasUrl,
     kpicalcMetric,
     kpicalcToKpiBattleView,
+    kpiBattleDistrictPersonalRanks,
     kpiBattleSupplementIsCurrent,
     mergeKpiBattleSupplement,
     kpiBattleSourceMetadata,
