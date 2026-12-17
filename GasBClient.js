@@ -71,7 +71,7 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       if(expected!==generation)throw new Error('B_CONTEXT_CHANGED');
       if(controller.signal.aborted)throw new Error('B_TIMEOUT');
       if(!value || Array.isArray(value) || typeof value.status!=='string')throw new Error('B_RESPONSE_INVALID');
-      if(value.status!=='ok')throw new Error('B_AUTH_DENIED');
+      if(value.status!=='ok')throw new Error(value.code==='RENEWAL_VERSION_CONFLICT'?'RENEWAL_VERSION_CONFLICT':'B_AUTH_DENIED');
       if(Array.isArray(value.serverTiming)&&value.serverTiming.length<=40){for(const row of value.serverTiming){
         if(row && /^(lockWait|flush|rosterLookup|privateDrive|kpiLocate|strictNative|resultValidation|kpiBlob|request)$/.test(row.name) &&
           Number.isFinite(row.ms)&&row.ms>=0&&row.ms<600000)try{options.onServerTiming?.({action:payload.action,name:row.name,ms:row.ms});}catch{}
@@ -187,6 +187,10 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       if(result.schema!=='city-employee-handoff/v1' || result.challengeId!==challenge.challengeId || !/^CH1_[a-f0-9]{64}$/.test(result.code) ||
         !Number.isSafeInteger(result.expiresAt) || result.expiresAt<=now() || result.expiresAt>now()+120000)throw Error('CITY_HANDOFF_INVALID');
       return {schema:result.schema,challengeId:result.challengeId,code:result.code,expiresAt:Math.min(result.expiresAt,now()+challenge.expiresAt-cityNow())};
+    },
+    renewalFeedback(mode, data) {
+      if(!['read','save'].includes(mode))throw new Error('B_AUTH_DENIED');
+      return protectedPost('employee_renewal_feedback_'+mode,data);
     },
     interimInsuranceRead:dataDate=>protectedPost('employee_interim_insurance_read',{dataDate}),
     validate:()=>protectedPost('employee_session'),

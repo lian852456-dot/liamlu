@@ -9777,6 +9777,8 @@ function privateDashboardBPayload_(input) {
     employee_session:['action','deviceId','token'],employee_logout:['action','deviceId','token'],
     employee_private_read:['action','deviceId','token'],employee_kpi_read:['action','deviceId','token'],
     employee_tradein_transactions_read:['action','deviceId','token','month'],
+    employee_renewal_feedback_read:['action','deviceId','token','day','store'],
+    employee_renewal_feedback_save:['action','deviceId','token','day','store','version','rows'],
     employee_tradein_sharing_list:['action','deviceId','token','month'],
     employee_tradein_sharing_detail:['action','deviceId','token','month','id'],
     employee_tradein_sharing_save:['action','deviceId','token','month','id','version','type','scenario','approach','outcome','image'],
@@ -10021,7 +10023,8 @@ function privateDashboardCreateGasB_(options) {
       if(matches.length!==1 || matches[0].device!==device)throw new Error('B_SESSION_DENIED');
       const s=matches[0],time=now();
       const battleRead=p.action==='employee_dashboard_read' && p.battleView===true;
-      const grants=battleRead || p.action==='employee_logout' ? battleGrants(bucket) : null;
+      const renewalFeedback=p.action.indexOf('employee_renewal_feedback_')===0;
+      const grants=battleRead || p.action==='employee_renewal_feedback_read' || p.action==='employee_logout' ? battleGrants(bucket) : null;
       const deadline=grants?battleDeadline(s,grants):s.expiresAt;
       if(s.revoked || time<s.issuedAt || time>=deadline)throw new Error('B_SESSION_DENIED');
       // Logout may invalidate the matching session after an authority change;
@@ -10081,6 +10084,11 @@ function privateDashboardCreateGasB_(options) {
             supervisor:privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導'});
           if(now()>=s.expiresAt || now()>=config.authority.validUntil)throw new Error('B_SESSION_DENIED');
           return result;
+        }
+        if(renewalFeedback) {
+          const user=privateDashboardUserByEmployeeId(s.employee).user;
+          if(!user || user.status!=='active' || now()>=deadline || now()>=config.authority.validUntil)throw Error('B_ELIGIBILITY_DENIED');
+          return renewalFeedbackOperation_(p,{store:profile.store,supervisor:privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導'});
         }
         if(p.action==='employee_tradein_transactions_read') {
           const viewer=tradeinPerformanceTransactionsViewer_(s.employee);
@@ -10155,15 +10163,96 @@ function privateDashboardCreateGasB_(options) {
       return p.action.indexOf('employee_admin_')===0?adminOperation(p):p.action==='employee_status'?status():p.action==='employee_login'?login(p):['employee_phone_resume','employee_phone_forget'].indexOf(p.action)>=0?phoneOperation(p):sessionOperation(p);
     } catch (error) {
       const code=String(error.message||'');
-      return {status:'error',code:['SHARE_VERSION_CONFLICT','SHARE_CAPACITY','SHARE_IMAGE_INVALID','SHARE_INPUT_INVALID'].includes(code)?code:'B_AUTH_DENIED'};
+      return {status:'error',code:['SHARE_VERSION_CONFLICT','SHARE_CAPACITY','SHARE_IMAGE_INVALID','SHARE_INPUT_INVALID','RENEWAL_VERSION_CONFLICT'].includes(code)?code:'B_AUTH_DENIED'};
     }
   }
   return Object.freeze({handle:handle});
 }
 
-// Larger bodies are allowed only for a bounded, authenticated sharing image.
+const RENEWAL_FEEDBACK_SHEET_='續約未締結原因回填';
+const RENEWAL_FEEDBACK_HEADERS_=['資料日期','門市代碼','版本','原因明細JSON'];
+const RENEWAL_FEEDBACK_REASONS_=['月租或總費用','購機預算','用量或網路需求','機型／庫存不符','續約資格或合約限制','需考慮／等家人決定','暫無續約意願','已考慮其他業者','其他'];
+
+function renewalFeedbackRows_(rows) {
+  if(!Array.isArray(rows)||rows.length>120)throw Error('B_REQUEST_INVALID');
+  const validateText=function(text,max) {
+    if(typeof text!=='string'||text.length>max||/[\u0000-\u001f\u007f]/.test(text)||/09\d{8}/.test(text.replace(/[\s-]/g,'')))throw Error('B_REQUEST_INVALID');
+    return text.trim();
+  };
+  return rows.map(function(row) {
+    privateDashboardBShape_(row,['plan','reason','note']);
+    const plan=validateText(row.plan,500),note=validateText(row.note,180);
+    if(!RENEWAL_FEEDBACK_REASONS_.includes(row.reason)||(row.reason==='其他'&&!note))throw Error('B_REQUEST_INVALID');
+    return {plan:plan,reason:row.reason,note:note};
+  });
+}
+
+// Called only inside the owner session transaction. One row per store-day;
+// an identical retry returns the stored version even if the first response was lost.
+function renewalFeedbackOperation_(payload,viewer) {
+  const allStores=ReadonlyDashboardCore.STORES.map(function(s){return {code:s.id,name:s.short};});
+  const home=allStores.find(function(s){return s.name===viewer.store;})?.code||'';
+  const stores=viewer.supervisor?allStores:allStores.filter(function(s){return s.code===home;});
+  const save=payload.action==='employee_renewal_feedback_save';
+  const day=payload.day, requested=payload.store;
+  if(typeof day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
+     new Date(day).toISOString().slice(0,10)!==day||day>Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd')||
+     typeof requested!=='string'||!stores.length)throw Error('B_REQUEST_INVALID');
+  const store=requested==='*'||(!requested&&!home)?'':requested||home;
+  if((!store&&(!viewer.supervisor||save))||(store&&!stores.some(function(s){return s.code===store;})))throw Error('B_ELIGIBILITY_DENIED');
+  const allowed=store?[store]:stores.map(function(s){return s.code;});
+  let rows,encoded;
+  if(save){
+    privateDashboardBInt_(payload.version,0);
+    rows=renewalFeedbackRows_(payload.rows);encoded=JSON.stringify(rows);
+    if(encoded.length>45000)throw Error('B_REQUEST_INVALID');
+  }
+  const book=SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet=book.getSheetByName(RENEWAL_FEEDBACK_SHEET_);
+  if(!sheet&&save){
+    sheet=book.insertSheet(RENEWAL_FEEDBACK_SHEET_);
+    sheet.getRange(1,1,1,RENEWAL_FEEDBACK_HEADERS_.length).setValues([RENEWAL_FEEDBACK_HEADERS_]);
+  }
+  const byKey=new Map();
+  if(sheet){
+    if(sheet.getRange(1,1,1,4).getValues()[0].join('|')!==RENEWAL_FEEDBACK_HEADERS_.join('|'))throw Error('B_STATE_INVALID');
+    const size=sheet.getLastRow()-1;
+    if(size>0){
+      const matches=sheet.getRange(2,1,size,1).createTextFinder('^'+day.slice(0,7)+'-').useRegularExpression(true).findAll();
+      for(const found of matches){
+        const index=found.getRow(), record=sheet.getRange(index,1,1,4).getValues()[0];
+        const [date,code,version,data]=record;
+        if(!allowed.includes(code))continue;
+        const key=date+'|'+code;
+        if(byKey.has(key)||!Number.isSafeInteger(version)||version<1||typeof data!=='string')throw Error('B_STATE_INVALID');
+        byKey.set(key,{date:date,store:code,version:version,rows:renewalFeedbackRows_(JSON.parse(data)),index:index});
+      }
+    }
+  }
+  if(save){
+    const key=day+'|'+store, current=byKey.get(key);
+    const version=current?.version||0;
+    if(!current||JSON.stringify(current.rows)!==encoded){
+      if(version!==payload.version)throw Error('RENEWAL_VERSION_CONFLICT');
+      const index=current?.index||sheet.getLastRow()+1;
+      if(index>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),100);
+      sheet.getRange(index,1).setNumberFormat('@');
+      sheet.getRange(index,1,1,4).setValues([[day,store,version+1,encoded]]);
+      byKey.set(key,{date:day,store:store,version:version+1,rows:rows,index:index});
+    }
+  }
+  const batches=[...byKey.values()].map(function(b){return {date:b.date,store:b.store,version:b.version,rows:b.rows};});
+  return {status:'ok',schema:'renewal-feedback/v1',day:day,store:store,home:home,supervisor:viewer.supervisor,stores:stores,batches:batches};
+}
+
+// Bound request bodies before running the authenticated operation.
 function privateDashboardBRequestLimit_(text) {
-  try {return JSON.parse(text).action==='employee_tradein_sharing_save'?1120000:16384;}catch(_){return 16384;}
+  try {
+    const action=JSON.parse(text).action;
+    if(action==='employee_tradein_sharing_save')return 1120000;
+    if(action==='employee_renewal_feedback_save')return 100000;
+  }catch(_){}
+  return 16384;
 }
 
 function privateDashboardGasBMaybePost_(event) {

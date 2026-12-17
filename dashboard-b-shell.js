@@ -386,7 +386,12 @@ function mount(){if(!host || panel || !DASHBOARD_B_CLIENT_ENABLED_)return;
  if(host.startWithLegacy && !currentProof())showLegacyAccess();
  else void resume();
 }
-scope.DashboardB=Object.freeze({configure,active:()=>active,refresh,answerHomeQuestion,context:()=>epoch,metrics:()=>timings.map(row=>({...row})),recordTab:(name,ms)=>timing('tab:'+name,ms),leaveForA:async()=>{if(!DASHBOARD_B_CLIENT_ENABLED_)return;if(active || checking || loading)await logout('已返回原員編通道。');else{epoch++;client?.clear();}},clear:()=>wipe()});
+function renewalFeedback(mode,data) {
+ if(!host?.conversionReport || !active || !confirmed || !localSessionValid())return Promise.reject(Error('B_AUTH_DENIED'));
+ if(mode==='save' && currentProof()?.expiresAt<=Date.now())return Promise.reject(Error('RENEWAL_LOGIN_EXPIRED'));
+ return client.renewalFeedback(mode,data);
+}
+scope.DashboardB=Object.freeze({configure,renewalFeedback,active:()=>active,refresh,answerHomeQuestion,context:()=>epoch,metrics:()=>timings.map(row=>({...row})),recordTab:(name,ms)=>timing('tab:'+name,ms),leaveForA:async()=>{if(!DASHBOARD_B_CLIENT_ENABLED_)return;if(active || checking || loading)await logout('已返回原員編通道。');else{epoch++;client?.clear();}},clear:()=>wipe()});
 if(pendingHost)configure(pendingHost);
 document.addEventListener('DOMContentLoaded',()=>{ready=true;mount();},{once:true});
 })(window);

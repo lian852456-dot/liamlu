@@ -75,3 +75,38 @@ test('explicit store-month totals provide exact monthly scope, never weekly poin
   assert.equal(m.comparisons[0].wow.a,null);assert.equal(m.series.length,0);
   assert(m.daily.every(d=>!d.total));
 });
+
+test('actual trend filters calendar months and preserves the three weighted rates',()=>{
+  const roster=[store(id,A),store('DNB90002',B),store('DNB90003','北一二C'),store('DNB90004','北一二D')];
+  const oct=batch('2026-10-01',31,roster,()=>[1,10]);
+  const nov=batch('2026-11-01',8,roster,i=>i===1?[6,10]:[4,10]);
+  nov.office={...batch(nov.period_start,8,[store('DNB91000','北一一A')],()=>[44,100]),name:'北一處'};
+  const history=T.apply(new Map(),[oct,nov]);
+  const actual=R.actualTrend(history,nov.period_start,nov.cutoff,B);
+  assert.equal(actual.series[0].period.start,'2026-11-01');
+  assert.equal(actual.series[0].values[B].rt.rate,.6);
+  assert.equal(actual.series[0].department.rt.rate,.45);
+  assert.equal(actual.series[0].office.rt.rate,.44);
+  assert.equal(actual.basis.rt_rate,.44);
+  assert.equal(R.actualTrend(history,'all',nov.cutoff,B).series[0].period.start,oct.period_start);
+  assert.deepEqual(R.actualTrend(history,'2026-12-01',nov.cutoff,B).series,[]);
+  const missing=R.actualTrend(T.apply(new Map(),[batch(nov.period_start,8,[roster[1]],()=>[6,10])]),nov.period_start,nov.cutoff,B);
+  assert.equal(missing.series[0].department.rt.rate,null);
+});
+
+test('plan rankings use an exact snapshot, include all matching district stores, and omit unnamed plans',()=>{
+  const roster=[store(id,B),store('DNB90002',B)];
+  const start='2026-11-01';
+  const details=(days,plans)=>({schema:'north12-renewal-detail/v1',period_start:start,cutoff:T.shift(start,days-1),
+    tiers:[],observation:[],plans,coverage:{tiers:false,observation:false,plans:true}});
+  const plans=[{store:id,plan:'1399 購機',unrenewed:3},{store:roster[1].id,plan:'1399 購機',unrenewed:2},
+    {store:roster[1].id,plan:'999 門號',unrenewed:1},{store:id,plan:'方案描述未提供',unrenewed:1}];
+  const first=batch(start,3,roster,()=>[1,2],details(3,plans));
+  const later=batch(start,5,roster,()=>[1,2],details(5,[]));
+  const history=T.apply(new Map(),[first,later]);
+  const district=R.build(history,first.cutoff,B);
+  assert.deepEqual(district.plans,[['1399 購機',5],['999 門號',1]]);
+  assert.equal(district.planTotal,7);
+  assert.deepEqual(R.build(history,first.cutoff,id).plans,[['1399 購機',3]]);
+  assert.equal(R.build(history,T.shift(start,1),B).planStoreCount,0);
+});
