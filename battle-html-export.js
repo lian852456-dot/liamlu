@@ -340,7 +340,7 @@
     const performance=table(['姓名','店點','職類','總達成率','KPI 排名','保險搭售率'],people.map(r=>[
       r.name,storeName(r),r.role||r.category||'—',
       cell(pct(r.overall_rate),rateChange(r.overall_rate_dod),reportRate(r.overall_rate).tone),
-      cell(n(r.rank),reportChange(r.rank_dod,' 名')),pct(r.insurance_attach_rate)
+      cell(n(r.rank),r.rank==null&&r.district_rank!=null?'區內第 '+r.district_rank+' 名（非公司排名）':reportChange(r.rank_dod,' 名')),pct(r.insurance_attach_rate)
     ]));
     const awards=table(['姓名','店點','實際獎金','推估獎金','台獎排名','領獎資格'],people.map(r=>[
       r.name,storeName(r),money(r.phone_award_actual),money(r.phone_award_projected),n(r.phone_award_rank),eligibility(r.phone_award_eligible)
@@ -354,7 +354,7 @@
 
   function buildPersonal(data,{store='all',role='all'}={}){
     if(!Array.isArray(data?.personal))throw Error('個績來源尚未核對');
-    const people=orderedPeople(data.personal.filter(r=>(store==='all'||r.store===store)&&(role==='all'||r.category===role)));
+    const people=orderedPeople(K.kpiBattleDistrictPersonalRanks(data.personal).filter(r=>(store==='all'||r.store===store)&&(role==='all'||r.category===role)));
     const filters=[['店點範圍',store==='all'?'全部店點':storeName({store})],['職類篩選',role==='all'?'全部職類':role]];
     const scope=['北一二B',store==='all'?'':filters[0][1],role==='all'?'':role].filter(Boolean).join(' ｜ ');
     const ranked=people.filter(r=>numeric(r.rank)).length;

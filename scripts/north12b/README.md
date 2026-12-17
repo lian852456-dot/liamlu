@@ -29,3 +29,13 @@ The newly added MyVideo/KKBOX contract count is disabled per the user's 2026-10-
 
 Regression: `node --test tests/north12b-dod.test.mjs`. The source-to-artifact run must also be verified against the actual daily source, including a missing-prior case, zero values, missing store rows, closure reconciliation and CJK visuals.
 The optional `--vk-source` parser remains available for future explicit reactivation; it is unused by the active morning summary and its manifest.
+
+### 個績缺欄位修復（同次來源驗證）
+
+`python scripts/north12b/repair_personal_kpi_fields.py --source /private/1217.xlsx` 僅輸出九店、人員數與十個主要個績指標的覆蓋統計（不輸出人名、員編或個績值）。
+
+若已依正式授權流程取得目前 `kpicalc_access` 的 JSON 讀回，可另加
+`--protected /private/current-kpicalc.json --output /private/candidate-kpicalc.json` 產出候選。
+必須同一來源檔、截止日、SHA-256、九店、員編與個人總達成率全部相符；只回填確實缺漏的個人指標，不覆蓋有效值、不借用店績、不以 RT 上線件數代替 RT 點數。未具正式來源證據時停止。原始來源及候選檔均不得提交至 Git。
+
+若來源只有「上線數KPI_個人達成率_店點」，公司個人排名並未提供；不得沿用前日排名。網站的區內排名依當期總達成率，在篩選前計算，與公司排名分開。候選只供既有授權的 KPI 發布流程使用；正式發布後必須驗證私有讀回、九店全員欄位及其他 component 不變。

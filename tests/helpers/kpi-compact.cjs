@@ -77,8 +77,8 @@ test('personal ranking fits all metrics without horizontal scrolling and preserv
  await expect(first).toContainText('42.0%');
  await expect(first.locator('td').nth(7).locator('.kpi-rate')).toHaveText('250.0%');
  await expect(first.locator('td').nth(14)).toContainText('月目標 23456.78');
- await expect(first.locator('td').last()).toContainText('尚未有資料');
- await expect(first.locator('td').last()).toContainText('實績 0');
+ await expect(first.locator('td').nth(15)).toContainText('尚未有資料');
+ await expect(first.locator('td').nth(15)).toContainText('實績 0');
  await expect(rows.last()).toContainText('尚未有資料');
  for (const width of [1536, 1280, 1024, 390, 320]) {
   await page.setViewportSize({width, height:844});

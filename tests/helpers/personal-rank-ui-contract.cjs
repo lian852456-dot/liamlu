@@ -22,7 +22,7 @@ module.exports=({test,expect})=>{
       },mode);
       const row=page.locator('#kpiBattleContent tbody tr').first();
       await expect(row.locator('td').nth(1)).toContainText('125.0%');
-      await expect(row.locator('td').nth(2)).toHaveText(mode==='verified'?'17':'尚未有資料');
+      await expect(row.locator('td').nth(2)).toHaveText(mode==='verified'?'17':'尚未有資料區內第 1 名');
       expect(requests).toEqual([]);
       if(mode==='verified')await page.screenshot({path:info.outputPath(`SYNTHETIC-rank-${width}.png`),fullPage:true});
     });
