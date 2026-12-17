@@ -11,3 +11,12 @@ a{color:#79421d;font-weight:650}#status{white-space:pre-line;border-left:3px sol
 body.compact main{padding:2px}body.compact header,body.compact #full,body.compact #back{display:none}body.embedded #back{display:none}
 #sourceBody .notes{overflow-wrap:anywhere}
 @media(max-width:650px){main{padding:8px}header{gap:9px}.brand{width:76px}section{padding:9px}.filters label{min-width:100px}.plot{min-width:510px}.chart-scroll{overflow:auto}th,td{padding:4px 6px}.kpis{grid-template-columns:1fr 1fr}}
+
+.plan-analysis td:nth-child(5),.plan-analysis td:nth-child(6){text-align:left;white-space:normal;min-width:145px}
+.plan-analysis td:nth-child(6){min-width:240px}
+#renewalFeedback .chartbar{margin:8px 0}
+#feedbackRows{display:grid;gap:8px;margin:10px 0}
+.feedback-row{display:grid;grid-template-columns:2fr 1.6fr 2fr auto;gap:8px;align-items:end;padding:8px;background:#f6f7f8;border-radius:6px}
+.feedback-row label{min-width:0;font-weight:650}
+.feedback-row input,.feedback-row select{display:block;width:100%;margin-top:2px}
+@media(max-width:680px){.feedback-row{grid-template-columns:1fr 1fr}.feedback-row label:last-of-type{grid-column:1/-1}}

@@ -20,14 +20,29 @@
     .then(({openLocalReport,verifiedBattleProof})=>openLocalReport('conversion',()=>verifiedBattleProof('panel-conversion')))
     .catch(()=>null) : null;
   let history=new Map(),sessionBatch='',model=null,scope=T.ALL,generation=0,packet=null,compact=false;
-  let options={ch:'rt',base:'office',kind:'level',period:'wow',heatMetric:'rate',tierSource:'store',threshold:30};
+  let options={ch:'rt',base:'office',kind:'actual',period:'wow',heatMetric:'rate',tierSource:'store',threshold:30};
+  let trendMonth=T.first(T.taipeiDay()),feedback=null;
+  function trendData(m){
+    const region=battleRegion||m.comparisons[0].region||(C.REGIONS.includes(m.scope)?m.scope:'北一二B');
+    return R.actualTrend(history,trendMonth,m.end,region);
+  }
+  function drawPlans(){
+    if(!model)return;
+    $('plansBody').innerHTML=V.plans(model,feedback?.rows(model)||[]);
+    feedback?.report(model,history);
+  }
   const option=(v,label=v)=>'<option value="'+esc(v)+'">'+esc(label)+'</option>';
   const parts=()=>[...history.values()].filter(p=>p.region!==T.OFFICE&&(!battleRegion||p.region===battleRegion));
   function populate(){
     const active=parts(),latest=active.map(p=>p.cutoff).sort().at(-1);
     const months=T.unique(active.map(p=>p.period_start)).sort().reverse();
     $('month').innerHTML=months.map(m=>option(m,m.slice(0,7))).join('');
-    $('month').value=T.first(latest);changeMonth();
+    $('month').value=T.first(latest);
+    const trendMonths=T.unique([T.first(T.taipeiDay()),...months]).sort().reverse();
+    $('trendMonth').innerHTML=trendMonths.map(m=>option(m,m.slice(0,7))).join('')+option('all','全部');
+    if(!trendMonths.includes(trendMonth)&&trendMonth!=='all')trendMonth=trendMonths[0];
+    $('trendMonth').value=trendMonth;
+    changeMonth();
   }
   function changeMonth(){
     const m=$('month').value,inputs=parts().filter(p=>p.period_start===m),end=inputs.map(p=>p.cutoff).sort().at(-1);
@@ -54,11 +69,12 @@
     if(!model)return;
     $('view').hidden=false;
     const m=model;
+    $('trendMonth').disabled=!!packet||options.kind!=='actual';
     $('base').options[0].textContent=m.office?m.office.name+'（處級）':'處級基準未提供';
     const [overview,summary]=V.summary(m,options.ch);$('overview').innerHTML=overview;$('summary').innerHTML=summary;
-    const [legend,chart]=V.trend(m,options);$('legend').innerHTML=legend;$('chart').innerHTML=chart;
+    const [legend,chart]=V.trend(packet?m:{...m,actualTrend:trendData(m)},options);$('legend').innerHTML=legend;$('chart').innerHTML=chart;
     $('comparison').innerHTML=V.comparison(m,options);$('tierBody').innerHTML=V.tier(m,options);
-    $('advice').innerHTML=V.advice(m,options);
+    $('advice').innerHTML=V.advice(m,options);drawPlans();
     const ledger=m.sources.map(s=>[s.region,s.name,s.start+' ～ '+s.end,s.stores.length+' 店・'+s.grain,s.hash]);
     $('sourceBody').innerHTML=V.table(['區域','來源檔名','有效期間','涵蓋','SHA-256'],ledger)+
       V.p((m.provenance||[]).join(' ／ '))+V.p('有效批次 '+sessionBatch+'。期間比較使用 '+m.historicalSources.join('、')+'。')+
@@ -75,6 +91,7 @@
     if(id==='threshold'&&(!Number.isSafeInteger(+val)||+val<1||+val>100000)){$(id).value=options.threshold;return;}
     options[key]=id==='threshold'?+val:val;draw();
   };
+  $('trendMonth').onchange=()=>{trendMonth=$('trendMonth').value;draw();};
   $('month').onchange=changeMonth;
   $('region').onchange=()=>{
     if(packet){scope=$('region').value;configureOfflineStores();refresh();return;}
@@ -97,6 +114,9 @@
     if(value.entry==='kpi-b')labelBattleReport();
     packet=value;scope=packet.models[0].scope;model=packet.models[0];options={...options,...packet.options};sessionBatch=packet.batch;
     $('month').innerHTML=option(model.month,model.month.slice(0,7));$('month').disabled=true;
+    trendMonth=value.trendMonth||model.month;
+    $('trendMonth').innerHTML=option(trendMonth,trendMonth==='all'?'全部':trendMonth.slice(0,7));
+    $('trendMonth').disabled=true;
     $('end').value=model.end;$('end').disabled=true;
     $('monthMode').value=model.whole?'whole':'same';$('monthMode').disabled=true;
     const regions=T.unique(packet.models.map(m=>m.comparisons[0].region||m.scope));
@@ -133,7 +153,7 @@
   }
   function resetImport(status) {
     history=new Map();sessionBatch='';model=null;$('view').hidden=true;$('export').disabled=true;
-    for(const id of ['overview','summary','sourceBody','chart','comparison','tierBody','advice','legend','region','store','month'])$(id).replaceChildren();
+    for(const id of ['overview','summary','sourceBody','chart','comparison','tierBody','plansBody','advice','legend','region','store','month'])$(id).replaceChildren();
     document.body.classList.remove('import-error');$('status').textContent=status;
   }
   async function restoreImport() {
@@ -214,13 +234,17 @@
     if(!model||!isCurrent(generation))return;
     try{
       const models=[model,...model.comparisons.filter(r=>r.id!==model.scope&&r.summary.stores).map(r=>R.build(history,model.end,r.id,model.whole))];
-      const value={schema:'north12-trend-snapshot/v1',entry:battleRegion?'kpi-b':'department',batch:sessionBatch,models,options,sourceOpen:$('source').open};
+      const value={schema:'north12-trend-snapshot/v1',entry:battleRegion?'kpi-b':'department',batch:sessionBatch,models:models.map(m=>({...m,actualTrend:trendData(m)})),options,trendMonth,sourceOpen:$('source').open};
       window.OfflineHtml.download(C.snapshotHtml(value,window.North12OfficerExportAssets),(battleRegion?'KPI戰情_':'北一二部_')+model.label+'_'+model.end+'.html');
     }catch(e){$('status').textContent='匯出失敗：'+e.message;}
   };
   if(offline)loadPacket(JSON.parse(offline.textContent));
   if(legacy){const d=C.validate(JSON.parse(legacy.textContent));history=T.apply(new Map(),[d]);sessionBatch=d.sha256.slice(0,12);populate();}
   if (importSession) {
+    feedback=window.North12RenewalFeedback?.mount({
+      send:(...args)=>window.parent.DashboardB.renewalFeedback(...args),
+      valid:()=>importSession.valid(),change:drawPlans,
+    });
     window.addEventListener('pagehide', event => {
       generation++;
       if (event.persisted) resetImport(initialStatus);

@@ -7,6 +7,36 @@
   'use strict';
   const {ALL,OFFICE,first,last,shift,span,week,months,earlierWeek,unique}=T;
   const tiers=[...'ABCDEF'];
+  function actualTrend(history, month, end, region) {
+    const E=T.engine(history), weeks=new Map();
+    for(const part of history.values()){
+      if(part.region===OFFICE || (month!=='all' && part.period_start!==month))continue;
+      const cutoff=part.period_start===first(end)?end:part.cutoff;
+      for(const {date} of part.records){
+        if(date>cutoff)continue;
+        const monday=T.monday(date);
+        const start=monday<part.period_start?part.period_start:monday;
+        const stop=[shift(monday,6),last(date)].sort()[0];
+        const key=start;
+        const limit=stop<cutoff?stop:cutoff;
+        if(!weeks.has(key)||weeks.get(key).end<limit)weeks.set(key,span(start,limit));
+      }
+    }
+    const latest=[...weeks.values()].sort((a,b)=>b.end.localeCompare(a.end))[0];
+    const basisEnd=month===first(end)?end:latest?.end;
+    const basis=basisEnd?E.read(span(first(basisEnd),basisEnd),OFFICE,false,true):null;
+    return {region, basisDate:basisEnd, basis:basis?.complete?basis.totals:null,
+      officeName:basisEnd?E.pieces(basisEnd,OFFICE)[0]?.name:null,
+      series:[...weeks.values()].sort((a,b)=>a.start.localeCompare(b.start)).map(period=>{
+        const actual=id=>{
+          const a=E.read(period,id);
+          return Object.fromEntries(['aq','rt'].map(ch=>[ch,{rate:a.complete?a.totals[ch+'_rate']:null,days:a.days}]));
+        };
+        const regionRead=E.read(period,region);
+        return {period,partial:period.days<7,incomplete:!regionRead.complete,
+          values:{[region]:actual(region)},department:actual(ALL),office:actual(OFFICE)};
+      })};
+  }
   function build(history,end,scope=ALL,whole=false) {
     const E=T.engine(history),month=first(end),parts=E.pieces(end,ALL),allStores=parts.flatMap(p=>p.stores);
     const current=span(month,end), weekly=week(end), oldWeek=earlierWeek(weekly);
@@ -71,9 +101,16 @@
       longerPriorMonth:p.prior_period?.end?.slice(-2)>p.cutoff.slice(-2),grain:p.monthlyTotals?'月累計':'逐日',coverage:p.coverage,issues:p.issues,officeIssue:p.officeIssue}));
     const observation=C.REGIONS.includes(scope)||scope===ALL?E.pieces(end,scope)
       .map(p=>p.tierSnapshots?.[end]||p).filter(p=>p.cutoff===end).flatMap(p=>p.observation):[];
-    const planMap=new Map();
-    for(const p of E.pieces(end,scope).filter(p=>p.cutoff===end))
-      for(const row of p.plans.filter(r=>selected.some(s=>s.id===r.store)))planMap.set(row.plan,(planMap.get(row.plan)||0)+row.unrenewed);
+    const planMap=new Map(), planStores=new Set();
+    for(const part of E.pieces(end,scope)){
+      const snap=part.cutoff===end?part:part.tierSnapshots?.[end];
+      if(!snap?.coverage.plans || !Array.isArray(snap.plans))continue;
+      for(const store of snap.stores)if(selected.some(s=>s.id===store.id))planStores.add(store.id);
+      for(const row of snap.plans.filter(r=>planStores.has(r.store))){
+        if(row.unrenewed>0)planMap.set(row.plan,(planMap.get(row.plan)||0)+row.unrenewed);
+      }
+    }
+    const planTotal=[...planMap.values()].reduce((sum,n)=>sum+n,0);
     const daily=Array.from({length:current.days},(_,i)=>shift(current.start,i)).map(d=>({date:d,...periodResult(scope,span(d,d))}));
     const present=parts.map(p=>p.region);
     return {scope,label:name(scope),end,month,full,whole:!!(whole&&full),weekly,oldWeek,monthly,oldMonth,
@@ -81,7 +118,8 @@
       office:office?{name:office.name,regions:office.regions,stores:office.stores.length,source:office.source_name,hash:office.sha256,cutoff:office.cutoff}:null,
       provenance:unique([...history.values()].filter(p=>p.period_start<=month && p.cutoff>=(starts.length?shift(starts[0],-7):oldMonth.start) && (scope===ALL||p.region===OFFICE||p.region===scope||p.stores.some(s=>s.id===scope))).flatMap(p=>[p,...Object.values(p.tierSnapshots||{}).filter(s=>s.cutoff===end||s.cutoff===oldMonth.end)].map(s=>s.source_name+' ｜ '+s.period_start+' ～ '+s.cutoff+' ｜ '+s.sha256))),
       historicalSources:unique(comparisons.flatMap(r=>[...r.wow.sources,...r.mom.sources])),
-      plans:[...planMap].sort((a,b)=>b[1]-a[1]).slice(0,5)};
+      planTotal,planStoreCount:planStores.size,planExpectedStores:selected.length,
+      plans:[...planMap].filter(([name])=>name!=='方案描述未提供').sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-TW')).slice(0,5)};
   }
-  return {build};
+  return {build,actualTrend};
 });

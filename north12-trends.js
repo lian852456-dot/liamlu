@@ -7,6 +7,7 @@
   const ALL = '北一二部', OFFICE = '@office', DAY = 86400000;
   const date = n => new Date(n).toISOString().slice(0, 10);
   const shift = (s, days) => date(Date.parse(s) + days * DAY);
+  const taipeiDay = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const first = s => s.slice(0, 7) + '-01';
   const last = s => date(Date.UTC(+s.slice(0,4), +s.slice(5,7), 0));
   const span = (s,e) => ({start:s,end:e,days:1 + (Date.parse(e)-Date.parse(s))/DAY});
@@ -50,7 +51,7 @@
         touched.set(key+part.cutoff,d.sha256);
         const old=next.get(key), snapshots={...old?.tierSnapshots};
         snapshots[part.cutoff]={cutoff:part.cutoff,period_start:part.period_start,region,stores:part.stores,
-          tiers:part.tiers,observation:part.observation,coverage:part.coverage,issues:part.issues,source_name:part.source_name,sha256:part.sha256};
+          tiers:part.tiers,observation:part.observation,plans:part.plans,coverage:part.coverage,issues:part.issues,source_name:part.source_name,sha256:part.sha256};
         const latest=old && old.cutoff>part.cutoff?old:part;
         next.set(key,{...latest,tierSnapshots:snapshots});
       }
@@ -158,5 +159,5 @@
     if(kind==='level')return base===0?null:100*(value/base-1);
     return 100*(value-base);
   }
-  return {ALL,OFFICE,apply,engine,span,shift,first,last,monday,week,earlierWeek,months,changes,gap,unique};
+  return {ALL,OFFICE,taipeiDay,apply,engine,span,shift,first,last,monday,week,earlierWeek,months,changes,gap,unique};
 });

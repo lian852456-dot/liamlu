@@ -176,6 +176,7 @@ function inlineHtml(value,assets,id){
   const json=JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
   const script=code=>'<script>'+code.replace(/<\/script/gi,'<\\/script').replace(/<(script|!--|\/body|\/head)/gi,(_,suffix)=>'\\x3c'+suffix)+'</script>';
   const html=assets.html.replace(/<section id="import-panel">[\s\S]*?<\/section>/,'')
+    .replace(/<section id="renewalFeedback"[\s\S]*?<\/section>/,'')
     .replace(/<script src="[^"]+"><\/script>/g,'')
     .replace(/<link rel="stylesheet"[^>]+>/,()=>'<style>'+assets.css+'</style>')
     .replace('</body>',()=>'<script type="application/json" id="'+id+'">'+json+'</script>'+script(assets.core)+script(assets.ui)+'</body>');
