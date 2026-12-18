@@ -445,6 +445,50 @@
     };
   }
 
+  // 每日表單以店點、檢查日期、表單為一筆；不直接計算 Excel 細項列數。
+  // 月累計採目前匯入快照的最新回填狀態，查看日期決定統計期間。
+  function buildMonthlyDailyProgress(rows, selectedDate, asOfDate) {
+    const date = normalizeDate(selectedDate);
+    const snapshotDate = normalizeDate(asOfDate);
+    if (!date || !snapshotDate) throw new Error('資料日期格式錯誤。');
+    const month = date.slice(0, 7);
+    const start = month + '-01';
+    const end = date < snapshotDate ? date : snapshotDate;
+    const [year, monthNumber] = month.split('-').map(Number);
+    const monthDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+    const days = end < start ? [] : Array.from({ length:Number(end.slice(-2)) }, (_, i) => month + '-' + pad(i + 1));
+    const dailyDefinitions = FORM_DEFINITIONS.filter(form => form.cadence === 'daily');
+    const dailyIds = new Set(dailyDefinitions.map(form => form.id));
+    const indexed = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row || !dailyIds.has(row.formId) || row.date < start || row.date > end || !STORES.includes(row.store)) continue;
+      const key = row.store + '|' + row.date;
+      if (!indexed.has(key)) indexed.set(key, []);
+      indexed.get(key).push(row);
+    }
+    const expected = days.length * dailyDefinitions.length;
+    const stores = STORES.map(store => {
+      let done = 0, pending = 0, missing = 0, unknown = 0;
+      const gaps = [];
+      days.forEach(day => {
+        const dayRows = indexed.get(store + '|' + day) || [];
+        const forms = dailyDefinitions.map(def => summarizeForm(dayRows, def));
+        const incomplete = forms.filter(form => form.status !== 'done');
+        done += forms.length - incomplete.length;
+        pending += incomplete.filter(form => form.status === 'pending').length;
+        missing += incomplete.filter(form => form.status === 'missing').length;
+        unknown += incomplete.filter(form => form.status === 'unknown').length;
+        if (incomplete.length) gaps.push({ date:day, count:incomplete.length, forms:incomplete.map(form => ({ id:form.id, label:form.shortLabel, status:form.status })) });
+      });
+      return { store, expected, done, short:expected - done, pending, missing, unknown, gaps };
+    });
+    const totals = stores.reduce((acc, store) => {
+      for (const field of ['expected','done','short','pending','missing','unknown']) acc[field] += store[field];
+      return acc;
+    }, { expected:0, done:0, short:0, pending:0, missing:0, unknown:0 });
+    return { month, start, end:days.length ? end : '', days:days.length, fullMonthExpected:monthDays * dailyDefinitions.length, stores, totals };
+  }
+
   function buildGroupReminder(model, unknownForms) {
     if (!model || !Array.isArray(model.stores) || !normalizeDate(model.date)) {
       throw new Error('缺少可匯出的日誌儀表板資料。');
@@ -514,6 +558,8 @@
     dueDateFor,
     withDueState,
     buildDashboard,
+    buildMonthlyDailyProgress,
     buildGroupReminder
   };
 });
+
