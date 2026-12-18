@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <title>每日日誌檢查 · 北一二B</title>
-<link rel="stylesheet" href="daily-log-dashboard.css?v=20261124-board-1">
+<link rel="stylesheet" href="daily-log-dashboard.css?v=20261218-month-progress">
 <script src="workbook-reader.js?v=20261128-1"></script>
-<script src="daily-log-core.js?v=20260902-6"></script>
+<script src="daily-log-core.js?v=20261218-month-progress"></script>
 <style>
 .log-toolbar { flex-wrap: wrap; }
 .daily-date-row .compact-field { display:flex; flex-wrap:wrap; align-items:center; }
@@ -120,11 +120,13 @@
             <textarea id="groupReminderText" rows="6" readonly></textarea>
           </div>
         </section>
-        <section class="side-card" aria-labelledby="weekTitle">
+        <section class="side-card" aria-labelledby="monthProgressTitle">
           <header class="side-head">
-            <h2 id="weekTitle">本週進度</h2>
+            <h2 id="monthProgressTitle">整月進度｜每日回填</h2>
+            <span id="monthProgressRange" class="month-range"></span>
           </header>
-          <div id="weekBars" class="week-bars"></div>
+          <div id="monthProgressSummary" class="month-summary" aria-live="polite"></div>
+          <div id="monthProgressBars" class="month-bars"></div>
         </section>
       </aside>
     </div>
@@ -142,7 +144,7 @@
   <div id="detailBody" class="detail-body"></div>
 </dialog>
 
-<script src="daily-log-dashboard.js?v=20261128-reader"></script>
+<script src="daily-log-dashboard.js?v=20261218-month-progress"></script>
 <script>
 document.querySelectorAll('.day-step').forEach(button => {
   button.addEventListener('click', () => {
@@ -156,3 +158,4 @@ document.querySelectorAll('.day-step').forEach(button => {
 </script>
 </body>
 </html>
+

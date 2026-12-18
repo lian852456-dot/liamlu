@@ -295,8 +295,7 @@ function renderExceptions(model) {
 
 function renderSide(model) {
   const gapList = $('gapList');
-  const weekBars = $('weekBars');
-  if (!gapList || !weekBars) return;
+  if (!gapList) return;
   const stores = state.view === 'exceptions' ? model.stores : sortedStores(model.stores, state.view);
   const forms = model.stores[0] && model.stores[0].daily ? model.stores[0].daily : [];
   const groups = forms.map(form => ({
@@ -309,12 +308,32 @@ function renderSide(model) {
   gapList.innerHTML = groups.length
     ? groups.map(group => `<div class="gap-row"><span class="gap-label">${escapeHtml(group.form.shortLabel)}</span><span class="gap-stores">${group.missing.map(store => `<button type="button" data-store="${escapeHtml(store.store)}" data-form="${escapeHtml(group.form.id)}">${escapeHtml(shortStore(store.store))}</button>`).join('')}</span></div>`).join('')
     : '<p class="side-empty">當日已到期項目都完成了。</p>';
-  weekBars.innerHTML = stores.map(store => {
-    const total = store.weekly.length || 0;
-    const done = store.weeklyDone;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    const name = shortStore(store.store);
-    return `<div class="week-row"><span class="week-name">${escapeHtml(name)}</span><span class="bar" role="img" aria-label="${escapeHtml(name)} 每週 ${done}/${total}"><span style="width:${pct}%"></span></span><span class="week-num ${done < total ? 'bad' : 'ok'}">${done}/${total}</span></div>`;
+  renderMonthlyProgress(model.date);
+}
+
+function renderMonthlyProgress(selectedDate) {
+  const progress = Core.buildMonthlyDailyProgress(state.snapshot.rows, selectedDate, state.snapshot.asOfDate);
+  const { totals } = progress;
+  $('monthProgressRange').textContent = progress.end
+    ? progress.start.slice(5).replace('-', '/') + '–' + progress.end.slice(5).replace('-', '/')
+    : progress.month;
+  const panel = $('monthProgressBars');
+  if (!progress.days) {
+    $('monthProgressSummary').textContent = '此月份尚超出資料基準日，暫無可統計期間。';
+    panel.innerHTML = '';
+    return;
+  }
+  const pct = Math.round(totals.done / totals.expected * 100);
+  $('monthProgressSummary').innerHTML = `<div class="month-total"><strong>九店已完成 ${totals.done}/${totals.expected}（${pct}%）</strong><strong class="${totals.short ? 'bad' : 'ok'}">短少 ${totals.short} 筆</strong></div><p>每日四項｜每店整月目標 ${progress.fullMonthExpected} 筆；累計至所選日（不超過基準日）。</p><p>未完成 ${totals.pending}｜缺資料 ${totals.missing}｜待確認 ${totals.unknown}；缺資料不等於未回填。</p>${progress.end === state.snapshot.asOfDate ? '<p>基準日當天可能尚未填寫完畢，以匯入快照為準。</p>' : ''}`;
+  panel.innerHTML = [...progress.stores].sort((a,b) => b.short - a.short || a.store.localeCompare(b.store,'zh')).map(store => {
+    const pct = Math.round(store.done / store.expected * 100);
+    const name = escapeHtml(shortStore(store.store));
+    const gapDates = store.gaps.map(gap => {
+      const detail = gap.forms.map(form => form.label + '（' + statusLabel(form.status) + '）').join('、');
+      const day = Number(gap.date.slice(-2));
+      return `<span class="month-date-chip" title="${escapeHtml(gap.date + ' ' + detail)}">${day}日×${gap.count}</span>`;
+    }).join('');
+    return `<div class="month-row"><div class="month-score"><strong>${name}</strong><span class="bar" role="img" aria-label="${name} 已完成 ${store.done}/${store.expected}"><span style="width:${pct}%"></span></span><span class="month-count">${store.done}/${store.expected}</span><strong class="${store.short ? 'bad' : 'ok'}">${store.short ? '短少 '+store.short+'筆' : '全數完成'}</strong></div>${store.short ? `<div class="month-dates" aria-label="短少日期與筆數">${gapDates}</div><details class="month-gap-detail"><summary>缺漏明細（未完成 ${store.pending}｜缺資料 ${store.missing}｜待確認 ${store.unknown}）</summary><ul>${store.gaps.map(gap => `<li><strong>${escapeHtml(gap.date.slice(5).replace('-', '/'))}</strong>：${gap.forms.map(form => escapeHtml(form.label + '（' + statusLabel(form.status) + '）')).join('、')}</li>`).join('')}</ul></details>` : ''}</div>`;
   }).join('');
 }
 
@@ -432,3 +451,4 @@ if (state.snapshot) {
   $('clearSnapshot').hidden = false;
   renderDashboard();
 }
+
