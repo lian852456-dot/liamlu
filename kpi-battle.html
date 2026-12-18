@@ -361,7 +361,7 @@
   const opPanel = document.getElementById('panel-op-series');
   const focusPanel = document.getElementById('panel-focus-tasks');
   const conversionPanel = document.getElementById('panel-conversion');
-  let battleVerified = false;
+  let battleVerified = false, feedbackHome = '';
   function showPanel(module) {
     const awards = module === 'awards';
     const op = module === 'op' && battleVerified;
@@ -372,7 +372,8 @@
     if (conversion && !conversionPanel.firstChild) {
       const frame = document.createElement('iframe');
       frame.title = '北一二B締結率、來客趨勢與 Tier 洞察';
-      frame.src = 'north12-officer.html?view=kpi-b&v=20261218-register2';
+      frame.dataset.feedbackHome = feedbackHome;
+      frame.src = 'north12-officer.html?view=kpi-b&v=20261218-register3';
       conversionPanel.append(frame);
     }
     focusPanel.hidden = !focus;
@@ -437,6 +438,7 @@
       navigationSelector: '[data-kpi-battle-view]',
       clear(note) {
         battleVerified = false;
+        feedbackHome = "";
         conversionPanel.replaceChildren();
         opPanel.replaceChildren();
         focusPanel.replaceChildren();
@@ -450,6 +452,7 @@
       },
       accept(bundle) {
         kpiController.acceptB(bundle);
+        feedbackHome = bundle.kpiResult?.profile?.store || '';
         battleVerified = true;
         if (['#op','#focus-tasks','#conversion'].includes(location.hash)) showPanel(location.hash.slice(1));
       },

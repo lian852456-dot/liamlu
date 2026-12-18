@@ -58,22 +58,7 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
   const act=setup(),viewer={supervisor:true},store='DNB10440';
   const old={plan:'4G',reason:'購機預算',note:'考慮中'};
   act('save',viewer,{store,version:0,rows:[old]});
-  class Element{
-    children=[];value='';validity={valid:true};
-    append(...items){this.children.push(...items);items.filter(x=>typeof x==='object').forEach(x=>x.parentElement=this);}
-    replaceChildren(...items){this.children=items;}
-    get lastElementChild(){return this.children.at(-1);}
-    querySelector(){return this;}
-    focus(){} setAttribute(){} click(){}
-  }
-  const elements={},get=id=>elements[id]??=new Element();
-  let blob;
-  const ctx=vm.createContext({
-    document:{getElementById:get,createElement:()=>new Element()},Option:Element,
-    North12Trends:{taipeiDay:()=> '2026-12-17',first:()=>''},
-    URL:{createObjectURL:b=>{blob=b;}},Blob,setTimeout:()=>{},
-  });
-  vm.runInContext(fs.readFileSync('north12-renewal-feedback.js','utf8'),ctx);
+  const {ctx,get,download}=fixture('北一二B');
   let offline=false,reads=0;
   ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:(mode,data)=>{
     if(mode==='read')reads++;
@@ -105,7 +90,7 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
   assert.deepEqual(inputs().map(el=>el.value),values);
   assert.deepEqual(act('read',viewer,{store}).batches[0].rows[0],old);
   get('feedbackExport').onclick();
-  const lines=(await blob.text()).split('\r\n');
+  const lines=(await download().text()).split('\r\n');
   assert.equal(lines[0],'"項次","接待日期","時間","用戶姓氏","末3碼","符合資格類型","舊機回收","推薦內容","未成交主因","服務同仁"');
   assert.equal(lines[2],'"2","1217","12:54","陳S","008","特惟用戶","Y","雙12舊換新,加碼2000","需與家人討論","測試員"');
 
@@ -125,3 +110,68 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
   await get('feedbackSave').onclick();
   assert.match(get('feedbackStatus').textContent,/雲端已儲存 2/);
 });
+
+function fixture(home){
+  class Element{
+    children=[];value='';validity={valid:true};
+    append(...items){this.children.push(...items);items.filter(x=>typeof x==='object').forEach(x=>x.parentElement=this);}
+    replaceChildren(...items){this.children=items;}
+    get lastElementChild(){return this.children.at(-1);}
+    querySelector(){return this;}
+    focus(){} setAttribute(){} click(){}
+  }
+  const elements={},get=id=>elements[id]??=new Element();
+  let blob;
+  const ctx=vm.createContext({
+    ReadonlyDashboardCore:require('../readonly-dashboard-core.js'),frameElement:{dataset:{feedbackHome:home}},
+    document:{getElementById:get,createElement:()=>new Element()},Option:Element,
+    North12Trends:{taipeiDay:()=> '2026-12-17',first:()=>''},
+    URL:{createObjectURL:b=>{blob=b;}},Blob,setTimeout:()=>{},
+  });
+  vm.runInContext(fs.readFileSync('north12-renewal-feedback.js','utf8'),ctx);
+  return {ctx,get,download:()=>blob};
+}
+
+for(const home of ['北一二B','六張犁']){
+  test('first read denied, draft CSV and verified recovery for '+home,async()=>{
+    const {ctx,get,download}=fixture(home);
+    const act=setup(),viewer=home==='北一二B'?{supervisor:true}:{store:home,supervisor:false};
+    let offline=true,writes=0;
+    ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:(mode,data)=>{
+      if(mode==='save')writes++;
+      if(offline)throw Error('B_AUTH_DENIED');
+      return act(mode,viewer,data);
+    }});
+    await new Promise(resolve=>setImmediate(resolve));
+    const select=get('feedbackStore');
+    assert.match(get('feedbackStatus').textContent,/AUTH/);
+    if(viewer.supervisor){
+      assert.equal(select.children.length,10);
+      for(const item of ctx.ReadonlyDashboardCore.STORES){
+        select.value=item.id;
+        await select.onchange();
+        assert.equal(get('feedbackEditor').hidden,false);
+        assert.equal(get('feedbackAdd').disabled,false);
+      }
+    }else assert.equal(select.children.length,1);
+    assert.equal(select.value,'DNB10440');
+    get('feedbackAdd').onclick();
+    const values=['12:54','陳S','008','特惟用戶','Y','雙12舊換新','需與家人討論','測試員',''];
+    get('feedbackRows').lastElementChild.children.slice(1,-1).forEach((label,i)=>{
+      const el=label.lastElementChild;el.value=values[i];el.oninput();
+    });
+    await get('feedbackSave').onclick();
+    assert.equal(writes,0);
+    get('feedbackExport').onclick();
+    assert.match(await download().text(),/"008","特惟用戶"/);
+    offline=false;
+    await get('feedbackSave').onclick();
+    assert.equal(writes,0);
+    assert.match(get('feedbackStatus').textContent,/另附草稿 1/);
+    await get('feedbackSave').onclick();
+    assert.equal(writes,1);
+    await get('feedbackLoad').onclick();
+    assert.match(get('feedbackStatus').textContent,/已讀取 1 筆/);
+    assert.equal(select.value,'DNB10440');
+  });
+}
