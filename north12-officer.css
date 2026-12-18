@@ -20,3 +20,13 @@ body.compact main{padding:2px}body.compact header,body.compact #full,body.compac
 .feedback-row label{min-width:0;font-weight:650}
 .feedback-row input,.feedback-row select{display:block;width:100%;margin-top:2px}
 @media(max-width:680px){.feedback-row{grid-template-columns:1fr 1fr}.feedback-row label:last-of-type{grid-column:1/-1}}
+#feedbackLink{text-decoration:none}
+#feedbackPick{color:#963b09;border-color:#c95c1e;font-weight:700}
+#feedbackStatus{font-weight:700}
+#feedbackEditor .feedback-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;background:#fafafa;border:1px solid #d9e0e4;padding:14px}
+.feedback-row strong{grid-column:1/-1;color:#963b09}
+.feedback-row .offer{grid-column:span 2}
+.feedback-row textarea{display:block;width:100%;font:inherit;color:inherit;border:1px solid #b7c1c6;border-radius:5px;padding:5px 9px;resize:vertical}
+.feedback-row input,.feedback-row select{min-width:0;height:40px}
+#feedbackEditor label:last-of-type{grid-column:span 2}
+@media(max-width:850px){#feedbackEditor .feedback-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px;gap:8px}#feedbackEditor input,#feedbackEditor select,#feedbackEditor textarea{font-size:16px}}
