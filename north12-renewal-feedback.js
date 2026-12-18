@@ -27,7 +27,7 @@
     return {plan:row.plan.trim(),reason:cause===family?reasons[5]:reasons.includes(cause)?cause:'其他',
       note:'R2:'+JSON.stringify(keys.map(k=>row[k].trim()))};
   }
-  function exportCsv(date, storeName, records) {
+  function exportCsv(date, storeName, records, draft=false) {
     const lines=[headers,...records.map((record,i)=>{
       const row=unpack(record);
       const fields=row.legacy?['','','','','','', [row.reason,row.note].filter(Boolean).join('／'),'']:keys.map(k=>row[k]);
@@ -40,7 +40,7 @@
     };
     const blob=new Blob(['\uFEFF'+lines.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=url;link.download='未締結原因_'+storeName+'_'+date+'.csv';
+    link.href=url;link.download=(draft?'未上傳草稿_':'')+'未締結原因_'+storeName+'_'+date+'.csv';
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
@@ -116,7 +116,8 @@
       $('feedbackAdd').disabled=busy||!active||entries.length>=limit;
       $('feedbackSave').disabled=busy||!active||!dirty;
       $('feedbackSave').textContent=active?.draft?'讀取雲端並合併草稿':'儲存回填';
-      $('feedbackExport').disabled=busy||dirty||!active?.rows.length;
+      $('feedbackExport').disabled=busy||!(dirty?entries.length:active?.rows.length);
+      $('feedbackExport').textContent=dirty?'匯出草稿 CSV':'一鍵匯出 CSV';
     }
     function accept(value,previous,day){
       response=value;
@@ -140,15 +141,42 @@
       if(!source.stores.some(s=>s.code===code)||source.store&&source.store!==code)throw Error('B_AUTH_DENIED');
       return {...source,day,store:code,batches:source.batches.filter(b=>b.store===code)};
     }
+    // Local labels never authorize a cloud read or save. Recheck server scope before merging.
+    function openDraft(code,day,reason){
+      const core=root.ReadonlyDashboardCore;
+      if(!response){
+        const home=core?.storeId(root.frameElement?.dataset?.feedbackHome||'');
+        const stores=(core?.STORES||[]).filter(s=>!home||s.id===home).map(s=>({code:s.id,name:s.short}));
+        if(!stores.length)return false;
+        code=home||'';
+        response={localOnly:true,stores,batches:[],day,store:code};
+        store.replaceChildren(...(home?[]:[option('','請選擇門市')]),...stores.map(s=>option(s.code,s.name)));
+      }
+      if(code&&!response.stores.some(s=>s.code===code))return false;
+      response={...response,day,store:code,batches:[]};
+      store.value=code;date.value=day;
+      active=code?{rows:[],draft:true}:null;entries=[];dirty=false;
+      say(reason+(code?'按「新增一筆」填寫草稿。':'請選門市填寫草稿。')+'尚未上傳，離開前請先匯出。');
+      render();return true;
+    }
+    function readError(error){
+      if(error?.message==='B_AUTH_DENIED')return '回填驗證未通過（AUTH）。';
+      if(error?.message==='B_TIMEOUT')return '回填讀取逾時。';
+      if(error?.message==='B_NETWORK_UNAVAILABLE')return '無法連線至回填服務。';
+      return '雲端回填讀取失敗。';
+    }
     async function load(selecting=false){
       if(busy||!valid())return;
       const requested=store.value,day=date.value;
       const same=response&&requested===(response.store||'*')&&day===response.day;
-      const restore=()=>{store.value=response?(response.store||'*'):'';date.value=response?.day||T.taipeiDay();};
+      const restore=()=>{store.value=response?(response.store||(response.localOnly?'':'*')):'';date.value=response?.day||T.taipeiDay();};
       if(!day||!date.validity.valid){restore();say('請選擇有效的接待日期。');return;}
       const draft=same&&active?.draft&&dirty?entries:null;
       if(dirty&&!draft&&!root.confirm('尚有未儲存的回填。確定放棄輸入並重新讀取？')){
         restore();return;
+      }
+      if(selecting&&response?.localOnly){
+        openDraft(requested,day,'雲端尚未連線。');return;
       }
       if(selecting&&snapshot&&snapshot.day.slice(0,7)===day.slice(0,7)&&
          (!snapshot.store||snapshot.store===requested)){
@@ -157,26 +185,25 @@
       }
       busy=true;render();say('正在讀取回填…');
       try{
-        const scope=response?.supervisor?'*':requested;
+        const scope=response?.localOnly?'':response?.supervisor?'*':requested;
         const value=await send('read',{store:scope,day});
         if(!valid())return;
+        if(value.day!==day||!Array.isArray(value.stores)||!Array.isArray(value.batches))throw Error('B_RESPONSE_INVALID');
         const view=project(value,requested,day);
+        if(draft&&(!view.store||view.store!==requested))throw Error('B_AUTH_DENIED');
         snapshot=value;
         accept(view,requested,day);
         if(draft){
           entries.push(...draft);dirty=true;
           say('已讀取雲端 '+active.rows.length+' 筆，另附草稿 '+draft.length+' 筆。請核對後按「儲存回填」。');
         }
-      }catch{
+      }catch(error){
         if(!valid())return;
+        const reason=readError(error);
         if(same&&active){
-          say('讀取失敗，保留目前內容。請確認連線後再試。');
-        }else if(response?.stores.some(s=>s.code===requested)){
-          response={...response,store:requested,day,batches:[]};
-          active={rows:[],draft:true};entries=[];dirty=false;
-          say('雲端讀取失敗，可先新增草稿。草稿僅留在此頁，請勿關閉。連線恢復後請合併並確認儲存。');
-        }else{
-          restore();say('目前無法讀取雲端回填。請確認登入及連線後按「讀取回填」。');
+          say(reason+(active.draft?'草稿尚未上傳，請先匯出留存。':'已保留目前內容。'));
+        }else if(!openDraft(requested,day,reason)){
+          restore();say(reason+'請按「讀取回填」重試。');
         }
       }finally{busy=false;if(valid())render();}
     }
@@ -220,7 +247,9 @@
     store.onchange=date.onchange=()=>load(true);
     $('feedbackAdd').onclick=()=>{entries.push(blank());dirty=true;render();$('feedbackRows').lastElementChild.querySelector('input').focus();};
     $('feedbackExport').onclick=()=>{
-      if(valid()&&!dirty&&active?.rows.length)exportCsv(response.day,response.stores.find(s=>s.code===response.store).name,active.rows);
+      if(!valid()||busy||!active)return;
+      const data=dirty?entries.map(pack):active.rows;
+      if(data.length)exportCsv(response.day,response.stores.find(s=>s.code===response.store).name,data,dirty);
     };
     void load();
     return {
