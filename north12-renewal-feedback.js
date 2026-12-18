@@ -4,15 +4,35 @@
   const reasons=['月租或總費用','購機預算','用量或網路需求','機型／庫存不符','續約資格或合約限制','需考慮／等家人決定','暫無續約意願','已考慮其他業者','其他'];
   const $=id=>document.getElementById(id);
   const option=(value,label=value)=>new Option(label,value);
-  const blank=()=>({plan:'',reason:'',note:''});
+  const keys=['time','surname','tail','type','trade','offer','cause','staff'];
+  const headers=['項次','接待日期','時間','用戶姓氏','末3碼','符合資格類型','舊機回收','推薦內容','未成交主因','服務同仁'];
+  const blank=()=>Object.fromEntries([...keys,'plan'].map(k=>[k,'']));
   const limit=120;
-
+  const mmdd=day=>day.slice(5).replace('-','');
+  const family='需與家人討論';
+  // Keep the original plan and reason for TOP 5. The v1 API accepts a 180-character note.
+  function unpack(row){
+    if(row.note.startsWith('R2:')){
+      try{
+        const data=JSON.parse(row.note.slice(3));
+        if(Array.isArray(data)&&data.length===keys.length&&data.every(v=>typeof v==='string'))
+          return {plan:row.plan,...Object.fromEntries(keys.map((k,i)=>[k,data[i]]))};
+      }catch{} // Free text from an earlier version.
+    }
+    return {...row,legacy:true};
+  }
+  function pack(row){
+    if(row.legacy)return {plan:row.plan.trim(),reason:row.reason,note:row.note.trim()};
+    const cause=row.cause.trim();
+    return {plan:row.plan.trim(),reason:cause===family?reasons[5]:reasons.includes(cause)?cause:'其他',
+      note:'R2:'+JSON.stringify(keys.map(k=>row[k].trim()))};
+  }
   function exportCsv(date, storeName, records) {
-    const totals=new Map();
-    for(const row of records)totals.set(row.reason,(totals.get(row.reason)||0)+1);
-    const lines=[['日期','門市','序號','原專案','未締結原因','補充說明'],
-      ...records.map((row,i)=>[date,storeName,i+1,row.plan,row.reason,row.note]),
-      [],['未締結原因','件數'],...totals];
+    const lines=[headers,...records.map((record,i)=>{
+      const row=unpack(record);
+      const fields=row.legacy?['','','','','','', [row.reason,row.note].filter(Boolean).join('／'),'']:keys.map(k=>row[k]);
+      return [i+1,mmdd(date),...fields];
+    })];
     const cell=value=>{
       const raw=String(value??'');
       const safe=/^\s*[=+@-]/.test(raw)?"'"+raw:raw;
@@ -34,10 +54,13 @@
     $('renewalFeedback').hidden=false;
     $('feedbackLink').hidden=false;
 
+    $('feedbackReasons').replaceChildren(...[family,...reasons].map(v=>option(v)));
+    $('feedbackPick').onclick=()=>{store.focus();try{store.showPicker?.();}catch{}};
     function render(){
       const container=$('feedbackRows');
       container.replaceChildren();
       editor.hidden=!active;
+      $('feedbackPick').hidden=busy||!response||!!active;
       const record=active&&reportHistory.get(T.first(response.day)+'北一二B')?.records
         .find(r=>r.store===response.store&&r.date===response.day);
       $('feedbackReference').textContent=record?'所選日正式 RT 未締結 '+(record.rt_d-record.rt_n)+' 人次。可依需要回填。':'';
@@ -46,15 +69,40 @@
         const label=(caption,input,key)=>{
           const el=document.createElement('label');el.append(caption,input);
           input.value=row[key];input.disabled=busy;
-          input.oninput=()=>{row[key]=input.value;dirty=true;buttons();};
+          input.oninput=()=>{row[key]=input.value.replace(/[\r\n\t]+/g,' ');dirty=true;buttons();};
           field.append(el);
         };
-        const plan=document.createElement('input');plan.type='text';plan.maxLength=500;plan.setAttribute('list','feedbackPlans');
-        const reason=document.createElement('select');reason.replaceChildren(option('','請選擇'),...reasons.map(r=>option(r)));
-        const note=document.createElement('input');note.type='text';note.maxLength=180;
-        label((i+1)+'．原專案（可留空）',plan,'plan');
-        label('未締結原因',reason,'reason');
-        label('補充說明（選填）',note,'note');
+        const input=(caption,key,placeholder,maxLength,type='text')=>{
+          const el=document.createElement('input');
+          Object.assign(el,{type,placeholder,maxLength,autocomplete:'off'});
+          label(caption,el,key);
+          return el;
+        };
+        const title=document.createElement('strong');
+        title.textContent='項次 '+(i+1)+'　接待日期 '+mmdd(response.day)+(row.legacy?'　舊版紀錄':'');
+        field.append(title);
+        if(row.legacy){
+          input('原專案','plan','',500).setAttribute('list','feedbackPlans');
+          const select=document.createElement('select');
+          select.replaceChildren(...reasons.map(r=>option(r)));
+          label('未成交主因',select,'reason');
+          input('補充說明','note','',180);
+        }else{
+          input('時間','time','',5,'time');
+          input('用戶姓氏','surname','例：陳S',3);
+          input('末3碼','tail','例：008',3).inputMode='numeric';
+          input('符合資格類型','type','例：特惟用戶',24);
+          const trade=document.createElement('select');
+          trade.replaceChildren(option('','請選擇'),option('Y'),option('N'));
+          label('舊機回收',trade,'trade');
+          const offer=document.createElement('textarea');
+          offer.rows=2;offer.maxLength=145;offer.placeholder='活動、機型、回收金額與加碼優惠';
+          label('推薦內容',offer,'offer');
+          offer.parentElement.className='offer';
+          input('未成交主因','cause',family,40).setAttribute('list','feedbackReasons');
+          input('服務同仁','staff','同仁姓名',20);
+          input('原專案（選填，供 TOP 5 比對）','plan','選擇或輸入原專案',500).setAttribute('list','feedbackPlans');
+        }
         const remove=document.createElement('button');remove.type='button';remove.textContent='移除';
         remove.disabled=busy;
         remove.onclick=()=>{entries.splice(i,1);dirty=true;render();};
@@ -75,10 +123,10 @@
       store.value=selected||'*';
       date.value=day;
       active=value.store?value.batches.find(b=>b.store===value.store&&b.date===day)||{rows:[],version:0}:null;
-      entries=active?active.rows.map(r=>({...r})):[];
+      entries=active?active.rows.map(unpack):[];
       dirty=false;
       const total=value.batches.filter(b=>b.date===day).reduce((sum,b)=>sum+b.rows.length,0);
-      say(active?(active.rows.length?'已讀取 '+active.rows.length+' 筆回填。':'這一天尚無回填。'):('已讀取全區這一天 '+total+' 筆回填。請選門市查看明細。'));
+      say(active?(active.rows.length?'已讀取 '+active.rows.length+' 筆回填。':'這一天尚無回填。'):('已讀取全區這一天 '+total+' 筆回填。全區僅供檢視，請先選擇單一門市。'));
       render();change();
     }
     async function load(){
@@ -100,9 +148,19 @@
     }
     async function save(){
       if(busy||!active||!dirty||!valid())return;
-      const rows=entries.map(row=>({plan:row.plan.trim(),reason:row.reason,note:row.note.trim()}));
-      const incomplete=rows.findIndex(row=>!row.reason||row.reason==='其他'&&!row.note);
-      if(incomplete>=0){say('請確認第 '+(incomplete+1)+' 筆原因。選「其他」時請補充說明。');return;}
+      const rows=entries.map(pack);
+      for(const [i,row] of entries.entries()){
+        const fail=msg=>say('第 '+(i+1)+' 筆：'+msg);
+        if(!row.legacy){
+          const missing=keys.findIndex(k=>!row[k].trim());
+          if(missing>=0)return fail('請填寫'+headers[missing+2]+'。');
+          if(!/^\d{3}$/.test(row.tail))return fail('末3碼限三位數字。');
+          if(!/^[\p{Script=Han}]{1,2}[a-zA-Z]?$|^[a-zA-Z]{1,3}$/u.test(row.surname.trim()))return fail('請只填姓氏或簡稱，例如陳S。');
+          if(rows[i].note.length>180)return fail('請將內容縮短 '+(rows[i].note.length-180)+' 字。');
+        }else if(row.reason==='其他'&&!rows[i].note)return fail('請補充說明。');
+        if([rows[i].plan,rows[i].note].some(v=>/09\d{8}/.test(v.replace(/[\s-]/g,''))))return fail('請移除完整門號。');
+      }
+      if(JSON.stringify(rows).length>45000)return say('當日資料超過容量，請縮短內容。');
       if(!rows.length&&!root.confirm('確定清空這家門市當天的回填？'))return;
       const code=response.store,day=response.day;busy=true;render();say('正在儲存回填…');
       try{
