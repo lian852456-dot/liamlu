@@ -74,9 +74,24 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
     URL:{createObjectURL:b=>{blob=b;}},Blob,setTimeout:()=>{},
   });
   vm.runInContext(fs.readFileSync('north12-renewal-feedback.js','utf8'),ctx);
-  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:(mode,data)=>act(mode,viewer,data)});
+  let offline=false,reads=0;
+  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:(mode,data)=>{
+    if(mode==='read')reads++;
+    if(offline)throw Error('B_NETWORK_UNAVAILABLE');
+    return act(mode,viewer,data);
+  }});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(get('feedbackEditor').hidden,true);
+  offline=true;
+  for(const code of ['DNB10440','DNB10062','*']){
+    get('feedbackStore').value=code;
+    await get('feedbackStore').onchange();
+    assert.equal(get('feedbackEditor').hidden,code==='*');
+    assert.equal(get('feedbackAdd').disabled,code==='*');
+    assert.equal(get('feedbackStore').value,code);
+  }
+  assert.equal(reads,1);
+  offline=false;
   get('feedbackStore').value=store;
   await get('feedbackStore').onchange();
   assert.equal(get('feedbackEditor').hidden,false);
@@ -93,4 +108,20 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
   const lines=(await blob.text()).split('\r\n');
   assert.equal(lines[0],'"項次","接待日期","時間","用戶姓氏","末3碼","符合資格類型","舊機回收","推薦內容","未成交主因","服務同仁"');
   assert.equal(lines[2],'"2","1217","12:54","陳S","008","特惟用戶","Y","雙12舊換新,加碼2000","需與家人討論","測試員"');
+
+  offline=true;
+  get('feedbackDate').value='2026-11-17';
+  await get('feedbackDate').onchange();
+  assert.equal(get('feedbackAdd').disabled,false);
+  get('feedbackAdd').onclick();
+  inputs().forEach((el,i)=>{el.value=values[i];el.oninput();});
+  await get('feedbackSave').onclick();
+  assert.deepEqual(inputs().map(el=>el.value),values);
+  offline=false;
+  act('save',viewer,{store,day:'2026-11-17',version:0,rows:[old]});
+  await get('feedbackSave').onclick();
+  assert.equal(get('feedbackRows').children.length,2);
+  assert.equal(act('read',viewer,{store,day:'2026-11-17'}).batches[0].rows.length,1);
+  await get('feedbackSave').onclick();
+  assert.match(get('feedbackStatus').textContent,/雲端已儲存 2/);
 });
