@@ -53,3 +53,44 @@ test('store feedback is optional, isolated by verified store, and available to s
   assert.deepEqual(act('read',store).batches[0].rows,[]);
   assert.throws(()=>act('save',store,{rows:[{...rows[0],note:'0912-345-678'}],version:2}),/B_REQUEST_INVALID/);
 });
+
+test('single-store register saves and reloads the ten-column CSV with leading zeroes',async()=>{
+  const act=setup(),viewer={supervisor:true},store='DNB10440';
+  const old={plan:'4G',reason:'購機預算',note:'考慮中'};
+  act('save',viewer,{store,version:0,rows:[old]});
+  class Element{
+    children=[];value='';validity={valid:true};
+    append(...items){this.children.push(...items);items.filter(x=>typeof x==='object').forEach(x=>x.parentElement=this);}
+    replaceChildren(...items){this.children=items;}
+    get lastElementChild(){return this.children.at(-1);}
+    querySelector(){return this;}
+    focus(){} setAttribute(){} click(){}
+  }
+  const elements={},get=id=>elements[id]??=new Element();
+  let blob;
+  const ctx=vm.createContext({
+    document:{getElementById:get,createElement:()=>new Element()},Option:Element,
+    North12Trends:{taipeiDay:()=> '2026-12-17',first:()=>''},
+    URL:{createObjectURL:b=>{blob=b;}},Blob,setTimeout:()=>{},
+  });
+  vm.runInContext(fs.readFileSync('north12-renewal-feedback.js','utf8'),ctx);
+  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:(mode,data)=>act(mode,viewer,data)});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('feedbackEditor').hidden,true);
+  get('feedbackStore').value=store;
+  await get('feedbackStore').onchange();
+  assert.equal(get('feedbackEditor').hidden,false);
+  get('feedbackAdd').onclick();
+  const inputs=()=>get('feedbackRows').lastElementChild.children.slice(1,-1).map(el=>el.lastElementChild);
+  const values=['12:54','陳S','008','特惟用戶','Y','雙12舊換新,加碼2000','需與家人討論','測試員',''];
+  inputs().forEach((el,i)=>{el.value=values[i];el.oninput();});
+  await get('feedbackSave').onclick();
+  assert.match(get('feedbackStatus').textContent,/雲端已儲存/);
+  await get('feedbackLoad').onclick();
+  assert.deepEqual(inputs().map(el=>el.value),values);
+  assert.deepEqual(act('read',viewer,{store}).batches[0].rows[0],old);
+  get('feedbackExport').onclick();
+  const lines=(await blob.text()).split('\r\n');
+  assert.equal(lines[0],'"項次","接待日期","時間","用戶姓氏","末3碼","符合資格類型","舊機回收","推薦內容","未成交主因","服務同仁"');
+  assert.equal(lines[2],'"2","1217","12:54","陳S","008","特惟用戶","Y","雙12舊換新,加碼2000","需與家人討論","測試員"');
+});
