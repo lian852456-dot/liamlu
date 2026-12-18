@@ -48,6 +48,7 @@
     if(!$('renewalFeedback')||!valid())return null;
     const store=$('feedbackStore'),date=$('feedbackDate'),editor=$('feedbackEditor'),status=$('feedbackStatus');
     let response=null, entries=[], dirty=false, busy=false, active=null, reportHistory=new Map();
+    let snapshot=null;
     const say=text=>{status.textContent=text;};
     store.replaceChildren(option('','我的門市'));
     date.value=date.max=T.taipeiDay();
@@ -114,6 +115,7 @@
       store.disabled=busy;date.disabled=busy;$('feedbackLoad').disabled=busy;
       $('feedbackAdd').disabled=busy||!active||entries.length>=limit;
       $('feedbackSave').disabled=busy||!active||!dirty;
+      $('feedbackSave').textContent=active?.draft?'讀取雲端並合併草稿':'儲存回填';
       $('feedbackExport').disabled=busy||dirty||!active?.rows.length;
     }
     function accept(value,previous,day){
@@ -127,27 +129,61 @@
       dirty=false;
       const total=value.batches.filter(b=>b.date===day).reduce((sum,b)=>sum+b.rows.length,0);
       say(active?(active.rows.length?'已讀取 '+active.rows.length+' 筆回填。':'這一天尚無回填。'):('已讀取全區這一天 '+total+' 筆回填。全區僅供檢視，請先選擇單一門市。'));
-      render();change();
+      render();
+      try{change();}catch{say(status.textContent+'　分析圖表未能同步，仍可回填。');}
     }
-    async function load(){
-      if(busy||!valid()||!date.value||!date.validity.valid)return;
-      if(dirty&&!root.confirm('目前有未儲存的回填。確定改讀所選日期或門市？')){
-        store.value=response?.store||'*';date.value=response?.day||T.taipeiDay();return;
+    // The verified read already contains the permitted stores for the month.
+    // Reuse it on selection. Never derive a store from the unverified report filters.
+    function project(source,code,day){
+      if(!code)return source;
+      if(code==='*'&&source.supervisor&&!source.store)return {...source,day};
+      if(!source.stores.some(s=>s.code===code)||source.store&&source.store!==code)throw Error('B_AUTH_DENIED');
+      return {...source,day,store:code,batches:source.batches.filter(b=>b.store===code)};
+    }
+    async function load(selecting=false){
+      if(busy||!valid())return;
+      const requested=store.value,day=date.value;
+      const same=response&&requested===(response.store||'*')&&day===response.day;
+      const restore=()=>{store.value=response?(response.store||'*'):'';date.value=response?.day||T.taipeiDay();};
+      if(!day||!date.validity.valid){restore();say('請選擇有效的接待日期。');return;}
+      const draft=same&&active?.draft&&dirty?entries:null;
+      if(dirty&&!draft&&!root.confirm('尚有未儲存的回填。確定放棄輸入並重新讀取？')){
+        restore();return;
       }
-      const requested=store.value,day=date.value;busy=true;render();say('正在讀取回填…');
+      if(selecting&&snapshot&&snapshot.day.slice(0,7)===day.slice(0,7)&&
+         (!snapshot.store||snapshot.store===requested)){
+        accept(project(snapshot,requested,day),requested,day);
+        return;
+      }
+      busy=true;render();say('正在讀取回填…');
       try{
-        const value=await send('read',{store:requested,day});
-        if(valid())accept(value,requested,day);
+        const scope=response?.supervisor?'*':requested;
+        const value=await send('read',{store:scope,day});
+        if(!valid())return;
+        const view=project(value,requested,day);
+        snapshot=value;
+        accept(view,requested,day);
+        if(draft){
+          entries.push(...draft);dirty=true;
+          say('已讀取雲端 '+active.rows.length+' 筆，另附草稿 '+draft.length+' 筆。請核對後按「儲存回填」。');
+        }
       }catch{
-        if(valid()){
-          store.value=response?(response.store||'*'):'';
-          date.value=response?.day||day;
-          say('目前無法讀取雲端回填。請確認登入及連線後按「讀取回填」。');
+        if(!valid())return;
+        if(same&&active){
+          say('讀取失敗，保留目前內容。請確認連線後再試。');
+        }else if(response?.stores.some(s=>s.code===requested)){
+          response={...response,store:requested,day,batches:[]};
+          active={rows:[],draft:true};entries=[];dirty=false;
+          say('雲端讀取失敗，可先新增草稿。草稿僅留在此頁，請勿關閉。連線恢復後請合併並確認儲存。');
+        }else{
+          restore();say('目前無法讀取雲端回填。請確認登入及連線後按「讀取回填」。');
         }
       }finally{busy=false;if(valid())render();}
     }
     async function save(){
       if(busy||!active||!dirty||!valid())return;
+      if(active.draft)return load();
+      if(entries.length>limit)return say('合併後超過 120 筆，請先核對重複紀錄。');
       const rows=entries.map(pack);
       for(const [i,row] of entries.entries()){
         const fail=msg=>say('第 '+(i+1)+' 筆：'+msg);
@@ -165,7 +201,13 @@
       const code=response.store,day=response.day;busy=true;render();say('正在儲存回填…');
       try{
         const value=await send('save',{store:code,day,version:active.version,rows});
-        if(valid()){accept(value,code,day);say('雲端已儲存 '+rows.length+' 筆回填。');}
+        if(valid()){
+          const saved=value.batches.find(b=>b.store===code&&b.date===day);
+          if(value.store!==code||value.day!==day||!saved||saved.rows.length!==rows.length||rows.some((row,i)=>['plan','note','reason'].some(k=>row[k]!==saved.rows[i][k])))throw Error('B_RESPONSE_INVALID');
+          if(snapshot&&!snapshot.store&&snapshot.day.slice(0,7)===day.slice(0,7)){
+            snapshot={...snapshot,batches:[...snapshot.batches.filter(b=>b.store!==code),...value.batches]};
+          }else snapshot=value;
+          accept(value,code,day);say('雲端已儲存 '+rows.length+' 筆回填。');}
       }catch(error){
         if(valid())say(error.message==='RENEWAL_VERSION_CONFLICT'
           ?'另一裝置已更新這一天的回填。目前輸入仍保留。請先留存，再讀取最新資料。'
@@ -173,9 +215,9 @@
           :'雲端儲存尚未確認。目前輸入仍保留，可以重試。');
       }finally{busy=false;if(valid())render();}
     }
-    $('feedbackLoad').onclick=load;
+    $('feedbackLoad').onclick=()=>load();
     $('feedbackSave').onclick=save;
-    store.onchange=load;date.onchange=load;
+    store.onchange=date.onchange=()=>load(true);
     $('feedbackAdd').onclick=()=>{entries.push(blank());dirty=true;render();$('feedbackRows').lastElementChild.querySelector('input').focus();};
     $('feedbackExport').onclick=()=>{
       if(valid()&&!dirty&&active?.rows.length)exportCsv(response.day,response.stores.find(s=>s.code===response.store).name,active.rows);
