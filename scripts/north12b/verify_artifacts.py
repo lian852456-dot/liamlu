@@ -1,13 +1,29 @@
 """Verify source values, missing baselines, formulas and dynamic attachments."""
 import hashlib,json,os
+from datetime import date as calendar_date
 from pathlib import Path
 from openpyxl import load_workbook
+from kpi_source import close, read_store_kpi
 from qis_personal import verify_personal_qis, verify_personal_qis_render
 r=Path(os.environ['RUN_ROOT']);out=Path(os.environ['OUT_DIR']);date=os.environ['REPORT_DATE'];stem=os.environ['SOURCE_STEM']
 s=json.loads((r/f'{stem}-source-values.json').read_text());k=json.loads((r/f'kpicalc-{stem}-corrected.json').read_text());d=json.loads((r/'daily-kpi-data.json').read_text());c=json.loads((r/f'closure-audit-{stem}.json').read_text())
 b=out/f'TWM_North12B_Daily_Report_{date}.xlsx';cb=out/f'TWM_North12B_Closure_Rate_{date}.xlsx'
 v=load_workbook(b,data_only=True);f=load_workbook(b,data_only=False);cv=load_workbook(cb,data_only=True)
 assert len(k['items'])==25 and len(k['stores'])==9 and len(k['persons'])>0
+source_path = Path(os.environ['SOURCE_LOCAL'])
+assert hashlib.sha256(source_path.read_bytes()).hexdigest() == k['meta']['sourceSha256'], 'KPI_SOURCE_BYTES_MISMATCH'
+period, district, source_stores, _ = read_store_kpi(source_path, calendar_date.fromisoformat(date),
+    rank_source=os.environ.get('KPI_STORE_RANK_SOURCE') or None)
+assert period.end.isoformat() == k['meta']['data_as_of_date'], 'KPI_SOURCE_PERIOD_MISMATCH'
+assert k['stores'] == source_stores, 'KPI_SOURCE_STORE_VALUES_MISMATCH'
+source_records = [district, *source_stores]
+assert len(d['summary']) == len(source_records)
+for row, (record, summary) in enumerate(zip(source_records, d['summary']), 3):
+    rank = record['rank']
+    assert v['主力KPI'].cell(row, 3).value == (rank if rank is not None else '待確認'), 'KPI_RANK_DISPLAY_MISMATCH'
+    assert close(v['主力KPI'].cell(row, 4).value, record['official']), 'KPI_RATE_DISPLAY_MISMATCH'
+    rank_delta = summary['rank_dod']
+    assert v['主力KPI'].cell(row, 6).value == (rank_delta if rank_delta is not None else '暫不比較'), 'KPI_RANK_DOD_MISMATCH'
 insurance=s.get('搭售達成率 (手機保險)',{}).get('values',[]);by={row[0]:row for row in insurance if str(row[0] or '').startswith('DNB')};agg=next((row for row in insurance if row[0]=='北一二B'),None)
 for index,(store,row) in enumerate([('北一二B整體',agg)]+[(x['name'],by.get(x['code'])) for x in k['stores']],3):
     for output,sourcecol in [(3,6),(6,7),(8,2),(9,5)]:

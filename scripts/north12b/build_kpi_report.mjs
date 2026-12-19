@@ -38,7 +38,8 @@ const awardsCutoff = process.env.AWARDS_CUTOFF ?? cutoffDate;
 // "Noto Sans CJK TC" previously fell back to DejaVu Sans, which has no CJK
 // glyphs, so every Traditional Chinese label disappeared from the PNGs.
 const CJK_FONT = 'Noto Sans TC';
-const fmtNum = (value) => Number.isInteger(value) ? String(value) : Number(value).toFixed(2).replace(/0+$/, '').replace(/[.]$/, '');
+const fmtNum = (value) => value == null ? '尚未有資料'
+  : Number.isInteger(value) ? String(value) : Number(value).toFixed(2).replace(/0+$/, '').replace(/[.]$/, '');
 
 const daily = JSON.parse(await fs.readFile(dailyPath, 'utf8'));
 const currentKpi = JSON.parse(await fs.readFile(currentKpiPath, 'utf8'));
@@ -339,20 +340,15 @@ function buildClosureRawSheet(workbook, sheetName, header, rows, dateColumns) {
 {
   const sheet = report.worksheets.getItem('主力KPI');
   sheet.getRange('A1').values = [['北一二B 主力KPI達成狀況']];
-  const sameMonthDod = daily.meta.sameMonthDod === true;
   const rows = summaryRows.map((s) => [
-    '北一二B', normalizeStoreName(s.store), s.rank, s.overall,
-    sameMonthDod ? s.rank + s.rank_dod : '暫不比較',
-    sameMonthDod ? s.rank_dod : '暫不比較',
-    sameMonthDod ? s.overall - s.overall_dod : '暫不比較',
-    sameMonthDod ? null : '暫不比較',
+    '北一二B', normalizeStoreName(s.store), s.rank ?? '待確認', s.overall,
+    s.rank_dod != null ? s.rank + s.rank_dod : '暫不比較',
+    s.rank_dod ?? '暫不比較',
+    s.overall_dod != null ? s.overall - s.overall_dod : '暫不比較',
+    s.overall_dod ?? '暫不比較',
     ...mainColumns.map((key) => itemRate(s.store, key)),
   ]);
   sheet.getRange('A4:V13').values = rows;
-  if (sameMonthDod) {
-    sheet.getRange('H4').formulas = [['=D4-G4']];
-    sheet.getRange('H4:H13').fillDown();
-  }
   sheet.getRange('A2').values = [[`產出日期：${generatedDate}`]];
   setRateRules(sheet.getRange('D4:D13'));
   setRateRules(sheet.getRange('G4:G13'));
@@ -372,19 +368,14 @@ function buildClosureRawSheet(workbook, sheetName, header, rows, dateColumns) {
   sheet.getRange('A2').values = [[`產出日期：${generatedDate}`]];
   const stores = summaryRows.slice(1);
   const localRank = new Map(stores.map((s, i) => [s.store, i + 1]));
-  const sameMonthDod = daily.meta.sameMonthDod === true;
   const rows = summaryRows.map((s) => [
     '北一二B', normalizeStoreName(s.store), s.store === '北一二B整體' ? '-' : localRank.get(s.store),
     s.overall, s.addon,
-    sameMonthDod ? s.addon - s.addon_dod : '暫不比較',
-    sameMonthDod ? null : '暫不比較',
+    s.addon_previous ?? '暫不比較',
+    s.addon_dod ?? '暫不比較',
     ...addonColumns.map((key) => itemRate(s.store, key)),
   ]);
   sheet.getRange('A4:R13').values = rows;
-  if (sameMonthDod) {
-    sheet.getRange('G4').formulas = [['=E4-F4']];
-    sheet.getRange('G4:G13').fillDown();
-  }
   setRateRules(sheet.getRange('D4:D13'));
   setRateRules(sheet.getRange('H4:R13'));
   setDeltaRules(sheet.getRange('G4:G13'));
@@ -402,7 +393,7 @@ function buildClosureRawSheet(workbook, sheetName, header, rows, dateColumns) {
   sheet.getRange('D4:D13').format.numberFormat = '0.0%';
   sheet.getRange('E4:G13').format.numberFormat = '0.00';
   sheet.getRange('H4:R13').format.numberFormat = '0.0%';
-  const under = stores.filter((s) => s.addon < 15).map((s) => normalizeStoreName(s.store));
+  const under = stores.filter((s) => s.addon != null && s.addon < 15).map((s) => normalizeStoreName(s.store));
   sheet.getRange('A15').values = [[
     `經營績效追蹤，北一二B加掛類未達15分共 ${under.length} 家：${under.join('、')}，請督導加強輔導相關指標！`,
   ]];
@@ -414,23 +405,22 @@ let goodspeedLastRow = 10;
 // 僅來源標記降轉／剔除者排除。戰報加碼另列，不回灌公司KPI。
 {
   const sheet = report.worksheets.getItem('好速上線明細');
-  const values = sourceBook['好速案銷售點數'].values;
-  const rows = values.slice(1).filter((row) => row?.[1] === '北一二B' && Number(row?.[5]) === latestClosureSerial);
+  const audit = daily.meta.goodspeed;
+  const rows = audit.rows.filter((row) => Number(row.day) === latestClosureSerial);
   const detail = rows.map((row) => {
-    const text = [4,15,18,20].map(i=>String(row[i] ?? '')).join(' ');
-    const accepted = !String(row[4] ?? '').includes('剔除');
+    const text = [row.item, row.plan, row.product, row.classification].map(value => String(value ?? '')).join(' ');
+    const accepted = !String(row.item ?? '').includes('剔除');
     const term = text.match(/\((24|36|48)\)/)?.[1] ?? '24';
-    const bandwidth = String(row[19] ?? '');
-    const sourcePoints = Number(row[30] ?? 0);
+    const bandwidth = String(row.bandwidth ?? '');
     const bonus36 = accepted && term === '36' ? 0.5 : 0;
     const is500 = /500M/i.test(bandwidth);
     const is1g = /(^|[^0-9])1(?:\.\d+)?G/i.test(bandwidth);
     const battleBonus = accepted && (is500 || is1g) ? 0.5 : 0;
     const disposition = accepted ? '認列（公司）' : '來源剔除';
     return [
-      String(row[2] ?? '').includes('三創') ? '台北三創' : row[2], row[5], row[11], disposition, row[15], bandwidth, `${term}M`,
+      normalizeStoreName(row.store), row.day, row.person, disposition, row.plan, bandwidth, `${term}M`,
       bonus36, is500 ? '500M' : '—', is1g ? '1G' : '—', battleBonus,
-      sourcePoints, accepted ? sourcePoints + battleBonus : 0, null, null,
+      row.points, accepted ? row.points + battleBonus : 0, null, null,
     ];
   });
   const acceptedRows = detail.filter((row) => String(row[3]).startsWith('認列'));
@@ -439,7 +429,6 @@ let goodspeedLastRow = 10;
   const bonus36 = acceptedRows.reduce((sum, row) => sum + row[7], 0);
   const battleBonus = acceptedRows.reduce((sum, row) => sum + row[10], 0);
   const total = acceptedRows.reduce((sum, row) => sum + row[12], 0);
-  const audit = daily.meta.goodspeed;
   sheet.getRange('A1').values = [[`北一二B 好速上線明細｜${reportDate}`]];
   sheet.getRange('A2:O3').unmerge();
   sheet.getRange('A2:O2').values = [['店點','統計日期','同仁','認列狀態','產品／方案','頻寬','約期','36M加碼','500M','1G','速率加碼','當日公司認列點數','當日戰報含另加點數','來源註記','對帳註記']];
@@ -464,7 +453,7 @@ let goodspeedLastRow = 10;
   const sourceNoteRow = goodspeedLastRow - 1;
   for (const r of [sourceNoteRow, goodspeedLastRow]) sheet.getRange(`A${r}:O${r}`).merge();
   sheet.getRange(`A${sourceNoteRow}`).values = [[
-    `資料日：${cutoffDate}｜來源：${sourceFile}｜當日認列 ${acceptedRows.length} 筆／來源剔除 ${excludedRows.length} 筆｜公司累計實績 ${fmtNum(audit.companyActual)} 點／月目標 ${fmtNum(audit.companyTarget)} 點／達成率 ${(Number(audit.companyRate)*100).toFixed(1)}%。`,
+    `資料日：${cutoffDate}｜來源：${sourceFile}｜當日認列 ${acceptedRows.length} 筆／來源剔除 ${excludedRows.length} 筆｜公司累計實績 ${fmtNum(audit.companyActual)} 點／月目標 ${audit.companyTarget == null ? '尚未有資料' : fmtNum(audit.companyTarget) + ' 點'}／達成率 ${audit.companyRate == null ? '尚未有資料' : (audit.companyRate * 100).toFixed(1) + '%'}。`,
   ]];
   sheet.getRange(`A${goodspeedLastRow}`).values = [[audit.rule]];
   sheet.getRange(`A${sourceNoteRow}:O${goodspeedLastRow}`).format = {
@@ -622,7 +611,7 @@ let qisLastRow = 14;
   row++;
   const notes = [
     `QIS個績共${personal.rows.length}人：未達98 ${personal.below98.length}人、尚無計件 ${personal.noData.length}人、達98 ${personal.rows.filter(p=>p.status==='at_least_98').length}人（摘要）、待核 ${personal.pending.length}人。`,
-    `個人截至${personal.cutoffDate.replaceAll('-','/')}；店績截至${qisCutoff.replaceAll('-','/')}，兩者更新日不同。`,
+    `個人截至${personal.cutoffDate.replaceAll('-','/')}；店績截止日 ${qisCutoff.replaceAll('-','/')}。`,
     '追加100分筆數＝向上取整〔計件數 × (98－目前分數) ÷ 2〕，採等權平均試算。',
     personal.precisionNote,
   ];
@@ -644,11 +633,12 @@ const closureLayout = buildClosureSummary(report, '締結率');
   const sheet = report.worksheets.getItem('主管摘要');
   sheet.getRange('A1').values = [['主管摘要']];
   const stores = summaryRows.slice(1);
-  const under = stores.filter((s) => s.addon < 15);
-  const addonTop = [...stores].sort((a, b) => b.addon - a.addon).slice(0, 3);
-  const addonBottom = [...stores].sort((a, b) => a.addon - b.addon).slice(0, 3);
-  const rankTop = [...stores].sort((a, b) => a.rank - b.rank).slice(0, 3);
-  const rankBottom = [...stores].sort((a, b) => b.rank - a.rank).slice(0, 3);
+  const under = stores.filter((s) => s.addon != null && s.addon < 15);
+  const addonTop = stores.every(s => s.addon != null) ? [...stores].sort((a, b) => b.addon - a.addon).slice(0, 3) : [];
+  const addonBottom = stores.every(s => s.addon != null) ? [...stores].sort((a, b) => a.addon - b.addon).slice(0, 3) : [];
+  const allStoresRanked = stores.every(s => Number.isInteger(s.rank));
+  const rankTop = allStoresRanked ? [...stores].sort((a, b) => a.rank - b.rank).slice(0, 3) : [];
+  const rankBottom = allStoresRanked ? [...stores].sort((a, b) => b.rank - a.rank).slice(0, 3) : [];
   const addonLow = addonColumns.map((key) => [
     ({
       'Device專案銷售數': 'Device專案銷售', '空機、3C、物聯網及門市購營收': '空機、3C及門市營收',
@@ -665,14 +655,14 @@ const closureLayout = buildClosureSummary(report, '締結率');
   values[0][0] = '主管摘要';
   const left = [
     ['項目', '內容'], ['來源檔案', sourceFile], ['資料期間', sourceRange],
-    ['正式版說明', '公司排名取自「上線數KPI_店點達成率_明細」，主力KPI與加掛得分取自「上線數KPI_達成率」。'],
+    ['KPI來源', `「${daily.meta.coreSource.sheet}」｜公司排名${daily.meta.rankSource ? '取自同批正式明細' : '待確認'}。`],
     ['北一二B整體KPI', `${(summaryRows[0].overall * 100).toFixed(1)}%`],
-    ['北一二B公司排名', summaryRows[0].rank], ['北一二B整體加掛得分', summaryRows[0].addon],
+    ['北一二B公司排名', summaryRows[0].rank ?? '待確認'], ['北一二B整體加掛得分', summaryRows[0].addon],
     ['未達15分店數', `${under.length} 家`], ['未達店點', under.map((s) => s.store).join('、')],
   ];
   left.forEach((row, i) => { values[2 + i][0] = row[0]; values[2 + i][1] = row[1]; });
   values[2][3] = '店點'; values[2][4] = '公司排名'; values[2][5] = '總進度達成率';
-  summaryRows.forEach((s, i) => { values[3 + i][3] = s.store; values[3 + i][4] = s.rank; values[3 + i][5] = s.overall; });
+  summaryRows.forEach((s, i) => { values[3 + i][3] = s.store; values[3 + i][4] = s.rank ?? '待確認'; values[3 + i][5] = s.overall; });
   function writeSection(start, title, valueTitle, rows, formatter) {
     values[start][0] = title; values[start][1] = valueTitle;
     rows.forEach((row, i) => { values[start + 1 + i][0] = row.store ?? row[0]; values[start + 1 + i][1] = formatter(row); });

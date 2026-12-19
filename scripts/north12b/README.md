@@ -15,6 +15,10 @@ python scripts/north12b/run_report.py \
 
 The current source and template are required. Previous source/KPI arguments are optional. Omit missing inputs; do not manufacture prior records. The personal detailed roster in today's source is authoritative. A store-section export requires a verified roster for role and identity resolution.
 
+The KPI extractor accepts both `上線數KPI_店點達成率_明細` and the repeating tables in `上線數KPI_達成率`. It binds named KPI groups and subheaders, verifies the literal reporting period and checks totals against the nine stores. Use `--store-kpi-source` and `--previous-store-kpi-source` to supply separate official ranking workbooks. Each must agree with its corresponding KPI workbook on the business period, store identities and overlapping KPI values. When the source supplies no official rank, the report displays `待確認`.
+
+The private phone-awards producer uses `award_source.py` to identify activation and device-only groups, award totals, and store and employee records. Monthly model bindings still come from the approved source-month configuration. Run the layout regressions with `python -m unittest discover -s tests -p 'test_north12b_report_sources.py'`.
+
 Missing prior values never block current-day artifacts. DOD is `暫不比較` when the baseline is absent, untrusted or from another month. Explicit zero with an independently valid baseline remains comparable. A month-start export with no valid KPI targets cannot supply an achievement baseline. Source read failures and malformed files remain errors, distinct from missing data.
 
 Insurance uses the core source's canonical nine-store order. Missing stores retain `尚未有資料`; other stores retain source numbers, including zero. Insurance cutoff comes from the personal insurance sheet's actual period. Unknown cutoffs remain pending and cannot support DOD. QIS values are retained even if only the full-month reporting interval is supplied; the actual cutoff remains pending.

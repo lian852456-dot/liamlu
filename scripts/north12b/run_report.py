@@ -11,6 +11,8 @@ def main():
     p.add_argument('--source',type=Path,required=True)
     p.add_argument('--previous-source',type=Path)
     p.add_argument('--previous-kpi',type=Path)
+    p.add_argument('--store-kpi-source', type=Path, help='Same-period official store KPI ranking details')
+    p.add_argument('--previous-store-kpi-source', type=Path, help='Official store KPI ranking details for the prior workbook')
     p.add_argument('--vk-source',type=Path,action='append',default=[],help='Optional same-batch AQ/RT or VK transaction workbook; repeat for multiple files')
     p.add_argument('--template',type=Path,required=True)
     p.add_argument('--run-dir',type=Path,required=True)
@@ -26,7 +28,10 @@ def main():
     sha=hashlib.sha256(source.read_bytes()).hexdigest();run_id='north12b-'+args.report_date.replace('-','')+'-repair-01'
     env={**os.environ,'RUN_ROOT':str(root),'OUT_DIR':str(out),'REPORT_DATE':args.report_date,'SOURCE_FILE':source.name,'SOURCE_STEM':stem,'SOURCE_LOCAL':str(source),'BATCH_ID':run_id,'PROCESSING_RUN_ID':run_id,'SOURCE_SHA256':sha,'FONT_DIR':str(args.font_dir.resolve()),'TEMPLATE_PATH':str(args.template.resolve()),'PREVIOUS_SOURCE_PATH':str(previous or root/'missing-previous.xlsx'),'PREVIOUS_SOURCE_FILE':previous.name if previous else '前日無資料'}
     record={'schema':'north12b-artifact-run/v1','report_date':args.report_date,'source_file':source.name,'source_sha256':sha,'batch_id':run_id,'started_at':datetime.now(timezone.utc).isoformat(),'stages':[],'status':'processing','website_publish':'not_run','email':'not_run'}
-    runtime_files = ['run_report.py','extract.py','qis_personal.py','build_kpi_report.mjs',
+    for flag, variable in [(args.store_kpi_source, 'KPI_STORE_RANK_SOURCE'),
+                           (args.previous_store_kpi_source, 'KPI_PREVIOUS_STORE_RANK_SOURCE')]:
+        env[variable] = str(flag.resolve(strict=True)) if flag else ''
+    runtime_files = ['run_report.py','extract.py','kpi_source.py','report_source.py','qis_personal.py','build_kpi_report.mjs',
                      'upgrade_v4_0908.mjs','render_xlsx_cjk.py','verify_artifacts.py']
     record['runtime'] = {'python':sys.executable, 'modules':[
         {'path':str((CODE/name).resolve()), 'sha256':hashlib.sha256((CODE/name).read_bytes()).hexdigest()}

@@ -246,7 +246,7 @@ def qis_landscape_data(ws):
     match=re.search(r'截至 (\d{4}/\d{2}/\d{2})',band or '')
     personal_cutoff=match[1] if match else None
     store_notes=' '.join(str(r[0]) for r in rows[:personal_headers[0]-2])
-    match=re.search(r'截至(\d{4}-\d{2}-\d{2})',store_notes)
+    match=re.search(r'(?:截至|店績截止日)\s*(\d{4}[-/]\d{2}[-/]\d{2}|待確認)',store_notes)
     store_cutoff=match[1].replace('-','/') if match else None
     source_match=re.search(r'來源：([^\s]+\.xlsx)',store_notes)
     source_file=source_match[1] if source_match else None
@@ -294,7 +294,7 @@ def render_qis_landscape(ws, values_ws, output):
     label((40,20,1130,106),'北一二B QIS 戰報',44,'#FFFFFF')
     label((1320,20,1880,106),REPORT_DATE.replace('-','/'),36,'#FFFFFF')
     draw.rectangle((24,128,672,192),fill=navy)
-    label((24,128,672,192),'店績｜截至 '+data['store_cutoff'][5:],30,'#FFFFFF')
+    label((24,128,672,192),'店績｜截止日待確認' if data['store_cutoff']=='待確認' else '店績｜截至 '+data['store_cutoff'][5:],30,'#FFFFFF')
     draw.rectangle((696,128,1896,192),fill=navy)
     low=sum(p['status']=='below_98' for p in data['people']);empty=sum(p['status']=='no_data' for p in data['people'])
     label((704,128,1310,192),'個人追98｜截至 '+data['personal_cutoff'][5:],30,'#FFFFFF')
