@@ -4352,11 +4352,32 @@ function threecPreviewBasis_(active) {
   return { snapshot_hash:active ? active.snapshot_hash : '', date:active ? active.source_version_date : '', source_sha:active ? active.source_file_sha256 : '' };
 }
 
+function threecIncomingSnapshot_(payload) {
+  const compressed = (payload || {}).snapshotGzipBase64;
+  let text = String((payload || {}).snapshotJson || '');
+  let blob;
+  if (compressed !== undefined) {
+    const maxEncodedLength = 4 * Math.ceil(THREEC_MAX_SNAPSHOT_JSON_BYTES / 3);
+    if (text || typeof compressed !== 'string' || !compressed || compressed.length > maxEncodedLength) {
+      throw new Error('3C／舊換新快照傳輸格式不正確或過大');
+    }
+    try {
+      blob = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(compressed), 'application/gzip'));
+    } catch (_) {
+      throw new Error('3C／舊換新壓縮快照無法解壓縮，請重新解析檔案');
+    }
+  } else {
+    blob = Utilities.newBlob(text);
+  }
+  const byteLength = blob.getBytes().length;
+  if (!byteLength || byteLength > THREEC_MAX_SNAPSHOT_JSON_BYTES) throw new Error('3C／舊換新標準化快照缺少或過大');
+  if (compressed !== undefined) text = blob.getDataAsString('UTF-8');
+  return threecNormalizeIncomingSnapshot_(JSON.parse(text));
+}
+
 function threec_diff_preview(payload) {
   reportUploadAuthorize_(payload);
-  const encoded = String((payload || {}).snapshotJson || '');
-  if (!encoded || Utilities.newBlob(encoded).getBytes().length > THREEC_MAX_SNAPSHOT_JSON_BYTES) throw new Error('來源預覽缺少或過大');
-  const incoming = threecNormalizeIncomingSnapshot_(JSON.parse(encoded));
+  const incoming = threecIncomingSnapshot_(payload);
   const registry = threecRegistry_();
   const source = threecLatestSource_(registry.kinds[incoming.kind]);
   const active = registry.kinds[incoming.kind].active;
@@ -4440,7 +4461,15 @@ function threec_publish(payload) { return threecPublish(payload); }
 function threec_rollback(payload) { return threecRollback(payload); }
 function threec_readback(payload) {
   reportUploadAuthorize_(payload);
-  return threecReadActive_((payload || {}).kind);
+  if (payload.kind !== 'shopping' || payload.snapshotEncoding !== 'gzip-base64/v1') return threecReadActive_(payload.kind);
+  const registry = threecRegistry_();
+  const readback = threecReadActive_(payload.kind, { registry:registry, includeChanges:false });
+  if (!readback.snapshot) return readback;
+  const check = registry.kinds.shopping.latest_check;
+  if (check && check.snapshot_hash === readback.snapshot.snapshot_hash) readback.updateCheck = check;
+  readback.snapshotGzipBase64 = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(readback.snapshot))).getBytes());
+  delete readback.snapshot;
+  return readback;
 }
 
 function threecStatus(payload) {
@@ -4452,9 +4481,7 @@ function threecStatus(payload) {
 function threecPublish(payload) {
   const employeeId = reportUploadAuthorize_(payload);
   if ((payload || {}).confirmPublish !== true) throw new Error('請明確確認後再發布 3C／舊換新快照');
-  const encoded = String((payload || {}).snapshotJson || '');
-  if (!encoded || Utilities.newBlob(encoded).getBytes().length > THREEC_MAX_SNAPSHOT_JSON_BYTES) throw new Error('3C／舊換新標準化快照缺少或過大');
-  const incoming = threecNormalizeIncomingSnapshot_(JSON.parse(encoded));
+  const incoming = threecIncomingSnapshot_(payload);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -4494,7 +4521,7 @@ function threecPublish(payload) {
     const folder = threecPrivateFolder_();
     const compactDate = snapshot.source_version_date.replace(/-/g, '');
     const snapshotName = 'threec-' + snapshot.kind + '-' + compactDate + '-' + snapshot.source_file_sha256.slice(0, 12) + '-' + Utilities.getUuid().slice(0, 8) + '.json';
-    const snapshotFile = folder.createFile(snapshotName, JSON.stringify(snapshot), MimeType.PLAIN_TEXT);
+    const snapshotFile = folder.createFile(Utilities.newBlob(JSON.stringify(snapshot), MimeType.PLAIN_TEXT, snapshotName));
     const readback = threecReadJsonFile_(snapshotFile.getId());
     const validatedReadback = threecNormalizeIncomingSnapshot_(readback);
     if (validatedReadback.row_count !== snapshot.row_count || readback.snapshot_hash !== snapshot.snapshot_hash || threecSnapshotHash_(readback) !== snapshot.snapshot_hash) {

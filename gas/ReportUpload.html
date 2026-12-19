@@ -28,7 +28,7 @@
   <main>
     <section class="hero">
       <h1>資料快速上傳</h1>
-    <p id="threecUiVersion">3C／舊換新正式上傳 · 支援三欄舊換新清單 2026-11-30</p>
+    <p id="threecUiVersion">3C／舊換新正式上傳 · 手機專案價快照壓縮傳輸</p>
       <p>獨立 Apps Script Deployment ・同源上傳與發布 ・不經 GitHub Pages 跨網域 POST</p>
       <p id="awardUiVersion" class="small" style="color:#d5f5ff">台獎雙檔預覽前端：單一 File ID 契約・可恢復暫存檔</p>
     </section>
@@ -458,8 +458,17 @@
       if (!threecFormalChangeMode) $('threecDiffSummary').textContent += '；預覽先顯示前 100 筆，正式發布讀回後可分頁下載完整清單。';
       panel.classList.remove('hidden');
     }
-    function threecDiffPreviewRequest(snapshot, offset) {
-      return call('threec_diff_preview', payload({ snapshotJson:JSON.stringify(snapshot), offset:Number(offset || 0), limit:100 }));
+    async function threecSnapshotPayload(snapshot) {
+      const snapshotJson = JSON.stringify(snapshot);
+      if (snapshot.kind !== 'shopping' || typeof CompressionStream !== 'function') return { snapshotJson };
+      const blob = new Blob([snapshotJson]);
+      if (blob.size < 512 * 1024) return { snapshotJson };
+      const compressed = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      return { snapshotGzipBase64:await readFileBase64(compressed) };
+    }
+    async function threecDiffPreviewRequest(snapshot, offset) {
+      const data = await threecSnapshotPayload(snapshot);
+      return call('threec_diff_preview', payload({ ...data, offset:Number(offset || 0), limit:100 }));
     }
     async function loadThreecDiffPage(offset, search, requestToken) {
       if (!threecPreviewSnapshot) return;
@@ -564,8 +573,15 @@
       return Number(counts.changed || diff.changedCount || 0) === 0 && Number(counts.added || diff.addedCount || 0) === 0 && Number(counts.removed || diff.removedCount || 0) === 0;
     }
     async function verifyThreecReadback(expected) {
-      const readback = await call('threec_readback', payload({ kind:expected.kind }));
-      const actual = readback && readback.snapshot;
+      const request = { kind:expected.kind };
+      if (expected.kind === 'shopping' && typeof DecompressionStream === 'function') request.snapshotEncoding = 'gzip-base64/v1';
+      const readback = await call('threec_readback', payload(request));
+      let actual = readback && readback.snapshot;
+      if (readback && readback.snapshotGzipBase64) {
+        const bytes = Uint8Array.from(atob(readback.snapshotGzipBase64), char => char.charCodeAt(0));
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        actual = await new Response(stream).json();
+      }
       const strictMatch = !!actual && actual.kind === expected.kind && actual.source_version_date === expected.source_version_date && actual.source_file_sha256 === expected.source_file_sha256 && actual.row_count === expected.row_count && JSON.stringify(threecComparableRows(actual)) === JSON.stringify(threecComparableRows(expected));
       if (!strictMatch && !threecAlreadyCurrentReadbackMatches(expected, actual, readback)) {
         throw new Error('正式讀回與來源預覽不一致；請先重新讀取版本核對，勿重複發布。');
@@ -610,12 +626,15 @@
       if (!window.XLSX || !window.TradeInImportCore) return message('threecMessage', '本機解析器尚未載入，請重新整理後再試。', 'bad');
       setBusy(button, true, '解析中…');
       message('threecMessage', '正在本機解析與驗證；原始 Excel 不會上傳。');
+      let stage = '本機解析';
       try {
         const parsed = await window.TradeInImportCore.parseFile(file, window.XLSX, kind);
         if (generation !== threecPreviewGeneration || $(kind + 'File').files[0] !== file) return;
         const snapshot = window.TradeInImportCore.buildPublishSnapshot(kind, parsed);
         if (kind === 'tradein' && snapshot.quote_conflict_count !== 0) throw new Error('舊換新仍有報價衝突，請先確認來源資料。');
         threecPreviewSnapshot = snapshot;
+        stage = '正式版本差異比對';
+        message('threecMessage', '本機解析完成，正在比對正式價格…');
         const diffPreview = await threecDiffPreviewRequest(snapshot, 0);
         if (generation !== threecPreviewGeneration || $(kind + 'File').files[0] !== file) return;
         const basis = diffPreview.basis || {};
@@ -653,7 +672,7 @@
         threecPreviewUpdateCheck = null;
         $('threecDiffPanel').classList.add('hidden');
         updateThreecPublishButton();
-        message('threecMessage', error.message, 'bad');
+        message('threecMessage', stage + '失敗：' + error.message, 'bad');
       } finally {
         setBusy(button, false, kind === 'shopping' ? '解析 3C 檔案' : '解析舊換新檔案');
       }
@@ -886,8 +905,9 @@
       message('threecMessage', '正在寫入不可變快照、讀回驗證並更新 registry…');
       let publishSent = false;
       try {
+        const data = await threecSnapshotPayload(threecPreviewSnapshot);
         publishSent = true;
-        const result = await call('threec_publish', payload({ snapshotJson:JSON.stringify(threecPreviewSnapshot), confirmPublish:true, confirmSameDateHashChange:sameDateConfirmed, expectedActiveHash:threecPreviewBasis && threecPreviewBasis.snapshot_hash ? String(threecPreviewBasis.snapshot_hash) : '', requiresDiffCheck:true }));
+        const result = await call('threec_publish', payload({ ...data, confirmPublish:true, confirmSameDateHashChange:sameDateConfirmed, expectedActiveHash:threecPreviewBasis && threecPreviewBasis.snapshot_hash ? String(threecPreviewBasis.snapshot_hash) : '', requiresDiffCheck:true }));
         if (result.status === 'confirmation_required') {
           renderThreecRegistry(result);
           $('threecSameDateWrap').classList.remove('hidden');
@@ -908,6 +928,7 @@
         if (result.changeSet) renderThreecDiff(result.changeSet, result.basis || threecPreviewBasis, result.updateCheck || null);
         await finishThreecReadback();
       } catch (error) {
+        if (!publishSent) return message('threecMessage', '準備發布資料失敗：' + error.message, 'bad');
         if (publishSent && !threecPublicationState) {
           threecPublicationState = { snapshot:JSON.parse(JSON.stringify(threecPreviewSnapshot)), status:'unconfirmed', verified:false };
           message('threecPublishReceipt', '尚未取得發布收據；請先重新核對正式價格，勿重複發布。', 'warn');
