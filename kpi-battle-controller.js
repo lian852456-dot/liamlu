@@ -501,9 +501,15 @@
     const sleep = typeof config.sleep === 'function' ? config.sleep : delay => new Promise(resolve => win.setTimeout(resolve, delay));
     const logger = config.logger || win.console || (typeof console !== 'undefined' ? console : null);
     const request = payload => requestWithRetry(payload);
-    const state = { data: null, conversion: null, view: 'stores', profile: null, adminSecret: '', loading: false, store: '', metricGroup: 'all' };
+    const state = { data: null, conversion: null, view: 'stores', profile: null, adminSecret: '', loading: false, store: '', metricGroup: 'all', compactRefreshResult: '' };
     function updateNotice(message) {
-      const compactRefresh=doc.querySelector('.compact-refresh');if(compactRefresh)compactRefresh.disabled=!state.data||state.loading;
+      const compactRefresh=doc.querySelector('.compact-refresh');
+      if(compactRefresh){
+        compactRefresh.disabled=!state.data||state.loading;
+        compactRefresh.textContent=state.loading?'讀取中…':state.compactRefreshResult==='failed'?'讀取未完成・重試':state.compactRefreshResult==='ok'?'已讀取・重新讀取':'重新讀取';
+        compactRefresh.setAttribute('aria-busy',String(state.loading));
+        if(message)compactRefresh.title=message;
+      }
       const personalExport=doc.querySelector('[data-battle-html-export="personal"]');
       if(personalExport)personalExport.disabled=!state.data||state.loading;
       for (const id of ['kpiBattleContent','awardsBattleContent']) {
@@ -919,7 +925,23 @@
 
     async function login({refresh=false}={}) {
       if(state.loading)return;
-      if(refresh&&win.DashboardB?.active())return win.DashboardB.refresh(true,true);
+      if(refresh&&win.DashboardB?.active()){
+        // The compact KPI toolbar is outside the password panel. Explicit
+        // refresh must show progress there, including a failed protected read.
+        if(!config.compactOverview)return win.DashboardB.refresh(true,true);
+        state.loading=true;state.compactRefreshResult='';
+        updateNotice('正在重新讀取正式資料…');
+        let completed=false;
+        try{
+          completed=(await win.DashboardB.refresh(true,true))===true;
+          return completed;
+        }catch{
+          return false;
+        }finally{
+          state.loading=false;state.compactRefreshResult=completed?'ok':'failed';
+          updateNotice(completed?`讀取完成：${state.data?.fetchedAt||''}`:'本次重新讀取未完成，請重試或查看登入狀態。');
+        }
+      }
       await win.DashboardB?.leaveForA();
       const authContext=win.DashboardB?.context()||0;
       const employeeId = refresh?privateDashboardSessionEmployeeId():privateDashboardEmployeeInput();
@@ -928,7 +950,7 @@
         return;
       }
       privateDashboardSetStatus('正在驗證這台裝置…');
-      state.loading=true;updateNotice('正在更新，仍顯示上次資料…');
+      state.loading=true;state.compactRefreshResult='';updateNotice('正在更新，仍顯示上次資料…');
       try {
         const deviceId = privateDashboardDeviceId();
         const result = await request({ action: 'private_access', employeeId, deviceId });
@@ -945,10 +967,12 @@
           state.conversion = kpiBattleConversion(result.snapshot, win.ReadonlyDashboardCore);
           render();
           onKpiLoaded({ result, data: state.data, profile: state.profile });
+          if(refresh)state.compactRefreshResult='ok';
           updateNotice();
         } catch (kpiError) {
           if(authContext!==(win.DashboardB?.context()||0))return;
           const retain=refresh&&state.data&&isTransientTransportError(kpiError);
+          if(refresh)state.compactRefreshResult='failed';
           if(!retain)state.data = null;
           privateDashboardSetStatus(kpiError.message, true);
           const note = doc.getElementById('kpiBattleSourceNote');
@@ -958,11 +982,20 @@
       } catch (error) {
         if(authContext!==(win.DashboardB?.context()||0))return;
         const retain=refresh&&state.data&&isTransientTransportError(error);
+        if(refresh)state.compactRefreshResult='failed';
         if(!retain){failClosed(error.message);onKpiLoadError({error});renderLock();}
         privateDashboardSetStatus(error.message, true);
         updateNotice(retain?`更新失敗，仍顯示上次資料（${state.data.fetchedAt}），請稍後手動更新。`:undefined);
       } finally {
         state.loading=false;
+        // updateNotice runs while loading; without a final reset, the compact
+        // toolbar stays disabled even after a completed old-channel refresh.
+        const compactRefresh=doc.querySelector('.compact-refresh');
+        if(compactRefresh){
+          compactRefresh.disabled=!state.data;
+          compactRefresh.setAttribute('aria-busy','false');
+          compactRefresh.textContent=state.compactRefreshResult==='failed'?'讀取未完成・重試':state.compactRefreshResult==='ok'?'已讀取・重新讀取':'重新讀取';
+        }
         doc.querySelectorAll('#kpiBattleContentReadStatus button, #awardsBattleContentReadStatus button, [data-battle-html-export="personal"]').forEach(button=>button.removeAttribute('disabled'));
       }
     }
