@@ -251,7 +251,12 @@
       const data=dirty?entries.map(pack):active.rows;
       if(data.length)exportCsv(response.day,response.stores.find(s=>s.code===response.store).name,data,dirty);
     };
-    void load();
+    // Opening the report alone must not read feedback or replace an existing draft.
+    const begin=()=>{if(!response)return load();};
+    $('feedbackLink').onclick=begin;
+    store.onfocus=begin;
+    say('按「讀取回填」取得可用門市與當日紀錄。');
+    render();
     return {
       rows(model){
         if(!valid()||!response)return [];
