@@ -41,7 +41,7 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
   assert.equal(cards(navigation('常用入口')).length, 6);
   const staffHrefs = cards(navigation('同仁大廳')).map(card => card.match(/href="([^"]+)"/)[1]);
   assert.deepEqual(staffHrefs, [
-    'deputy-review.html', 'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html',
+    'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html',
     'https://twm-store-inspection.liamlu245.chatgpt.site/',
     'threec-query.html'
   ]);

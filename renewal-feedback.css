@@ -1,0 +1,19 @@
+.feedback-page main{max-width:1200px}
+.feedback-page header{flex-wrap:wrap}
+.feedback-page header .back{margin-left:auto}
+.feedback-page .login-notice{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.feedback-page #entryStatus{font-weight:700}
+.feedback-page #renewalFeedback{padding:clamp(12px,2.5vw,24px)}
+.feedback-page h2{font-size:22px}
+.feedback-page #renewalFeedback .notes{font-size:15px;line-height:1.65}
+.feedback-page .chartbar{gap:10px}
+.feedback-page .chartbar button,.feedback-page .chartbar select,.feedback-page .chartbar input{min-height:42px;font-size:16px;font-weight:650}
+.feedback-page #feedbackAnalysis{background:#fff;color:#8b3b0b;border-color:#b45622}
+.feedback-page #feedbackAnalysis:disabled{color:#62717d;border-color:#b7c1c6}
+.feedback-page #feedbackStatus{margin:12px 0}
+@media(max-width:560px){
+  .feedback-page header .back{margin-left:0}
+  .feedback-page .chartbar>label{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+  .feedback-page .chartbar>label select,.feedback-page .chartbar>label input{min-width:0;width:60%}
+  .feedback-page .chartbar>button{flex:1 1 145px}
+}
