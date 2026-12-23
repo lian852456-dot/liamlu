@@ -3,8 +3,8 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), crypto = require('node:crypto');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../report-save-recovery.js'), 'utf8');
 const payload = {action:'write',date:'2099-10-02',store:'隔離門市',seg:16,data:{aq999:2,haosu:0}};
-function setup({storage = new Map(), timeoutMs = 20} = {}) {
-  const c = {crypto,setTimeout,clearTimeout}; vm.runInNewContext(source,c);
+function setup({storage = new Map(), timeoutMs = 20, cryptoApi = crypto} = {}) {
+  const c = {crypto:cryptoApi,setTimeout,clearTimeout}; vm.runInNewContext(source,c);
   let revision = '', saved = null, writes = 0, fail = '', context = 0, endpoint = 'synthetic-only';
   const states = [], calls = [];
   const api = c.ReportSaveRecovery.create({timeoutMs,
@@ -72,4 +72,21 @@ test('local storage failure prevents a mutation, and legacy backend cannot trigg
 test('personal receipts must prove the original identity and contents',async()=>{
   const s=setup();const p={action:'pwrite',date:payload.date,store:payload.store,seg:21,name:'合成同仁',record:{date:payload.date,store:payload.store,seg:21,name:'合成同仁',data:{a999:0},ts:123}};
   const r=await s.api.save(p);assert.equal(r.name,p.name);assert.equal(r.readback.ts,123);assert.equal(s.writes,1);
+});
+
+test('mobile WebView without randomUUID uses secure v4 IDs and retries the original submission',async()=>{
+  const s=setup({cryptoApi:{getRandomValues:crypto.webcrypto.getRandomValues.bind(crypto.webcrypto)}});
+  s.fail='lost';await assert.rejects(s.api.save(payload,''),/response lost/);
+  const id=s.api.pending(payload).id;
+  assert.match(id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  const receipt=await s.api.save(payload,undefined,true);
+  assert.equal(receipt.commitId,id);assert.equal(s.writes,1);
+  const personal={action:'pwrite',date:payload.date,store:payload.store,seg:21,name:'合成同仁',record:{date:payload.date,store:payload.store,seg:21,name:'合成同仁',data:{a999:1},ts:123}};
+  assert.notEqual((await s.api.save(personal)).commitId,id);
+  assert.equal(s.writes,2);
+});
+test('without secure random capability, no mutation is sent and failure is explicit',async()=>{
+  const s=setup({cryptoApi:{}});
+  await assert.rejects(s.api.save(payload,''),/此瀏覽器不支援安全送出/);
+  assert.equal(s.writes,0);assert.equal(s.states.at(-1),'failed');
 });
