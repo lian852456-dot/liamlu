@@ -35,3 +35,8 @@ test('A swapped split total cannot color or publish incorrect split, while verif
  w.Sheets['RT每日']=X.utils.aoa_to_sheet(rt);w.Sheets['RT締結率']=X.utils.aoa_to_sheet(total);
  const d=C.parseWorkbook(w,X,{sha256:'b'.repeat(64)}),r=d.records.filter(r=>r.store===d.stores[0].id);assert.equal(C.aggregate(r).twm_n,undefined);assert.ok(C.aggregate(r).rt_n>0);assert.equal(C.aggregate(d.records).twm_n,undefined);
 });
+
+test('combined-only legacy monthly input retains the original AQ and RT quick headline rates',()=>{
+ const b=X.utils.book_new();X.utils.book_append_sheet(b,X.utils.aoa_to_sheet([['資料起日','截止日','區別','店碼','店名','AQ上線數','AQ來客數','RT續約數','RT合格來客數'],['2026-11-01','2026-11-03',B,'DNB10001','示範店',54,120,4,10]]),'部區月累計');
+ const d=C.parseWorkbook(b,X,{sha256:'a'.repeat(64)}),m=R.build(T.apply(new Map(),[d]),d.cutoff,B),html=V.summary(m,'rt')[0];assert.match(html,/AQ 45\.00%/);assert.match(html,/RT 合併 40\.00%/);
+});

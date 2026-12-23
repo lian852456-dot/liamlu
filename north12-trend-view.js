@@ -26,7 +26,9 @@
     });
     const note='締結率紅＝低於'+(base==='office'?'北一處':'北一二部')+'同口徑累計基準；綠＝高於，灰＝持平。MoM 來客及締結率按增減標色。基準 '+pct(reference)+'。';
     const missing=['twm','tst'].includes(ch)&&(t?.[ch+'_d']==null||selected.mom.b?.[ch+'_d']==null)?p('分項 MOM 需當月、上月 RT每日或原報明列 TWM／TST 同期分子分母；僅TTL、舊版快照或分項對帳不符顯示缺資料，不補零、不反推。'):'';
-    return [overview+p(m.label+' ｜ '+m.month+' ～ '+m.end+' ｜ '+label)+p(note)+missing+table(['範圍','店數','來客','締結','締結率','上月同期來客','MoM來客增減','上月同期締結率','MoM締結率差','涵蓋'],rows),
+    // Always keep the two original headline rates visible as context when switching the detailed view.
+    const quick='<p class="notes">快速對照｜AQ '+esc(rate(t,'aq'))+'（'+fmt(t?.aq_n)+'／'+fmt(t?.aq_d)+'）　RT 合併 '+esc(rate(t,'rt'))+'（'+fmt(t?.rt_n)+'／'+fmt(t?.rt_d)+'）</p>';
+    return [overview+quick+p(m.label+' ｜ '+m.month+' ～ '+m.end+' ｜ '+label)+p(note)+missing+table(['範圍','店數','來客','締結','締結率','上月同期來客','MoM來客增減','上月同期締結率','MoM締結率差','涵蓋'],rows),
       table(['比較','本期','前期','來客增減','成長率','前期締結率','本期締結率','締結率差','狀態'],compare)];
   }
   function comparison(m,opt){
