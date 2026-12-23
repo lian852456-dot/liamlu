@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,7 @@ def workbook(path: Path, count: int, malformed: bool = False, duplicate: bool = 
         sheet.append(row)
     sheet.append([])
     sheet.append([f"資料日：2026-09-28｜當日認列 {count} 筆／來源剔除 0 筆"])
+    sheet.append(["公司正式好速欄位；來源剔除不認列。"])
     book.save(path)
 
 
@@ -89,6 +90,24 @@ class GoodspeedRendererTests(unittest.TestCase):
         self.assertEqual(data["row_count"], 2)
         self.assertEqual(data["row_keys"][0], data["row_keys"][1])
         self.assertEqual(len(data["drawn_rows"]), 2)
+
+    def test_excluded_blank_remains_blank_and_does_not_contribute_company_points(self):
+        source = self.tmp_path / "excluded.xlsx"
+        output = self.tmp_path / "excluded.png"
+        receipt = self.tmp_path / "excluded.json"
+        workbook(source, 2)
+        book = load_workbook(source)
+        sheet = book.active
+        sheet["D4"] = "來源剔除"
+        sheet["L4"].value = None
+        sheet["M4"] = 0
+        book.save(source)
+        subprocess.run([sys.executable, str(SCRIPT), "render", str(source), str(output),
+                        "--receipt", str(receipt)], check=True)
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+        self.assertEqual(data["row_count"], 2)
+        self.assertEqual(data["company_points"], "1")
+        self.assertTrue(data["row_keys"][1].endswith("||0"))
 
 
 if __name__ == "__main__":

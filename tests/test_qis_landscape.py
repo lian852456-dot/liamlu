@@ -75,5 +75,14 @@ class QisLandscapeTests(unittest.TestCase):
         sheet=fixture();sheet['E18']=None
         with self.assertRaisesRegex(ValueError,'PERSON_VALUE_MISMATCH'):renderer.qis_landscape_data(sheet)
 
+    def test_explicit_pending_store_cutoff_preserves_source_and_person_cutoff(self):
+        sheet = fixture()
+        sheet['A14'] = '來源：1013.xlsx QIS店績，截至待確認；整體按9店平均。'
+        data = renderer.qis_landscape_data(sheet)
+        self.assertEqual(data['store_cutoff'], '待確認')
+        self.assertEqual(data['personal_cutoff'], '2026/10/09')
+        self.assertEqual(data['source_file'], '1013.xlsx')
+        self.assertEqual(len(data['stores']), 10)
+
 
 if __name__=='__main__':unittest.main()

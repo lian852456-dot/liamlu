@@ -111,7 +111,7 @@ rebuildClosure(closureBook.worksheets.getItem('締結率近三日'), true);
 // Update the approved short display names on the existing add-on analysis.
 const labels=['Device','重點Device','換約淨','空機','配件','包膜與保貼','手機保險','Video&KKBOX','YT/天下','HBO.D+','Netflix'];
 const addon=report.worksheets.getItem('加掛得分');
-addon.getRange('C4:C13').values=daily.summary.map(r=>[r.rank]);
+addon.getRange('C4:C13').values=daily.summary.map(r=>[r.rank ?? '待確認']);
 addon.getRange('C3').values=[['KPI排名']];
 addon.getRange('H3:R3').values=[labels];
 addon.getRange('H3:R3').format={fill:yellow,font:{bold:true,color:'#17365D',size:10},wrapText:true,horizontalAlignment:'center',verticalAlignment:'center',rowHeight:44,borders:{preset:'all',style:'thin',color:'#94A3B8'}};
@@ -139,7 +139,7 @@ addon.getRange('A2:R3').unmerge();
 addon.getRange('A2:R12').copyFrom(addon.getRange('A3:R13'),'all');
 addon.getRange('A13:R14').clear({applyTo:'all'});
 addon.getRange('A14:R14').merge();
-addon.getRange('A14').values=[[`來源：${sourceFile}｜產出日期：${generatedDate}｜KPI排名採公司正式排名；前日缺有效資料時DOD暫不比較。`]];
+addon.getRange('A14').values=[[`來源：${sourceFile}｜產出日期：${generatedDate}｜公司排名以同批正式明細為準；前日缺有效資料時DOD暫不比較。`]];
 addon.getRange('A14:R14').format={font:{size:10,color:'#475569'},horizontalAlignment:'left',rowHeight:24};
 addon.getRange('A2:R2').values=[['營導區','店點','KPI排名','KPI','今日得分','前日得分','增減',...labels]];
 addon.getRange('A2:R2').format={font:{size:8,bold:true,color:'#0F172A'},wrapText:true,horizontalAlignment:'center',verticalAlignment:'center',rowHeight:44};

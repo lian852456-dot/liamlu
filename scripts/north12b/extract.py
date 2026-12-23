@@ -5,6 +5,9 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
 
+from kpi_source import ITEMS, ITEM_ALIASES, empty_items, read_people, read_store_kpi
+from report_source import DISTRICT, columns_for, label, number, store_key
+
 ROOT = Path(os.environ.get("RUN_ROOT", Path(__file__).resolve().parent))
 CUR = Path(sys.argv[1])
 PREV = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "-" else None
@@ -15,16 +18,6 @@ SOURCE_FILE = os.environ["SOURCE_FILE"]
 SOURCE_SHA = hashlib.sha256(CUR.read_bytes()).hexdigest()
 BATCH_ID = os.environ["BATCH_ID"]
 
-ITEMS = [
-    "5G銷售數", "HBO Max&Disney+&Prime Video銷售數", "Netflix多享組銷售數",
-    "TTL AQ上線點數", "自退數", "解約後NP OUT", "解約後NP OUT(督導績)",
-    "AQ V+D 999 (含)以上", "AQ V+D 1399 (含)以上", "預付卡開卡面額",
-    "RT上線點數", "特殊維繫用戶續約數", "高高特維用戶續約數",
-    "RT V+D 999 (含)以上", "RT V+D 1399 (含)以上", "Device專案銷售數",
-    "重點Device銷售量", "好速案銷售點數", "換約淨新增金額",
-    "空機、3C、物聯網及門市購營收", "配件及其他營收", "包膜與保貼營收",
-    "手機保險服務點數", "MyVideo&KKBOX", "Apple&Google服務及雜誌週刊開通數",
-]
 ADDON = [
     "Device專案銷售數", "重點Device銷售量", "換約淨新增金額",
     "空機、3C、物聯網及門市購營收", "配件及其他營收", "包膜與保貼營收",
@@ -38,166 +31,77 @@ def serial(v):
     return v
 
 def values_book(path):
-    wb = load_workbook(path, read_only=True, data_only=True)
-    out = {}
-    for ws in wb.worksheets:
-        vals = []
-        for row in ws.iter_rows(values_only=True):
-            vals.append([serial(v) for v in row])
-        out[ws.title] = {"values": vals}
-    return out
+    wb = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    try:
+        return {ws.title: {"values": [[serial(v) for v in row] for row in ws.values]}
+                for ws in wb.worksheets}
+    finally:
+        wb.close()
 
-def pct(v):
-    if v in (None, ""):
-        return None
-    if isinstance(v, str) and v.endswith("%"):
-        return float(v[:-1]) / 100
-    return float(v)
 
-def n(v):
-    if v in (None, ""):
-        return None
-    return float(v)
+def addon_score(items, previous_items=None):
+    def contributions(source):
+        scored, missing = [], []
+        for key in ADDON:
+            item = source.get(key, {})
+            rate, weight = item.get("reportRate"), item.get("w")
+            if rate is None or weight is None:
+                missing.append(key)
+            else:
+                scored.append(rate * weight * 100)
+        return scored, missing
 
-def parse_sheet(path, sheet, header_row, aggregate_row, detail_start, detail_end, person=False, aggregate_header_row=None):
-    wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb[sheet]
-    h = [c.value for c in ws[header_row]]
-    item_cols = {}
-    for i, v in enumerate(h):
-        if v in ITEMS:
-            item_cols[v] = i
-    missing = [x for x in ITEMS if x not in item_cols]
-    if missing and path == PREV:
-        empty = {k:{"a":None,"t":None,"w":None,"reportRate":None} for k in ITEMS}
-        return [] if person else (empty, [], None, None)
-    if missing:
-        raise SystemExit(f"missing KPI item columns in {sheet}: {missing}")
-    def item_obj(row, key, cols=item_cols):
-        i = cols[key]
-        return {"a": n(row[i]), "t": n(row[i+1]), "w": pct(row[i+2]), "reportRate": n(row[i+3])}
-    if person:
-        people=[]
-        for rn in range(detail_start, ws.max_row+1):
-            row=[c.value for c in ws[rn]]
-            if row[0] != "北一二區" or row[1] != "北一二B" or not row[5]:
-                continue
-            people.append({"store": str(row[2]), "store_name": str(row[3]), "role": str(row[4]),
-                           "employee_id": str(row[5]), "pname": str(row[6]), "official": n(row[9]),
-                           "items": {k:item_obj(row,k) for k in ITEMS}})
-        return people
-    agg=[c.value for c in ws[aggregate_row]]
-    ah=[c.value for c in ws[aggregate_header_row or header_row]]
-    acols={v:i for i,v in enumerate(ah) if v in ITEMS}
-    aggregate={k:(item_obj(agg,k,acols) if k in acols else {"a":None,"t":None,"w":None,"reportRate":None}) for k in ITEMS}
-    stores=[]
-    for rn in range(detail_start, ws.max_row+1):
-        row=[c.value for c in ws[rn]]
-        if row[2] != "北一二B" or not str(row[3] or "").startswith("DNB"):
-            continue
-        stores.append({"code":str(row[3]), "name":str(row[4]), "rank":int(row[6]) if row[6] is not None else None, "official":n(row[7]),
-                       "items":{k:item_obj(row,k) for k in ITEMS}})
-    return aggregate, stores, int(agg[6]) if agg[6] is not None else None, n(agg[7])
+    scored, missing = contributions(items)
+    subtotal = round(sum(scored), 4) if scored else None
+    total = subtotal if not missing else None
+    previous = None
+    if previous_items is not None:
+        previous_scored, previous_missing = contributions(previous_items)
+        if not previous_missing:
+            previous = round(sum(previous_scored), 4)
+    return {
+        "addon": total,
+        "addon_partial": subtotal if missing else None,
+        "addon_count": len(scored),
+        "addon_expected": len(ADDON),
+        "addon_missing": missing,
+        "addon_previous": previous,
+        "addon_dod": round(total - previous, 4) if total is not None and previous is not None else None,
+    }
 
-def parse_person_store_sheet(path, prior_people, store_code_by_name):
-    """Parse the repeated store-section personal KPI report."""
-    wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb['上線數KPI_個人達成率_店點']
-    prior = {p['employee_id']: p for p in prior_people}
-    people = []
-    current_store = None
-    current_header = None
-    current_item_cols = None
-    for rn in range(1, ws.max_row + 1):
-        row = [c.value for c in ws[rn]]
-        first = row[0] if row else None
-        if isinstance(first, str) and first.startswith('北一二區 / 北一二B / '):
-            current_store = first.split('/')[-1].strip()
-            current_header = None
-            current_item_cols = None
-            continue
-        if current_store and any(v in ITEMS for v in row):
-            current_header = row
-            continue
-        if current_header and any(str(v or '').replace('\n', '') == '進度達成率' for v in row):
-            starts = [(i, v) for i, v in enumerate(current_header) if v in ITEMS]
-            current_item_cols = {}
-            for pos, (start, key) in enumerate(starts):
-                end = starts[pos + 1][0] if pos + 1 < len(starts) else len(row)
-                semantic = {}
-                for i in range(start, end):
-                    label = str(row[i] or '').replace('\n', '').strip()
-                    if label == '實際數': semantic['a'] = i
-                    elif label == '目標數': semantic['t'] = i
-                    elif label == '權重': semantic['w'] = i
-                    elif label == '進度達成率': semantic['reportRate'] = i
-                if set(semantic) == {'a', 't', 'w', 'reportRate'}:
-                    current_item_cols[key] = semantic
-            missing = [k for k in ITEMS if k not in current_item_cols]
-            if missing:
-                raise SystemExit(f'missing personal KPI groups for {current_store}: {missing}')
-            continue
-        employee_id = str(first or '').strip()
-        name = str(row[1] or '').strip() if len(row) > 1 else ''
-        if not (current_store and current_item_cols and employee_id and name and employee_id in prior):
-            continue
-        prior_rec = prior[employee_id]
-        # The formal roster in today's workbook is authoritative.  Store moves
-        # are valid roster changes and must not be rejected merely because the
-        # previous-day record still carries the former store.
-        items = {}
-        for key, cols in current_item_cols.items():
-            items[key] = {
-                'a': n(row[cols['a']]),
-                't': n(row[cols['t']]),
-                'w': pct(row[cols['w']]),
-                'reportRate': n(row[cols['reportRate']]),
-            }
-        # Preserve the prior verified masked name when the month-start source
-        # contains a literal replacement question mark for an unsupported
-        # glyph.  Matching is by the unique formal employee key; no raw key is
-        # written to the output presentation.
-        display_name = prior_rec['pname'] if '?' in name else name
-        people.append({
-            'store': store_code_by_name[current_store],
-            'store_name': current_store,
-            'role': prior_rec['role'],
-            'employee_id': employee_id,
-            'pname': display_name,
-            'official': float(row[2] or 0),
-            'items': items,
-        })
-    return people
+run_date = date.fromisoformat(REPORT_DATE)
+rank_source = os.environ.get("KPI_STORE_RANK_SOURCE") or None
+previous_rank_source = os.environ.get("KPI_PREVIOUS_STORE_RANK_SOURCE") or None
+core, district, cur_stores, rank_period = read_store_kpi(CUR, run_date, rank_source=rank_source)
+cur_agg, cur_rank, cur_official = district["items"], district["rank"], district["official"]
+period, asof = core.text, core.end.isoformat()
 
-def addon_score(items):
-    return round(sum((items[k]["reportRate"] or 0) * (items[k]["w"] or 0) * 100 for k in ADDON), 4)
-
-cur_book=values_book(CUR)
-prev_book=values_book(PREV) if PREV and PREV.exists() else {}
-json.dump(cur_book, open(OUT/f'{Path(SOURCE_FILE).stem}-source-values.json','w'), ensure_ascii=False)
-
-cur_agg, cur_stores, cur_rank, cur_official = parse_sheet(CUR,'上線數KPI_店點達成率_明細',13,10,15,23,aggregate_header_row=8)
-prev_agg, prev_stores, prev_rank, prev_official = parse_sheet(PREV,'上線數KPI_店點達成率_明細',13,10,15,23,aggregate_header_row=8) if '上線數KPI_店點達成率_明細' in prev_book else ({k:{'reportRate':None,'w':None} for k in ITEMS}, [], None, None)
-if PREV_KPI and PREV_KPI.exists():
-    prev_people=json.load(open(PREV_KPI))['persons']
-elif '上線數KPI_個人達成率_明細' in prev_book:
-    prev_people=parse_sheet(PREV,'上線數KPI_個人達成率_明細',8,None,10,51,person=True)
+if PREV and PREV.is_file():
+    previous_core, prev_district, prev_stores, _ = read_store_kpi(
+        PREV, run_date, rank_source=previous_rank_source)
+    if previous_core.end >= core.end:
+        raise ValueError("KPI_PREVIOUS_SOURCE_DATE: prior cutoff must be before the current cutoff")
+    prev_agg, prev_rank, prev_official = (prev_district[key] for key in ("items", "rank", "official"))
+    previous_period, previous_asof = previous_core.text, previous_core.end.isoformat()
 else:
-    prev_people=[]
-if '上線數KPI_個人達成率_明細' in cur_book:
-    people=parse_sheet(CUR,'上線數KPI_個人達成率_明細',8,None,10,51,person=True)
-else:
-    people=parse_person_store_sheet(CUR, prev_people, {s['name']: s['code'] for s in cur_stores})
-if len(ITEMS)!=25 or len(cur_stores)!=9:
-    raise SystemExit(f"KPI gate failed items={len(ITEMS)} stores={len(cur_stores)}")
-ids=[p['employee_id'] for p in people]
-if len(ids)!=len(set(ids)):
-    raise SystemExit("duplicate roster employee IDs")
-if not people:
-    raise SystemExit("dynamic roster is empty")
+    if previous_rank_source:
+        raise ValueError("KPI_PREVIOUS_RANK_SOURCE_REQUIRES_PREVIOUS_WORKBOOK")
+    prev_agg, prev_stores, prev_rank, prev_official = empty_items(), [], None, None
+    previous_period, previous_asof = "", None
 
-period=str(cur_book['上線數KPI_店點達成率_明細']['values'][3][4])
-previous_period=str(prev_book.get('上線數KPI_店點達成率_明細',{}).get('values',[[None]*5]*4)[3][4] or '')
+if PREV_KPI and PREV_KPI.is_file():
+    prev_people = json.loads(PREV_KPI.read_text())["persons"]
+elif previous_asof is not None:
+    prev_people = read_people(PREV, run_date, date.fromisoformat(previous_asof))
+else:
+    prev_people = []
+people = read_people(CUR, run_date, core.end, prior_people=prev_people)
+ids = [p["employee_id"] for p in people]
+
+cur_book = values_book(CUR)
+prev_book = values_book(PREV) if previous_asof is not None else {}
+json.dump(cur_book, open(OUT / f"{Path(SOURCE_FILE).stem}-source-values.json", "w"), ensure_ascii=False)
+
 def parse_asof(text):
     text=str(text or '').strip()
     m=re.search(r'(\d{1,2})/(\d{1,2})(?!.*\d)', text)
@@ -206,10 +110,6 @@ def parse_asof(text):
     year=int(re.search(r'(20\d{2})/', text).group(1)) if re.search(r'(20\d{2})/',text) else int(REPORT_DATE[:4])
     result=f'{year}-{int(m.group(1)):02d}-{int(m.group(2)):02d}'
     return result if result <= REPORT_DATE else None
-asof=parse_asof(period)
-if not asof:
-    raise SystemExit(f'core KPI source date unreadable: {period}')
-previous_asof=parse_asof(previous_period)
 same_month=bool(previous_asof and asof[:7] == previous_asof[:7])
 # A month-start export with no valid targets has no achievement baseline.
 # Explicit zero achievements with positive targets remain a valid zero.
@@ -226,29 +126,80 @@ prev_ins_values=prev_book.get(ins_person_key,{}).get('values',[])
 prev_ins_period=prev_ins_values[2][3] if len(prev_ins_values)>2 and len(prev_ins_values[2])>3 else None
 prev_ins_asof=parse_asof(prev_ins_period)
 
-goods=cur_book['好速案銷售點數']['values']
-good_rows=[r for r in goods[1:] if len(r)>30 and r[1]=='北一二B']
-company_actual=sum(float(r[30] or 0) for r in good_rows if '剔除' not in str(r[4] or ''))
-excluded=[r for r in good_rows if '剔除' in str(r[4] or '')]
-company_target=cur_agg['好速案銷售點數']['t']
-company_rate=cur_agg['好速案銷售點數']['reportRate']
-if abs(company_actual-float(cur_agg['好速案銷售點數']['a']))>1e-6:
-    raise SystemExit(f"Goodspeed reconcile failed detail={company_actual} source={cur_agg['好速案銷售點數']['a']}")
+goods = cur_book["好速案銷售點數"]["values"]
+goods_columns = {
+    "district": ("業務分區", "業務組織"), "store": ("Sim_Bc_Nm", "營業點名稱", "門市名稱"),
+    "code": ("營業店點代碼", "門市代碼"), "item": ("KPI項目", "績效項目"),
+    "day": ("統計日期", "資料日期"), "person": ("員工姓名", "同仁姓名"),
+    "plan": ("業績分類",), "product": ("用戶群組",), "classification": ("群組分類",),
+    "bandwidth": ("頻寬",), "points": ("業績認列", "認列點數"),
+}
+goods_headers = []
+for row_index, row in enumerate(goods):
+    if set(columns_for([row], {k: goods_columns[k] for k in ("district", "item", "points")},
+                       "好速明細")) == {"district", "item", "points"}:
+        goods_headers.append(row_index)
+if len(goods_headers) != 1:
+    raise ValueError("Goodspeed source header missing or ambiguous")
+goods_header = goods_headers[0]
+cols = columns_for([goods[goods_header]], goods_columns, "好速明細")
+if set(cols) != set(goods_columns):
+    raise ValueError("Goodspeed source fields missing")
+
+good_rows = []
+accepted_by_code = defaultdict(float)
+store_code_by_name = {store_key(row["name"]): row["code"] for row in cur_stores}
+excluded = []
+for row in goods[goods_header + 1:]:
+    if label(row[cols["district"]]) != DISTRICT:
+        continue
+    record = {key: row[col] for key, col in cols.items()}
+    points = number(record["points"], "好速明細／業績認列")
+    code = label(record["code"])
+    if not code or code != store_code_by_name.get(store_key(record["store"])):
+        raise ValueError("Goodspeed store name and code disagree")
+    record["points"] = points
+    good_rows.append(record)
+    if "剔除" in label(record["item"]):
+        excluded.append(points)
+    elif points is None:
+        raise ValueError("Goodspeed accepted row has no points")
+    else:
+        accepted_by_code[code] += points
+
+company_actual = cur_agg["好速案銷售點數"]["a"]
+company_target = cur_agg["好速案銷售點數"]["t"]
+company_rate = cur_agg["好速案銷售點數"]["reportRate"]
+for store in cur_stores:
+    actual = store["items"]["好速案銷售點數"]["a"]
+    if actual is not None and abs(accepted_by_code.get(store["code"], 0) - actual) > 1e-6:
+        raise ValueError(f"Goodspeed reconcile failed for {store['name']}")
+if company_actual is None or abs(sum(accepted_by_code.values()) - company_actual) > 1e-6:
+    raise ValueError("Goodspeed district total does not reconcile with eligible details")
+
+core_source = {"sheet": core.sheet, "period_cells": [entry["cell"] for entry in core.cells]}
+rank_evidence = None
+if rank_period:
+    rank_path = Path(rank_source) if rank_source else CUR
+    rank_evidence = {"sheet": rank_period.sheet, "source_file": rank_path.name,
+                     "sha256": hashlib.sha256(rank_path.read_bytes()).hexdigest()}
+excluded_points = sum(excluded) if all(points is not None for points in excluded) else None
 
 from calendar import monthrange
 asof_dt=datetime.strptime(asof,'%Y-%m-%d')
 meta={"period":period,"snapshotDay":asof_dt.day,"monthDays":monthrange(asof_dt.year,asof_dt.month)[1],"month":asof_dt.strftime('%Y-%m'),"sourceFile":SOURCE_FILE,
       "sourceSha256":SOURCE_SHA,"reportDate":REPORT_DATE,"processingRunId":BATCH_ID,
+      "core_source":core_source,"rank_source":rank_evidence,
       "aggregateOfficialRaw":cur_official,"aggregateOfficialCorrected":cur_official,
       "goodspeedReconciliation":{"rawTotal":company_actual,"sourceExcludedCount":len(excluded),"excludedCount":len(excluded),
-      "excludedPoints":sum(float(r[30] or 0) for r in excluded),"validTotal":company_actual,"companyActual":company_actual,
+      "excludedPoints":excluded_points,"validTotal":company_actual,"companyActual":company_actual,
       "companyTarget":company_target,"companyRate":company_rate,
       "rule":"公司正式好速欄位；企客、4G與BB加掛可認列；僅來源標記降轉／剔除不認列；戰報加碼另列不回灌KPI"},
       "report_run_date":REPORT_DATE,"report_date":asof,"data_as_of_date":asof,"source_file":SOURCE_FILE,"processing_run_id":BATCH_ID,
       "qis_data_as_of_date":qis_asof,"insurance_data_as_of_date":ins_asof,
+      "source_item_bindings":ITEM_ALIASES,
       "component_completeness":{"qis":"ok" if any(r[2:3]==["北一二B"] for r in qis_values) else "no_data","insurance":"partial" if any(r[:1]==["北一二B"] for r in cur_book.get("搭售達成率 (手機保險)",{}).get("values",[])) else "no_data"}}
 prior_by_code={s['code']:s for s in prev_stores}
-prior_person_by_id={p['employee_id']:p for p in prev_people}
 current_kpi={"meta":meta,
     "items":[{"key":k,"short":k,"step":1} for k in ITEMS],
     "aggregateRates":{k:cur_agg[k]['reportRate'] for k in ITEMS},
@@ -260,24 +211,22 @@ json.dump(previous_kpi,open(OUT/f'previous-kpicalc-{PREV.stem if PREV else "unav
 summary=[{"store":"北一二B整體","rank":cur_rank,"overall":cur_official,
           "rank_dod":prev_rank-cur_rank if same_month and prev_rank is not None and cur_rank is not None else None,
           "overall_dod":cur_official-prev_official if same_month and prev_official is not None and cur_official is not None else None,
-          "addon":addon_score(cur_agg),
-          "addon_dod":addon_score(cur_agg)-addon_score(prev_agg) if same_month else None}]
+          **addon_score(cur_agg, prev_agg if same_month else None)}]
 for s in cur_stores:
-    p=prior_by_code.get(s['code'])
+    p = prior_by_code.get(s['code'])
     summary.append({"store":s['name'],"rank":s['rank'],"overall":s['official'],
                     "rank_dod":p['rank']-s['rank'] if same_month and p and p['rank'] is not None and s['rank'] is not None else None,
                     "overall_dod":s['official']-p['official'] if same_month and p and p['official'] is not None and s['official'] is not None else None,
-                    "addon":addon_score(s['items']),
-                    "addon_dod":addon_score(s['items'])-addon_score(p['items']) if same_month and p else None})
+                    **addon_score(s['items'], p['items'] if same_month and p else None)})
 daily={"summary":summary,
        "stores":[{"store":s['name'],"items":[{"key":k,"reportRate":s['items'][k]['reportRate']} for k in ITEMS]} for s in cur_stores],
        "items":[{"key":k,"rate":cur_agg[k]['reportRate']} for k in ITEMS],
        "persons":[{"name":p['pname'],"store":p['store_name'],"employee_id":p['employee_id']} for p in people],
-       "meta":{"period":period,"reportDate":REPORT_DATE,"sourceFile":SOURCE_FILE,
+       "meta":{"period":period,"coreSource":core_source,"rankSource":rank_evidence,"reportDate":REPORT_DATE,"sourceFile":SOURCE_FILE,
                "qisCutoff":qis_asof,"insuranceCutoff":ins_asof,"previousInsuranceCutoff":prev_ins_asof,
                "previousCoreAsOf":previous_asof,"sameMonthDod":same_month,"previousBaselineValid":previous_baseline_valid,"dodNote":"同月且兩次都有有效來源才比較；前日無資料時暫不比較",
-               "goodspeed":{"companyActual":company_actual,"companyTarget":company_target,"companyRate":company_rate,
-                            "sourceExcludedCount":len(excluded),"excludedCount":len(excluded),"excludedPoints":sum(float(r[30] or 0) for r in excluded)}}}
+               "goodspeed":{"rows":good_rows,"companyActual":company_actual,"companyTarget":company_target,"companyRate":company_rate,"rule":meta["goodspeedReconciliation"]["rule"],
+                            "sourceExcludedCount":len(excluded),"excludedCount":len(excluded),"excludedPoints":excluded_points}}}
 from sales_metrics import build_sales_metrics
 sales_book=dict(cur_book)
 vk_sources=[]
