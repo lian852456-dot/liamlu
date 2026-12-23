@@ -75,6 +75,10 @@ async function setup(page) {
         return { kind, fileName:file.name };
       },
       buildPublishSnapshot: (kind, parsed) => {
+        if (kind === 'shopping' && window.largeShopping) {
+          const rows = Array.from({length:14058}, (_, index) => ({ source_sheet:'手機價格表', source_row_number:index + 2, brand:'合成品牌', code:'CODE-' + index, model:'新機 ' + index, colorless_model:'新機 ' + index, retail_price:'0', project_prices:{'999H 24期':'1,299','1399H 36期':''} }));
+          return {kind, source_file_name:parsed.fileName, source_version_date:'2026-12-15', source_file_sha256:'c'.repeat(64), row_count:rows.length, excluded_no_price_count:0, rows};
+        }
         if (kind === 'tradein') {
           const row = (capacity, price) => ({source_sheet:'合成報價',brand:'合成品牌',model:'合成機_8G/'+capacity+'(5G)',quotes:{'點子行動':{S:null,A:price,B:'0',C:null},'FutureDial（FDI）':{S:'1200',A:'1000',B:'200',C:null},'愛鋒派':{S:null,A:null,B:null,C:null,'未分級':'50'}}});
           return {schema_version:'threec-normalized-snapshot/v1',kind,source_file_name:parsed.fileName,source_version_date:'2026-09-29',source_file_sha256:'a'.repeat(64),row_count:2,source_row_count:16,excluded_no_price_count:0,quote_conflict_count:0,rows:[row('128G','100'),row('256G','200')]};
@@ -91,9 +95,15 @@ async function setup(page) {
   const mockRpc = `window.google={script:{get run(){let success,failure;const chain=new Proxy({}, {get(_,name){
     if(name==='withSuccessHandler')return fn=>{success=fn;return chain};
     if(name==='withFailureHandler')return fn=>{failure=fn;return chain};
-    return payload=>{
+    return async payload=>{
       window.rpcCalls.push({name,payload});
-      if(name==='threec_publish')window.lastSnapshot=JSON.parse(payload.snapshotJson);
+      if(name==='threec_publish') {
+        if (payload.snapshotGzipBase64) {
+          const bytes = Uint8Array.from(atob(payload.snapshotGzipBase64), char => char.charCodeAt(0));
+          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+          window.lastSnapshot = await new Response(stream).json();
+        } else window.lastSnapshot=JSON.parse(payload.snapshotJson);
+      }
       if((name==='threec_publish'&&window.failPublishResponse)||(name==='threec_changes_read'&&window.failChanges)){queueMicrotask(()=>failure({message:'合成連線失敗'}));return;}
       let result={ok:false};
       if(name==='threec_diff_preview'){
@@ -109,6 +119,11 @@ async function setup(page) {
         if(window.tradeinMutation==='grade')delete snapshot.rows[0].quotes['點子行動'].S;
         const updateCheck=window.noopMode&&window.nextPublishStatus==='already_current'?{status:'already_current',snapshot_hash:'active-hash',source_version_date:window.lastSnapshot.source_version_date,source_file_sha256:window.lastSnapshot.source_file_sha256,row_count:window.lastSnapshot.row_count}:null;
         result={snapshot:window.failReadback?{...snapshot,rows:[]} : snapshot,registry:{},updateCheck};
+        if (window.largeShopping && payload.snapshotEncoding === 'gzip-base64/v1') {
+          const stream = new Blob([JSON.stringify(snapshot)]).stream().pipeThrough(new CompressionStream('gzip'));
+          result.snapshotGzipBase64 = await readFileBase64(await new Response(stream).blob());
+          delete result.snapshot;
+        }
       }else if(name==='report_upload_log')result={entries:[],live:null};
       else if(name==='threec_publish')result={status:window.nextPublishStatus,registry:{}};
       else if(name==='threec_status')result={registry:{}};
@@ -149,6 +164,27 @@ test('登入後可選檔，解析不傳送原始 Excel，發布需要明確確�
   expect(calls[0].payload.confirmPublish).toBe(true);
   expect(calls[0].payload).not.toHaveProperty('fileBase64');
   expect(JSON.parse(calls[0].payload.snapshotJson).source_file_name).toBe('shopping20260929.xlsx');
+});
+
+test('大量手機價使用壓縮快照完成差異預覽、發布與讀回', async ({page}) => {
+  await setup(page);
+  await page.evaluate(() => { window.largeShopping = true; });
+  await choose(page, '20261215手機價格異動清單.xls');
+  await page.locator('#shoppingPreviewBtn').click();
+  await expect(page.locator('#threecRows')).toHaveText('14058 筆');
+  await page.locator('#threecConfirm').check();
+  await page.locator('#threecPublishBtn').click();
+  await expect(page.locator('#threecReadbackMessage')).toContainText('所有價格與來源預覽一致');
+  const transport = await page.evaluate(() => window.rpcCalls.filter(call => ['threec_diff_preview','threec_publish'].includes(call.name)).map(({payload}) => ({
+    encoded:payload.snapshotGzipBase64?.length || 0, plain:'snapshotJson' in payload, original:'fileBase64' in payload,
+  })));
+  expect(transport).toHaveLength(2);
+  for (const transfer of transport) {
+    expect(transfer.encoded).toBeGreaterThan(0);
+    expect(transfer.encoded).toBeLessThan(1024 * 1024);
+    expect(transfer.plain).toBe(false);
+    expect(transfer.original).toBe(false);
+  }
 });
 
 test('換檔清除舊預覽及確認，不能發布之前的快照', async ({page}) => {
