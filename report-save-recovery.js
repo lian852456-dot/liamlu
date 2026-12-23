@@ -4,6 +4,18 @@
   const schema = 'report-save-v1';
   const copy = value => JSON.parse(JSON.stringify(value));
   const revision = record => record ? JSON.stringify(Object.keys(record).filter(k => k !== '_report_revision').sort().map(k => [k, record[k]])) : '';
+  // Some mobile WebViews have getRandomValues but no randomUUID (e.g. older iOS).
+  // Keep cryptographically random, RFC 4122 v4 submission IDs; never use Math.random.
+  function submissionId() {
+    const crypto = scope.crypto;
+    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+    if (typeof crypto?.getRandomValues !== 'function') throw new Error('此瀏覽器不支援安全送出，請以 Safari 或 Chrome 開啟原網址。');
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  }
   function create({storage, post, getEndpoint, getContext, timeoutMs = 30000, onChange = () => {}}) {
     const active = new Map();
     const key = (p, endpoint = getEndpoint()) => JSON.stringify([endpoint, p.action, p.date, p.store, Number(p.seg), p.name || '']);
@@ -58,7 +70,7 @@
         error.code = 'REPORT_CONFLICT'; throw error;
       }
       if (!operation) {
-        operation = {id:scope.crypto.randomUUID(), baseRevision:expected, payload:copy(payload)};
+        operation = {id:submissionId(), baseRevision:expected, payload:copy(payload)};
         storage.setItem(journalKey, JSON.stringify(operation)); // Must succeed before any mutation.
       }
       notify(target, 'uploading');
