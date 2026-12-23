@@ -5,38 +5,46 @@
   const pct=v=>v==null?'—':(100*v).toFixed(2)+'%';
   const signed=(v,unit='')=>v==null?'—':(v>0?'+':'')+v.toFixed(2)+unit;
   const dates=p=>p.start+' ～ '+p.end;
-  const rate=(v,ch)=>!v?'缺資料':!v[ch+'_d']?'無有效基數':pct(v[ch+'_rate']);
-  const table=(headers,rows)=>'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  const rate=(v,ch)=>!v||v[ch+'_d']==null?'缺資料':!v[ch+'_d']?'無有效基數':pct(v[ch+'_rate']);
+  const channelName=ch=>({aq:'AQ',rt:'RT 合併',twm:'RT TWM',tst:'RT TST'})[ch]||ch;
+  const tone=(a,b)=>a==null||b==null?'':a>b+1e-10?'cmp-good':a<b-1e-10?'cmp-bad':'cmp-even';
+  const colored=(value,a,b)=>({value,cls:tone(a,b)});
+  const table=(headers,rows)=>'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>c&&typeof c==='object'?'<td class="'+esc(c.cls)+'">'+esc(c.value)+'</td>':'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   const fold=(label,body)=>'<details><summary>'+esc(label)+'</summary>'+body+'</details>';
   const p=text=>'<p class="notes">'+esc(text)+'</p>';
   const colors=['#b45108','#166c9c','#6744a4','#00775c'];
   const seriesColor=(id,m)=>colors[Math.max(0,C.REGIONS.indexOf(id.length===4?id:m.comparisons.find(r=>r.id===id)?.region))];
-  function summary(m,ch){
-    const selected=m.comparisons[0],t=selected.summary.total;
-    const tiles=[['AQ 來客',fmt(t?.aq_d)],['AQ 締結率',rate(t,'aq')],['RT 合格來客',fmt(t?.rt_d)],['RT 締結率',rate(t,'rt')]];
-    const overview='<div class="kpis">'+tiles.map(([k,v])=>'<article>'+esc(k)+'<b>'+esc(v)+'</b></article>').join('')+'</div>';
-    const rows=m.comparisons.filter(r=>!r.region||r.id===m.scope).map(r=>[r.label,fmt(r.summary.stores),fmt(r.summary.total?.aq_d),rate(r.summary.total,'aq'),fmt(r.summary.total?.rt_d),rate(r.summary.total,'rt'),r.summary.complete?'涵蓋店日齊備':r.summary.gaps.join('、')||'缺資料']);
+  function summary(m,ch,base='office'){
+    const selected=m.comparisons[0],t=selected.summary.total, label=channelName(ch);
+    const reference=base==='office'?m.benchmark?.[ch+'_rate']:m.departmentBenchmark?.[ch+'_rate'];
+    const d=T.changes(selected.mom.a,selected.mom.b,ch);
+    const tiles=[['來客',fmt(t?.[ch+'_d']),''],['締結件數',fmt(t?.[ch+'_n']),''],['締結率',rate(t,ch),tone(selected.summary.complete?t?.[ch+'_rate']:null,reference)],['MoM 來客',signed(d.delta,' 人次'),tone(d.delta,0)],['MoM 締結率',signed(d.points,' pp'),tone(d.points,0)]];
+    const overview='<div class="kpis">'+tiles.map(([k,v,cl])=>'<article class="'+cl+'">'+esc(label+' '+k)+'<b>'+esc(v)+'</b></article>').join('')+'</div>';
+    const rows=m.comparisons.map(r=>{const v=r.summary.total,delta=T.changes(r.mom.a,r.mom.b,ch);return [r.label,fmt(r.summary.stores),fmt(v?.[ch+'_d']),fmt(v?.[ch+'_n']),colored(rate(v,ch),r.summary.complete?v?.[ch+'_rate']:null,reference),fmt(r.mom.b?.[ch+'_d']),colored(signed(delta.delta,' 人次'),delta.delta,0),rate(r.mom.b,ch),colored(signed(delta.points,' pp'),delta.points,0),r.summary.complete?(v?.[ch+'_d']==null?'分項待補':'涵蓋店日齊備'):r.summary.gaps.join('、')||'缺資料'];});
     const compare=[['每週 WoW',selected.wow],[m.whole?'整月 MoM':'MoM 同期',selected.mom]].map(([n,v])=>{
-      const d=T.changes(v.a,v.b,ch);
-      return [n,dates(v.now),dates(v.before),fmt(d.delta),pct(d.growth),signed(d.points,' 個百分點'),v.complete?'共同 '+v.count+' 店':'可比資料不足'];
+      const d=T.changes(v.a,v.b,ch);return [n,dates(v.now),dates(v.before),colored(fmt(d.delta),d.delta,0),colored(pct(d.growth),d.growth,0),rate(v.b,ch),rate(v.a,ch),colored(signed(d.points,' pp'),d.points,0),v.complete&&v.a?.[ch+'_d']!=null&&v.b?.[ch+'_d']!=null?'共同 '+v.count+' 店':'分項或可比資料不足'];
     });
-    return [overview+p(m.label+' ｜ '+m.month+' ～ '+m.end+' ｜ 來源列報實際總量')+table(['範圍','店數','AQ 來客','AQ 締結率','RT 合格來客','RT 締結率','涵蓋'],rows),
-      table(['比較','本期','前期',ch.toUpperCase()+' 來客增減','成長率','締結率差','狀態'],compare)];
+    const note='締結率紅＝低於'+(base==='office'?'北一處':'北一二部')+'同口徑累計基準；綠＝高於，灰＝持平。MoM 來客及締結率按增減標色。基準 '+pct(reference)+'。';
+    const missing=['twm','tst'].includes(ch)&&(t?.[ch+'_d']==null||selected.mom.b?.[ch+'_d']==null)?p('分項 MOM 需當月、上月 RT每日或原報明列 TWM／TST 同期分子分母；僅TTL、舊版快照或分項對帳不符顯示缺資料，不補零、不反推。'):'';
+    // Always keep the two original headline rates visible as context when switching the detailed view.
+    const quick='<p class="notes">快速對照｜AQ '+esc(rate(t,'aq'))+'（'+fmt(t?.aq_n)+'／'+fmt(t?.aq_d)+'）　RT 合併 '+esc(rate(t,'rt'))+'（'+fmt(t?.rt_n)+'／'+fmt(t?.rt_d)+'）</p>';
+    return [overview+quick+p(m.label+' ｜ '+m.month+' ～ '+m.end+' ｜ '+label)+p(note)+missing+table(['範圍','店數','來客','締結','締結率','上月同期來客','MoM來客增減','上月同期締結率','MoM締結率差','涵蓋'],rows),
+      table(['比較','本期','前期','來客增減','成長率','前期締結率','本期締結率','締結率差','狀態'],compare)];
   }
   function comparison(m,opt){
     const {ch,period}=opt;
     const data=m.comparisons.map(r=>{
       const v=r[period],d=T.changes(v.a,v.b,ch),den=ch+'_d';
       return [r.label,dates(v.now),dates(v.before),fmt(v.actual?.[den]),fmt(v.previousActual?.[den]),fmt(v.a?.[den]),fmt(v.b?.[den]),
-        fmt(d.delta),v.b?.[den]===0?'成長率不適用':pct(d.growth),rate(v.a,ch),rate(v.b,ch),signed(d.points),
-        v.complete?v.count+' 共同店':v.gaps.join('、')||'沒有可比店日'];
+        colored(fmt(d.delta),d.delta,0),colored(v.b?.[den]===0?'成長率不適用':pct(d.growth),d.growth,0),colored(rate(v.a,ch),v.a?.[ch+'_rate'],m.comparisonBenchmark?.[period]?.[opt.base]?.[ch+'_rate']),rate(v.b,ch),colored(signed(d.points),d.points,0),
+        v.complete&&v.a?.[den]!=null&&v.b?.[den]!=null?v.count+' 共同店':v.gaps.join('、')||'沒有可比店日'];
     });
     const exceptions=m.comparisons.flatMap(r=>r[period].exclusions.map(reason=>[r.label,reason]));
     const v=m.comparisons[0][period];
     return p('本期 '+dates(v.now)+'（'+v.now.days+' 天） ／ 前期 '+dates(v.before)+'（'+v.before.days+' 天）。僅本期／前期列報可能涉及開撤店，營業狀態以名冊確認。')+
       table(['區／店','本期','前期','本期實際來客','前期實際來客','本期共同店來客','前期共同店來客','增減人次','成長率','本期共同店率','前期共同店率','差距（百分點）','資料完整性'],data)+
       fold('店碼異動與排除（'+exceptions.length+'）',exceptions.length?table(['範圍','店碼／原因'],exceptions):p('目前無可辨識的異動。樞紐同期只涵蓋本期列報店碼，先前已撤店須以上月原報核對。'))+
-      fold('逐日分子與分母',table(['日期','AQ 上線','AQ 來客','RT 續約','RT 合格來客','完整性'],m.daily.map(r=>[r.date,fmt(r.total?.aq_n),fmt(r.total?.aq_d),fmt(r.total?.rt_n),fmt(r.total?.rt_d),r.complete?'齊備':r.gaps.join('、')])));
+      fold('逐日分子與分母',table(['日期',channelName(ch)+' 締結',channelName(ch)+' 來客','締結率','完整性'],m.daily.map(r=>[r.date,fmt(r.total?.[ch+'_n']),fmt(r.total?.[ch+'_d']),rate(r.total,ch),r.complete?'齊備':r.gaps.join('、')])));
   }
   function trend(m,opt){
     const {base,ch}=opt,actual=opt.kind==='actual',kind=actual?'rate':opt.kind;
@@ -67,7 +75,7 @@
     const points=Object.values(lines).flat().map(v=>v.diff).filter(v=>v!=null);
     if(reference!=null)points.push(100*reference);
     const low=actual?Math.max(0,Math.floor(Math.min(...points,100)-1)):-max;
-    const top=actual?Math.min(100,Math.max(low+2,Math.ceil(Math.max(...points,0)+1))):max;
+    const top=actual?Math.max(low+2,Math.ceil(Math.max(...points,0)+1)):max;
     const left=70,right=830,mid=104,high=77;
     const x=i=>series.length===1?(left+right)/2:left+i*(right-left)/Math.max(1,series.length-1);
     const y=v=>mid+high-2*high*(v-low)/(top-low);
@@ -97,8 +105,24 @@
     return [legend,p('基準 '+baseName+' ｜ '+note)+(base==='office'&&!m.office?p('處級基準未提供，可在上方比較基準選取北一二部。'):'')+
       (hasPoints?'<div class="chart-scroll">'+svg+'</div>':p('此指標沒有通過核對的比較點。'))+fold('圖表對照表（'+rows.length+' 筆）',table(['週期間','比較對象','實際值','基準','基準值','差距','實際／基準店日','判讀'],rows))];
   }
+  function storeTrend(m,opt,selected){
+    const t=m.actualTrend,stores=(t?.stores||[]).filter(s=>selected?.has(s.id)),series=t?.series||[],ch=opt.ch;
+    if(!stores.length||!series.length)return p('請選擇門市及具有逐日原報的月份。');
+    const baseLabel=opt.base==='office'?'北一處':'北一二部';
+    const refKey=opt.base==='office'?'office':'department';
+    let html=p(channelName(ch)+' ｜ '+t.region+' ｜ 每格為該週門市實際締結率，紅低於同週'+baseLabel+'、綠高於、灰持平；虛線為同週基準。缺資料不補零；部分週依實際截止。');
+    html+='<div class="scroll"><table class="store-trend"><thead><tr><th>門市</th>'+series.map(w=>'<th>'+esc(w.period.start.slice(5)+'～'+w.period.end.slice(5))+(w.partial?'<br>部分週':'')+'</th>').join('')+'</tr></thead><tbody>';
+    for(const store of stores){html+='<tr><th>'+esc(store.label)+'</th>';
+      for(const w of series){const a=w.values?.[store.id]?.[ch],b=w[refKey]?.[ch],v=a?.rate,ref=b?.rate,cl=tone(v,ref),color=cl==='cmp-good'?'#18875b':cl==='cmp-bad'?'#c53030':'#697887';
+        if(v==null){html+='<td class="na">'+(a?.visitors===0?'無有效基數':'缺資料')+'</td>';continue;}
+        const x=Math.max(0,Math.min(100,v*100)),rx=ref==null?null:Math.max(0,Math.min(100,ref*100));
+        html+='<td class="'+cl+'"><strong>'+pct(v)+'</strong><svg viewBox="0 0 100 13" class="mini-bar" role="img" aria-label="'+esc(store.label+' '+pct(v)+'；'+baseLabel+' '+pct(ref))+'"><rect x="0" y="2" width="100" height="9" rx="3" fill="#dfe5e9"/><rect x="0" y="2" width="'+x+'" height="9" rx="3" fill="'+color+'"/>'+(rx==null?'':'<path d="M'+rx+' 0V13" stroke="#233744" stroke-width="1.6" stroke-dasharray="2 1"/>')+'</svg><small>'+fmt(a.numerator)+'／'+fmt(a.visitors)+'　'+(ref==null?'基準缺資料':signed(100*(v-ref),'pp'))+'</small></td>';
+      }html+='</tr>';
+    }return html+'</tbody></table></div>';
+  }
   function tier(m,opt){
-    const {base,threshold,heatMetric,tierSource}=opt,store=tierSource==='store',groups=store?m.heat:m.originHeat[tierSource],rows=[];
+    const {base,threshold,heatMetric,tierSource}=opt,store=tierSource==='store',groups=store?m.heat:(m.originHeat[tierSource]||[]),rows=[];
+    if(!groups.length)return p('此範圍沒有 TWM／TST 店級 Tier 明細；請切換至區級，或選擇店級合併 A～F 檢視。');
     const letters=store?'ABCDEF':'ABCDE';
     const mark=t=>t.visitors==null?'缺來源':t.visitors<threshold?'樣本偏少':t.unrenewed<0||t.visitOnly<0?'行為數待核':'達觀察門檻';
     let matrix='<div class="scroll"><table><thead><tr>'+['區／店',...letters].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>';
@@ -121,7 +145,7 @@
       structure.push([g.label,signed(mix+conversion),signed(mix),signed(conversion)]);
     }
     const basis=base==='office'?m.office?.name||'處級基準未提供':T.ALL;
-    return p((store?'RT用戶進店行為_店・Tier A～F':'Tier觀察・原 '+tierSource+' 區級 A～E')+' ｜ '+m.month+' ～ '+m.end+' ｜ 同 Tier 基準 '+basis+'。¹ 低於自訂觀察門檻，自訂門檻供查核排序，非公司標準或統計顯著門檻。')+
+    return p((store?'RT合併・RT用戶進店行為_店・Tier A～F':'Tier觀察・原 '+tierSource+' 區級 A～E')+' ｜ '+m.month+' ～ '+m.end+' ｜ 同 Tier 基準 '+basis+'。¹ 低於自訂觀察門檻，自訂門檻供查核排序，非公司標準或統計顯著門檻。')+
       matrix+'</tbody></table></div>'+p(rows.length?'綠／橘表示同 Tier 基準以上／以下，斜紋為缺值。月累計只在來源起訖完全相符時顯示。':'選取範圍或期間缺對應的 Tier 分子分母。區級來源僅供整區比較。')+
       fold('來客結構、基準差距與上月同期',table(['區／店','Tier','合格來客','續約','締結率','來客占比','未續約','同 Tier 基準','差距（百分點）','前期率','前期占比','樣本'],rows)+p('缺可比前期時僅顯示本期。月累計無法拆算 Tier WoW。'))+
       fold('整體變動拆解（百分點）',structure.length?table(['範圍','整體率變化','來客占比變化影響','同 Tier 締結率變化影響'],structure)+p('占比影響採各 Tier 占比變化乘以前期率，轉換影響採本期占比乘以各 Tier 率差；兩者合計為本來源整體率變化。'):p('兩期須有相同可比門市、完整 Tier 占比與有效分母，才可拆解。'))+
@@ -189,5 +213,5 @@
     return [true,false].map(strength=>{const list=items.filter(i=>i.strength===strength).sort((a,b)=>b.weight-a.weight).slice(0,3);
       return '<h3>'+(strength?'優勢':'改善重點')+'</h3>'+(list.length?'<div class="cards">'+list.map(i=>'<article><b>'+esc(i.title)+'</b><p>'+esc(i.fact)+'</p><p>查核動作｜'+esc(i.action)+'</p><p>追蹤｜'+esc(i.track)+'</p></article>').join('')+'</div>':p('此範圍沒有符合可比期間及樣本條件的項目。'));}).join('');
   }
-  root.North12TrendView={summary,comparison,trend,tier,plans,advice,table,p,dates};
+  root.North12TrendView={summary,comparison,trend,storeTrend,tier,plans,advice,table,p,dates};
 })(globalThis);

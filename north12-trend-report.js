@@ -7,7 +7,7 @@
   'use strict';
   const {ALL,OFFICE,first,last,shift,span,week,months,earlierWeek,unique}=T;
   const tiers=[...'ABCDEF'];
-  function actualTrend(history, month, end, region) {
+  function actualTrend(history, month, end, region, storeIds=null) {
     const E=T.engine(history), weeks=new Map();
     for(const part of history.values()){
       if(part.region===OFFICE || (month!=='all' && part.period_start!==month))continue;
@@ -25,16 +25,17 @@
     const latest=[...weeks.values()].sort((a,b)=>b.end.localeCompare(a.end))[0];
     const basisEnd=month===first(end)?end:latest?.end;
     const basis=basisEnd?E.read(span(first(basisEnd),basisEnd),OFFICE,false,true):null;
-    return {region, basisDate:basisEnd, basis:basis?.complete?basis.totals:null,
+    const stores=E.pieces(basisEnd||end,region).flatMap(p=>p.stores).filter(s=>!storeIds||storeIds.includes(s.id)).map(s=>({id:s.id,label:s.short}));
+    return {region, stores, basisDate:basisEnd, basis:basis?.complete?basis.totals:null,
       officeName:basisEnd?E.pieces(basisEnd,OFFICE)[0]?.name:null,
       series:[...weeks.values()].sort((a,b)=>a.start.localeCompare(b.start)).map(period=>{
         const actual=id=>{
           const a=E.read(period,id);
-          return Object.fromEntries(['aq','rt'].map(ch=>[ch,{rate:a.complete?a.totals[ch+'_rate']:null,days:a.days}]));
+          return Object.fromEntries(C.CHANNELS.map(ch=>[ch,{rate:a.complete?a.totals[ch+'_rate']??null:null,days:a.days,visitors:a.complete?a.totals[ch+'_d']??null:null,numerator:a.complete?a.totals[ch+'_n']??null:null}]));
         };
         const regionRead=E.read(period,region);
         return {period,partial:period.days<7,incomplete:!regionRead.complete,
-          values:{[region]:actual(region)},department:actual(ALL),office:actual(OFFICE)};
+          values:{[region]:actual(region),...Object.fromEntries(stores.map(s=>[s.id,actual(s.id)]))},department:actual(ALL),office:actual(OFFICE)};
       })};
   }
   function build(history,end,scope=ALL,whole=false) {
@@ -49,6 +50,11 @@
     const children=scope===ALL?C.REGIONS:[scope];
     const groups=unique([scope,...children,...selected.map(s=>s.id)]);
     const office=E.pieces(end,OFFICE)[0];
+    const officeCurrent=E.read(current,OFFICE,false,true);
+    const benchmark=officeCurrent.complete?officeCurrent.totals:null;
+    const deptCurrent=E.read(current,ALL,false,true);
+    const departmentBenchmark=deptCurrent.complete?deptCurrent.totals:null;
+    const comparisonBenchmark=Object.fromEntries([['wow',weekly],['mom',monthly]].map(([key,period])=>[key,Object.fromEntries([['office',OFFICE],['department',ALL]].map(([base,id])=>{const a=E.read(period,id,false,key==='mom');return [base,a.complete?a.totals:null];}))]));
     function periodResult(s,p,monthly=false){
       const a=E.read(p,s,false,monthly);
       return {total:a.totals,complete:a.complete,days:a.days,gaps:a.gaps,regions:a.regions,stores:a.byId.size};
@@ -60,12 +66,12 @@
       .filter(r=>r.date<=end).map(r=>T.monday(r.date)))).sort().slice(-8);
     const series=starts.map(start=>{
       const stop=shift(start,6),p=span(start,stop<end?stop:end),before=earlierWeek(p);
-      const point=id=>Object.fromEntries(['aq','rt'].map(ch=>[ch,E.metric(p,before,id,ch)]));
+      const point=id=>Object.fromEntries(C.CHANNELS.map(ch=>[ch,E.metric(p,before,id,ch)]));
       const offices=unique([p.start,p.end].flatMap(date=>E.pieces(date,OFFICE).map(part=>part.name)));
       const officeMatch=office&&offices.length===1&&offices[0]===office.name;
       const officePoint=officeMatch?point(OFFICE):null;
       if(officePoint && [before.start,before.end].some(d=>E.pieces(d,OFFICE)[0]?.name!==office.name))
-        for(const ch of ['aq','rt'])officePoint[ch].growth=null;
+        for(const ch of C.CHANNELS)officePoint[ch].growth=null;
       return {period:p,partial:p.days<7,incomplete:children.some(id=>!E.read(p,id).complete),values:Object.fromEntries(children.map(id=>[id,point(id)])),
         department:point(ALL),office:officePoint};
     });
@@ -114,7 +120,7 @@
     const daily=Array.from({length:current.days},(_,i)=>shift(current.start,i)).map(d=>({date:d,...periodResult(scope,span(d,d))}));
     const present=parts.map(p=>p.region);
     return {scope,label:name(scope),end,month,full,whole:!!(whole&&full),weekly,oldWeek,monthly,oldMonth,
-      comparisons,series,heat,originHeat,sources,observation,daily,children,available:present,
+      comparisons,series,heat,originHeat,benchmark,departmentBenchmark,comparisonBenchmark,sources,observation,daily,children,available:present,
       office:office?{name:office.name,regions:office.regions,stores:office.stores.length,source:office.source_name,hash:office.sha256,cutoff:office.cutoff}:null,
       provenance:unique([...history.values()].filter(p=>p.period_start<=month && p.cutoff>=(starts.length?shift(starts[0],-7):oldMonth.start) && (scope===ALL||p.region===OFFICE||p.region===scope||p.stores.some(s=>s.id===scope))).flatMap(p=>[p,...Object.values(p.tierSnapshots||{}).filter(s=>s.cutoff===end||s.cutoff===oldMonth.end)].map(s=>s.source_name+' ｜ '+s.period_start+' ～ '+s.cutoff+' ｜ '+s.sha256))),
       historicalSources:unique(comparisons.flatMap(r=>[...r.wow.sources,...r.mom.sources])),

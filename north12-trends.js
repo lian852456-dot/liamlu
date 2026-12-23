@@ -24,7 +24,7 @@
   }
   function changes(a,b,ch) {
     const d=ch+'_d', r=ch+'_rate';
-    if (!a || !b) return {delta:null,growth:null,points:null};
+    if (!a || !b || a[d]==null || b[d]==null) return {delta:null,growth:null,points:null};
     return {delta:a[d]-b[d],growth:b[d]?(a[d]-b[d])/b[d]:null,
       points:a[r]!=null && b[r]!=null ? 100*(a[r]-b[r]) : null};
   }
@@ -148,7 +148,7 @@
     }
     function metric(now,before,scope,ch,pivot=false) {
       const a=read(now,scope), c=compare(now,before,scope,pivot), delta=changes(c.a,c.b,ch);
-      return {level:a.complete?a.totals[ch+'_d']/a.days:null,rate:a.complete?a.totals[ch+'_rate']:null,
+      return {level:a.complete&&a.totals[ch+'_d']!=null?a.totals[ch+'_d']/a.days:null,rate:a.complete?a.totals[ch+'_rate']??null:null,
         growth:delta.growth,days:a.days,stores:a.byId.size,visitors:a.totals?.[ch+'_d']??null,
         numerator:a.totals?.[ch+'_n']??null,common:c.count};
     }
