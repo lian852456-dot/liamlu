@@ -41,7 +41,7 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
   assert.equal(cards(navigation('常用入口')).length, 6);
   const staffHrefs = cards(navigation('同仁大廳')).map(card => card.match(/href="([^"]+)"/)[1]);
   assert.deepEqual(staffHrefs, [
-    'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html',
+    'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'audit-report.html',
     'https://twm-store-inspection.liamlu245.chatgpt.site/',
     'threec-query.html'
   ]);
@@ -52,17 +52,17 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
   assert.match(market, /target="_blank" rel="noopener noreferrer"/);
   assert.match(market, /<h2>北一二B電信零售市場週報<\/h2>/);
   assert.equal(cards(html).length, 6 + staffHrefs.length + 11 + 2);
+  const hrefs = cards(html).map(card => card.match(/href="([^"]+)"/)[1]);
+  assert.equal(new Set(hrefs).size, hrefs.length, 'Homepage cards must not duplicate exact destinations');
 });
 
-test('staff gold lookup lives under performance tools and uses the existing viewer', () => {
+test('staff gold lookup is consolidated into the quick entrance without removing the viewer', () => {
   const staff = navigation('同仁大廳');
-  const performance = [...staff.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/g)]
-    .map(match => match[0]).find(section => /業績與試算<\/h3>/.test(section));
-  assert.ok(performance, 'Missing performance tools group');
-  const gold = cardFor(performance, 'gold-medal.html');
-  assert.match(gold, /<h3>北一二B｜金牌查詢<\/h3>/);
-  assert.match(gold, /data-search="[^"]*金牌查詢[^"]*"/);
+  assert.doesNotMatch(staff, /href="gold-medal\.html"/);
   assert.doesNotMatch(staff, /href="north12b-gold-ops\.html"/);
+  assert.ok(fs.existsSync(path.resolve(__dirname, '../gold-medal.html')));
+  const gold = cardFor(html, 'gold-medal.html');
+  assert.match(gold, /data-search="[^"]*金牌查詢[^"]*複核[^"]*"/);
 });
 
 test('quick gold details retain the existing viewer and label', () => {
