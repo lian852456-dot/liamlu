@@ -83,3 +83,30 @@ test('personal draft and failed upload expose recovery, with immutable segment a
  expect(s.api.readPersonal(date,16)[store]['合成同仁'].data.a999).toBe(1);await page.locator('#personalFailSavedStatus').scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('personal-recovery-390.png'),fullPage:false});
  await page.locator('#pSeg21').click();await expect(page.locator('#p_a999')).toHaveValue('');expect(s.errors).toEqual([]);
 });
+
+test.describe('touch phone without newer browser APIs',()=>{
+ test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ test('tap next and final personal submit preserve the original secure cloud receipt',async({page})=>{
+  await page.addInitScript(()=>{Object.defineProperty(window.crypto,'randomUUID',{configurable:true,value:undefined});Object.defineProperty(window,'ResizeObserver',{configurable:true,value:undefined});});
+  const s=await install(page);
+  await page.locator(".tab-btn[onclick=\"switchTab('personal')\"]").tap();
+  await page.waitForFunction(()=>document.getElementById('personalStore').options.length>1);
+  await page.locator('#personalStore').selectOption(store);await page.locator('#personalName').fill('合成同仁');await page.locator('#personalName').press('Tab');
+  await expect(page.locator('#personalFormSection')).toBeVisible();
+  await page.getByRole('button',{name:'下一步｜檢查回報內容',exact:true}).tap();
+  await expect(page.locator('#personalFailSection')).toBeVisible();
+  await page.locator('#p_fail_reason').fill('合成原因');await page.locator('#p_improve_plan').fill('合成改善');
+  await page.locator('button[onclick="submitPersonalFail()"]').tap();
+  await expect(page.locator('#personalFailSavedStatus')).toContainText('已確認儲存至雲端');
+  expect(writes(s)).toHaveLength(1);expect(s.api.readPersonal(date,16)[store]['合成同仁'].extra.fail_reason).toBe('合成原因');expect(s.errors).toEqual([]);
+ });
+ test('read failure presents a touch-sized retry beside the gated submit button',async({page})=>{
+  const s=await install(page);s.readFail=true;
+  await page.locator('.store-card[data-store="酒泉"]').tap();
+  await expect(page.locator('.daily-submit-bar #dailyReadRetry')).toBeVisible();
+  await expect(page.locator('.btn-save-main')).toHaveText('暫不可送出');
+  await page.locator('#f_aq999').fill('5');s.readFail=false;
+  await page.locator('#dailyReadRetry').tap();await expect(page.locator('.btn-save-main')).toBeEnabled();
+  await expect(page.locator('#f_aq999')).toHaveValue('5');expect(writes(s)).toHaveLength(0);
+ });
+});
