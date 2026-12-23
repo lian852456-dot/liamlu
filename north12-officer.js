@@ -20,11 +20,12 @@
     .then(({openLocalReport,verifiedBattleProof})=>openLocalReport('conversion',()=>verifiedBattleProof('panel-conversion')))
     .catch(()=>null) : null;
   let history=new Map(),sessionBatch='',model=null,scope=T.ALL,generation=0,packet=null,compact=false;
-  let options={ch:'rt',base:'office',kind:'actual',period:'wow',heatMetric:'rate',tierSource:'store',threshold:30};
+  let options={ch:'rt',base:'office',kind:'actual',period:'mom',heatMetric:'rate',tierSource:'store',threshold:30};
+  let selectedTrendStores=null;
   let trendMonth=T.first(T.taipeiDay()),feedback=null;
   function trendData(m){
     const region=battleRegion||m.comparisons[0].region||(C.REGIONS.includes(m.scope)?m.scope:'北一二B');
-    return R.actualTrend(history,trendMonth,m.end,region);
+    return R.actualTrend(history,trendMonth,m.end,region,m.comparisons[0].region?[m.scope]:null);
   }
   function drawPlans(){
     if(!model)return;
@@ -69,12 +70,17 @@
     if(!model)return;
     $('view').hidden=false;
     const m=model;
-    $('trendMonth').disabled=!!packet||options.kind!=='actual';
+    document.querySelectorAll('[data-channel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===options.ch)));
+    $('channel').value=options.ch;
+    $('trendMonth').disabled=!!packet;
     $('base').options[0].textContent=m.office?m.office.name+'（處級）':'處級基準未提供';
-    const [overview,summary]=V.summary(m,options.ch);$('overview').innerHTML=overview;$('summary').innerHTML=summary;
-    const [legend,chart]=V.trend(packet?m:{...m,actualTrend:trendData(m)},options);$('legend').innerHTML=legend;$('chart').innerHTML=chart;
+    const [overview,summary]=V.summary(m,options.ch,options.base);$('overview').innerHTML=overview;$('summary').innerHTML=summary;
+    const trendModel=packet?m:{...m,actualTrend:trendData(m)};
+    const [legend,chart]=V.trend(trendModel,options);$('legend').innerHTML=legend;$('chart').innerHTML=chart;
+    drawStoreTrend(trendModel);
     $('comparison').innerHTML=V.comparison(m,options);$('tierBody').innerHTML=V.tier(m,options);
     $('advice').innerHTML=V.advice(m,options);drawPlans();
+    $('plans').querySelector('h2').textContent=['twm','tst'].includes(options.ch)?'未締結專案 TOP 5 與門市轉推建議（RT 合併來源）':'未締結專案 TOP 5 與門市轉推建議';
     const ledger=m.sources.map(s=>[s.region,s.name,s.start+' ～ '+s.end,s.stores.length+' 店・'+s.grain,s.hash]);
     $('sourceBody').innerHTML=V.table(['區域','來源檔名','有效期間','涵蓋','SHA-256'],ledger)+
       V.p((m.provenance||[]).join(' ／ '))+V.p('有效批次 '+sessionBatch+'。期間比較使用 '+m.historicalSources.join('、')+'。')+
@@ -85,19 +91,37 @@
     if(!document.body.classList.contains('import-error'))$('status').textContent=(packet||legacy?'離線快照　':'有效批次　')+sessionBatch+' ｜ '+m.sources.map(s=>s.name).filter((v,i,a)=>a.indexOf(v)===i).join('、')+' ｜ 統計截至 '+m.end+
       (!m.whole&&m.sources.some(s=>s.longerPriorMonth&&s.end===m.end)?' ｜ 原報提供上月整月合計，可切換「整月 MoM」查看。':'');
   }
+  function drawStoreTrend(m){
+    const stores=m.actualTrend?.stores||[];
+    const choices=$('storeTrendChoice');choices.replaceChildren();
+    const ids=stores.map(s=>s.id);
+    if(!selectedTrendStores)selectedTrendStores=new Set(ids);
+    if(ids.length){
+      const all=document.createElement('button');all.type='button';all.textContent='顯示全部';all.onclick=()=>{selectedTrendStores=new Set(ids);drawStoreTrend(m);};choices.append(all);
+      for(const store of stores){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=selectedTrendStores.has(store.id);box.onchange=()=>{if(box.checked)selectedTrendStores.add(store.id);else selectedTrendStores.delete(store.id);$('storeTrend').innerHTML=V.storeTrend(m,options,selectedTrendStores);};label.append(box,document.createTextNode(store.label));choices.append(label);}
+    }
+    $('storeTrend').innerHTML=V.storeTrend(m,options,selectedTrendStores);
+  }
+  function changeChannel(value){
+    options.ch=value;
+    options.tierSource=value==='twm'?'TWM':value==='tst'?'TST':'store';
+    $('tierSource').value=options.tierSource;draw();
+  }
+  document.querySelectorAll('[data-channel]').forEach(b=>b.onclick=()=>changeChannel(b.dataset.channel));
   const controls={channel:'ch',base:'base',metric:'kind',period:'period',heatMetric:'heatMetric',threshold:'threshold',tierSource:'tierSource'};
   for(const [id,key] of Object.entries(controls))$(id).onchange=()=>{
     const val=$(id).value;
     if(id==='threshold'&&(!Number.isSafeInteger(+val)||+val<1||+val>100000)){$(id).value=options.threshold;return;}
+    if(id==='channel'){changeChannel(val);return;}
     options[key]=id==='threshold'?+val:val;draw();
   };
   $('trendMonth').onchange=()=>{trendMonth=$('trendMonth').value;draw();};
   $('month').onchange=changeMonth;
   $('region').onchange=()=>{
     if(packet){scope=$('region').value;configureOfflineStores();refresh();return;}
-    populateStores();refresh();
+    selectedTrendStores=null;populateStores();refresh();
   };
-  $('store').onchange=()=>{if(packet)scope=$('store').value==='all'?$('region').value:$('store').value;refresh();};
+  $('store').onchange=()=>{selectedTrendStores=null;if(packet)scope=$('store').value==='all'?$('region').value:$('store').value;refresh();};
   $('monthMode').onchange=refresh;
   $('end').onchange=()=>{
     if(!$('end').value||!$('end').validity.valid){$('end').value=model.end;return;}refresh();
@@ -153,7 +177,7 @@
   }
   function resetImport(status) {
     history=new Map();sessionBatch='';model=null;$('view').hidden=true;$('export').disabled=true;
-    for(const id of ['overview','summary','sourceBody','chart','comparison','tierBody','plansBody','advice','legend','region','store','month'])$(id).replaceChildren();
+    for(const id of ['overview','summary','sourceBody','chart','storeTrend','storeTrendChoice','comparison','tierBody','plansBody','advice','legend','region','store','month'])$(id).replaceChildren();
     document.body.classList.remove('import-error');$('status').textContent=status;
   }
   async function restoreImport() {
