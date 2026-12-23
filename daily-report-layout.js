@@ -176,9 +176,14 @@
     Array.from(area.children).forEach(el => { if (el.classList.contains('form-grid') || el.classList.contains('kpi-section-title')) el.hidden = true; });
     dock = element('div', 'daily-submit-bar');
     const dockText = element('div'); const text = element('strong'); text.id = 'dailySubmitContext';
-    dockText.append(text, element('small', '', '沒有成交請填 0；空白不代表 0。'));
+    const readStatus = element('small', '', '沒有成交請填 0；空白不代表 0。');
+    readStatus.id = 'dailyDockReadStatus'; readStatus.setAttribute('role', 'status');
+    dockText.append(text, readStatus);
     submit = panel.querySelector('.btn-save-main'); dock.append(dockText, submit); area.append(dock);
-    new ResizeObserver(() => { panel.style.paddingBottom = (dock.classList.contains('daily-keyboard-open') ? 32 : dock.getBoundingClientRect().height + 32) + 'px'; }).observe(dock);
+    const resizeDock = () => { panel.style.paddingBottom = (dock.classList.contains('daily-keyboard-open') ? 32 : dock.getBoundingClientRect().height + 32) + 'px'; };
+    if (typeof window.ResizeObserver === 'function') new ResizeObserver(resizeDock).observe(dock);
+    else { window.addEventListener('resize', resizeDock); area.addEventListener('focusin', resizeDock); }
+    resizeDock();
     labelControls(area);
     area.addEventListener('input', event => {
       dirty = true; byId('dailyDraftNote').hidden = false;
@@ -241,12 +246,16 @@
       }
       byId('closingReportError').hidden = true;
       byId('dailyCarryNote').textContent = '正在讀取已保存回報；可先填寫，完成讀取後才能送出。';
-      submit.disabled = true; summaryContext();
+      submit.disabled = true; submit.textContent = '讀取中…';
+      byId('dailyDockReadStatus').textContent = '可先填寫；雲端讀取完成後才能送出。';
+      summaryContext();
     },
     onStoreLoaded(store, date, seg, record, first) {
       if (!panel || selected !== store || selectedDate !== date || selectedSeg !== Number(seg)) return;
       byId('dailyDraftRestore').hidden = !localStorage.getItem(backupKey());
-      loading = false; submit.disabled = false; area.querySelectorAll('input').forEach(input => { input.disabled = false; }); labelControls(area); updateZero(record); updateRates();
+      loading = false; submit.disabled = false; submit.textContent = '💾 送出回報';
+      byId('dailyDockReadStatus').textContent = '沒有成交請填 0；空白不代表 0。';
+      area.querySelectorAll('input').forEach(input => { input.disabled = false; }); labelControls(area); updateZero(record); updateRates();
       const draft = drafts.get(draftKey());
       if (!draft || !bases.has(draftKey()) || bases.get(draftKey()) === undefined) bases.set(draftKey(), record?._report_revision ?? ReportSaveRecovery.revision(record));
       if (draft) {
@@ -273,7 +282,11 @@
         : '回報資料未取得；尚未確認已保存資料，請重新讀取。';
       const button = element('button', '', '重新讀取');
       button.type = 'button'; button.id = 'dailyReadRetry'; button.addEventListener('click', retry);
-      note.append(' ', button);
+      submit.textContent = '暫不可送出';
+      const dockStatus = byId('dailyDockReadStatus');
+      dockStatus.textContent = '讀取未成功，草稿保留。';
+      dockStatus.append(' ', button);
+      note.append(' 請使用下方送出區的重新讀取按鈕。');
       // Submission stays disabled; pending edits remain local to this selection.
     },
     canSubmit(store, date, seg) {

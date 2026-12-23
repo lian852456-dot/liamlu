@@ -42,7 +42,7 @@ for(const width of [390,1440])test.describe(`pending edit ${width}`,()=>{
   await page.evaluate(()=>__readMode='ok');await page.locator('#dailyReadRetry').click();await page.waitForFunction(()=>__heldReads.length===2);await release(page,1);await expect(page.locator('#f_aq999')).toHaveValue('55');
  });
  test('cache version and durable draft notice match the new editable state',async({page})=>{
-  const script=await page.locator('script[src*="daily-report-layout.js"]').getAttribute('src');expect(script).toBe('daily-report-layout.js?v=20261102-draft-recovery-1');
+  const script=await page.locator('script[src*="daily-report-layout.js"]').getAttribute('src');expect(script).toBe('daily-report-layout.js?v=20261223-mobile-1');
   await select(page);await page.locator('#f_aq999').fill('55');await expect(page.locator('#dailyDraftNote')).toContainText('重整或關頁後取回');await expect(page.locator('#dailyDraftNote')).toContainText('尚未送至雲端');
   expect(await page.evaluate(()=>localStorage.getItem(shadowKey('2099-10-02',16)))).toBe(null);
  });
