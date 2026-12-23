@@ -147,6 +147,7 @@
     return '先確認用量、月租預算與換機需求，再比較 5G 799／999 搭指定手機；無換機需求則請門市系統試算可辦的單門號續約。';
   }
   function plans(m, feedback=[]) {
+    const feedbackAvailable=Array.isArray(feedback);
     const list=m.plans||[];
     const coverage=m.planStoreCount??(list.length?1:0);
     const period=m.label+' ｜ '+m.month+' ～ '+m.end+' ｜ 原報「未續約明細」';
@@ -155,14 +156,14 @@
     if(!coverage)return p(period+'。請匯入統計截止日相符且含「未續約明細」的原報。');
     const rows=list.map(([plan,n],i)=>{
       const counts=new Map();
-      feedback.filter(r=>r.plan.trim()===plan).forEach(r=>counts.set(r.reason,(counts.get(r.reason)||0)+1));
+      (feedback||[]).filter(r=>r.plan.trim()===plan).forEach(r=>counts.set(r.reason,(counts.get(r.reason)||0)+1));
       const reasons=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-TW'));
       return [i+1,plan,fmt(n),m.planTotal?pct(n/m.planTotal):'—',
-        reasons.length?reasons.map(([reason,count])=>reason+' '+count+' 件').join('、'):'尚無同方案回填',
+        ...(feedbackAvailable?[reasons.length?reasons.map(([reason,count])=>reason+' '+count+' 件').join('、'):'尚無同方案回填']:[]),
         offer(plan,reasons[0]?.[0])];
     });
-    return p(period+' ｜ '+coverage+(expected==null?'':'／'+expected)+' 店有明細'+(partial?'（部分涵蓋）':'')+'。占比按已載入的未締結件數計算。原因來自門市自願回填。')+
-      (rows.length?'<div class="plan-analysis">'+table(['名次','原專案','未締結件數','占比','門市回填原因','門市轉推建議'],rows)+'</div>':p('沒有具方案名稱的未締結紀錄。'))+
+    return p(period+' ｜ '+coverage+(expected==null?'':'／'+expected)+' 店有明細'+(partial?'（部分涵蓋）':'')+'。占比按已載入的未締結件數計算。'+(feedbackAvailable?'原因來自門市自願回填。':'回填原因與月累計已移至同仁大廳，本頁僅分析原報。'))+
+      (rows.length?'<div class="plan-analysis">'+table(['名次','原專案','未締結件數','占比',...(feedbackAvailable?['門市回填原因']:[]),'門市轉推建議'],rows)+'</div>':p('沒有具方案名稱的未締結紀錄。'))+
       '<p class="notes">資費與商品以門市系統的續約資格、專案搭配及庫存為準。<a target="_blank" rel="noopener noreferrer" href="'+storeRenewalSource+'">台灣大哥大續約公告</a></p>';
   }
   function advice(m,opt){
