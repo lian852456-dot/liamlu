@@ -23,7 +23,7 @@ const UPLOAD_URL = 'quick-upload.html';
 const EXPECTED_HREFS = [
   'kpi-battle.html', 'kpi-battle.html#awards', 'index.html', 'gold-medal.html',
   'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html', MARKET_URL,
-  'deputy-review.html', 'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
+  'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
   'access-management.html', 'department-ops.html', 'store-operations.html', 'deputy-review.html?view=supervisor', 'readonly-dashboard.html', 'patrol.html',
   'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
   'phone-stock-dashboard.html'
@@ -145,7 +145,7 @@ test('首頁保留 PR179 個績入口與 PR181 測試入口移除，逐一核對
   const {calls,errors} = await start(page);
   await ready(page);
   await expect(page.locator('[aria-label="常用入口"] .card')).toHaveCount(6);
-  await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(7);
+  await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(8);
   await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(11);
   expect(await page.locator('a.card').evaluateAll(cards => cards.map(card => card.getAttribute('href')))).toEqual(EXPECTED_HREFS);
   await expect(page.locator('.quick-card').first()).toHaveAttribute('href','kpi-battle.html');
@@ -161,6 +161,7 @@ test('同仁金牌查詢與常用明細保留，督導金牌入口移除、情�
   const {calls,errors} = await start(page); await ready(page);
   const staff = page.locator('[aria-label="同仁大廳"]');
   const performance = staff.locator('.tool-group').filter({has:page.getByRole('heading',{name:'業績與試算',exact:true})});
+  await expect(performance.locator('a.card[href="renewal-feedback.html"]')).toHaveCount(1);
   await expect(staff.locator('a.card[href="deputy-review.html"]')).toHaveCount(1);
   await expect(staff.locator('a[href="deputy-review.html?view=supervisor"]')).toHaveCount(0);
   await expect(page.locator('[aria-label="督導專區"] a.card[href="deputy-review.html?view=supervisor"]')).toHaveCount(1);
@@ -651,3 +652,5 @@ test('Chromium 截圖：未登入桌面、手機、寬螢幕及明確標示的�
 });
 
 require('./helpers/personal-rank-ui-contract.cjs')({test,expect});
+
+require('./helpers/renewal-feedback-lobby-ui.cjs')({test,expect});

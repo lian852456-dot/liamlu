@@ -200,3 +200,13 @@ test('feedback entry shares pending read and manual refresh still checks the clo
   assert.equal(reads,2);
   assert.equal(get('feedbackStore').value,'DNB10440');
 });
+
+test('staff lobby blocks unverified store drafts on failed first read',async()=>{
+  const {ctx,get}=fixture('北一二B');
+  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},requireVerifiedScope:true,send:()=>{throw Error('B_AUTH_DENIED');}});
+  await get('feedbackLoad').onclick();
+  assert.equal(get('feedbackEditor').hidden,true);
+  assert.equal(get('feedbackAdd').disabled,true);
+  assert.equal(get('feedbackAnalysis').disabled,true);
+  assert.match(get('feedbackStatus').textContent,/AUTH/);
+});
