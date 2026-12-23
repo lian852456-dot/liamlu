@@ -28,7 +28,7 @@
   }
   function drawPlans(){
     if(!model)return;
-    $('plansBody').innerHTML=V.plans(model,feedback?.rows(model)||[]);
+    $('plansBody').innerHTML=V.plans(model,feedback?.rows(model)??null);
     feedback?.report(model,history);
   }
   const option=(v,label=v)=>'<option value="'+esc(v)+'">'+esc(label)+'</option>';
