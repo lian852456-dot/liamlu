@@ -145,8 +145,12 @@ function expireSession(){
  // resumePhone clears the expired view before sending any request.
  scope.clearTimeout(expiryTimer);
  if(host.ownerPhone){if(loading)return;active=false;confirmed=false;acceptedProof=null;void resumePhone();}
- else if((!host.battleView && currentProof()?.battleExpiresAt>Date.now()) || currentProof()?.feedbackExpiresAt>Date.now()){
-  // Preserve a separate scoped grant; the expired dashboard itself stays locked.
+ else if(!host.battleView && currentProof()?.battleExpiresAt>Date.now()){
+  // The ordinary session ended. Its battle-only snapshot can still be opened in this tab.
+  client.suspend();epoch++;active=false;confirmed=false;expiresAt=0;acceptedProof=null;checking=null;
+  host.clear();state('locked');message('此入口登入已到期，請重新登入。');
+ }else if(currentProof()?.feedbackExpiresAt>Date.now()){
+  // Preserve only the separate feedback lease; private dashboard data stays locked.
   client.suspend();wipe('此入口登入已到期，請重新登入。',false);
  }else wipe('登入已到期，請重新輸入指定密碼。');
 }
