@@ -14,7 +14,11 @@ function createDashboardBClient(ownerExecUrl, options={}) {
   }
   function sessionState(name){try{options.onSessionState?.(name);}catch{}}
   function rejectLogin(category){try{options.onAuthRejection?.(category);}catch{}throw new Error('B_AUTH_DENIED');}
-  const loginTtl=30*60*1000, battleTtl=24*60*60*1000;
+  const loginTtl=30*60*1000, battleTtl=24*60*60*1000, feedbackTtl=12*60*60*1000;
+  function feedbackDeadline(proof){
+    const end=proof.feedbackExpiresAt;
+    return Number.isSafeInteger(end) && end>proof.expiresAt && end<=proof.expiresAt-loginTtl+feedbackTtl ? end : 0;
+  }
   function battleDeadline(proof){
     const end=proof.battleExpiresAt;
     return proof.battleViewAvailable===true && Number.isSafeInteger(end) &&
@@ -31,8 +35,10 @@ function createDashboardBClient(ownerExecUrl, options={}) {
         !/^B1_[a-f0-9]_[a-f0-9]{64}$/.test(value.token) || !Number.isSafeInteger(value.expiresAt) ||
         value.expiresAt>now()+loginTtl)throw Error('B_AUTH_DENIED');
       if(value.battleExpiresAt!==undefined && !battleDeadline(value))throw Error('B_AUTH_DENIED');
-      if(value.expiresAt<=now() && !((options.battleView || forLogout) && battleDeadline(value)>now())){
-        if(battleDeadline(value)>now()){sessionState('expired');return null;}
+      if(value.feedbackExpiresAt!==undefined && !feedbackDeadline(value))throw Error('B_AUTH_DENIED');
+      if(value.expiresAt<=now() && !((options.battleView || forLogout) && battleDeadline(value)>now()) &&
+        !((options.feedbackView || forLogout) && feedbackDeadline(value)>now())){
+        if(Math.max(battleDeadline(value),feedbackDeadline(value))>now()){sessionState('expired');return null;}
         reason='expired';throw Error('B_AUTH_DENIED');
       }
       sessionState('restored');return value;
@@ -86,7 +92,8 @@ function createDashboardBClient(ownerExecUrl, options={}) {
     const done=()=>{if(reads.get(key)===operation)reads.delete(key);};operation.then(done,done);return operation;
   }
   async function protectedRead(action,extra) {
-    if(!session || expiresAt<=now()){clear();throw new Error('B_AUTH_DENIED');}const expected=generation,proof=session;
+    if(options.feedbackView && !['employee_renewal_feedback_read','employee_renewal_feedback_save'].includes(action))throw new Error('B_AUTH_DENIED');
+    if(!session || expiresAt<=now()){suspend();savedSession(lastDeviceId);throw new Error('B_AUTH_DENIED');}const expected=generation,proof=session;
     // A failed read or an inconclusive server response must lock the view, but
     // the short lease can still be checked again without asking for a password.
     // The server verifies eligibility, revocation and device proof on every call.
@@ -177,6 +184,15 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       expiresAt=bundle.battleExpiresAt;
       return expiresAt;
     },
+    acceptFeedbackLease(result){
+      const proof=savedSession(lastDeviceId);
+      if(!options.feedbackView || !proof || proof.token!==session?.token || result?.schema!=='renewal-feedback/v1' || result.status!=='ok' ||
+        feedbackDeadline({...proof,feedbackExpiresAt:result.feedbackExpiresAt})<=now() ||
+        proof.feedbackExpiresAt!==undefined && proof.feedbackExpiresAt!==result.feedbackExpiresAt)throw Error('B_AUTH_DENIED');
+      storage.setItem(storageKey,JSON.stringify({...proof,feedbackExpiresAt:result.feedbackExpiresAt}));
+      expiresAt=result.feedbackExpiresAt;
+      return expiresAt;
+    },
     async issueCityHandoff(challenge) {
       if(!challenge || Object.keys(challenge).sort().join('|')!=='audience|challengeId|expiresAt|nonceHash|worldId' ||
         challenge.audience!=='north12b-city-formal-login' || !/^[A-Za-z0-9_-]{24,100}$/.test(challenge.challengeId) ||
@@ -195,7 +211,7 @@ function createDashboardBClient(ownerExecUrl, options={}) {
     interimInsuranceRead:dataDate=>protectedPost('employee_interim_insurance_read',{dataDate}),
     readDeputyReview:()=>protectedPost('employee_deputy_review_read'),
     validate:()=>protectedPost('employee_session'),
-    restore(deviceId){suspend();lastDeviceId=deviceId;const value=savedSession(deviceId);if(!value)return null;session={deviceId:value.deviceId,token:value.token};expiresAt=options.battleView && battleDeadline(value) || value.expiresAt;lastPhoneToken=savedPhone(deviceId)?.phoneToken||'';return {expiresAt};},
+    restore(deviceId){suspend();lastDeviceId=deviceId;const value=savedSession(deviceId);if(!value)return null;session={deviceId:value.deviceId,token:value.token};expiresAt=options.feedbackView && feedbackDeadline(value) || options.battleView && battleDeadline(value) || value.expiresAt;lastPhoneToken=savedPhone(deviceId)?.phoneToken||'';return {expiresAt};},
     suspend,
     async logout(transport=fetch) {const previous=session||savedSession(lastDeviceId,true),saved=savedPhone(lastDeviceId),phone=lastPhoneToken?{deviceId:lastDeviceId,phoneToken:lastPhoneToken}:null;clear();if(saved && saved.phoneToken===lastPhoneToken)removePhone();lastPhoneToken='';
       // Forget retires all phone leases and is idempotent if another tab already revoked it.

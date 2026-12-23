@@ -184,3 +184,70 @@ test('battle access respects the authority deadline and explicit logout after th
  assert.equal(call(h.f,{action:'employee_logout',token:h.login.token,deviceId:h.device}).status,'ok');
  assert.equal(h.read({battleView:true}).status,'error');
 });
+
+test('feedback grant is fixed at 12 hours, allows only feedback and respects device, roster and logout',async()=>{
+ const day=86400000,half=1800000,ttl=43200000,h=setup({authorityUntil:Date.now()+2*day});
+ const base=h.login.expiresAt-half;let time=base;
+ h.f.ctx.Date=class extends Date{static now(){return time;}};
+ const dayString='2026-12-18',storeCode='DNB10440';
+ let operations=0;
+ h.f.ctx.renewalFeedbackOperation_=(p,viewer)=>{
+  operations++;assert.equal(viewer.store,h.f.rows.DashboardUsers[2][2]);
+  return {status:'ok',schema:'renewal-feedback/v1',day:p.day,store:storeCode,home:storeCode,supervisor:false,stores:[],batches:[]};
+ };
+ const url='https://script.google.com/macros/s/ABCDEFGHIJKLMNOPQRST/exec',key='north12b_password_session_v1',values=new Map();
+ const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ storage.setItem(key,JSON.stringify({v:1,owner:url,logoutEpoch:'',deviceId:h.device,token:h.login.token,
+  expiresAt:h.login.expiresAt,battleViewAvailable:true}));
+ const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,fetch:async(_,opts)=>({ok:true,json:async()=>call(h.f,JSON.parse(opts.body))})});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../GasBClient.js'),'utf8'),ctx);
+ const client=(feedbackView=false)=>ctx.createDashboardBClient(url,{storage,feedbackView,now:()=>time});
+ const first=client(true);assert.equal(first.restore(h.device).expiresAt,base+half);
+ const data={day:dayString,store:storeCode},read=()=>first.renewalFeedback('read',data);
+ const saved=JSON.parse(storage.getItem(key)); const ledgerKey='DASHBOARD_AUTH_B_SESS_V1_'+h.login.token.split('_')[1],ledger=h.f.props.get(ledgerKey);
+ const response=await read();assert.equal(response.feedbackExpiresAt,base+ttl);assert.equal(first.acceptFeedbackLease(response),base+ttl);
+ assert.equal(h.f.props.get(ledgerKey),ledger);assert.equal(JSON.parse(storage.getItem(key)).expiresAt,saved.expiresAt);
+ time=base+half+1;assert.equal(client().restore(h.device),null);assert.ok(storage.getItem(key));
+ const restored=client(true);assert.equal(restored.restore(h.device).expiresAt,base+ttl);
+ assert.equal((await restored.renewalFeedback('save',{...data,version:0,rows:[]})).feedbackExpiresAt,base+ttl);
+ assert.equal((await restored.renewalFeedback('read',data)).feedbackExpiresAt,base+ttl);
+ await assert.rejects(restored.readBundle(),/B_AUTH_DENIED/);
+ const direct=(action,extra={})=>call(h.f,{action,deviceId:h.device,token:h.login.token,...extra});
+ for(const action of ['employee_session','employee_private_read','employee_kpi_read','employee_deputy_review_read','employee_dashboard_read'])assert.equal(direct(action).status,'error');
+ assert.equal(direct('employee_renewal_feedback_read',{...data,deviceId:'OTHER_SYNTHETIC_DEVICE'}).status,'error');
+ assert.equal(operations,3);
+ time=base+ttl-1;assert.equal((await restored.renewalFeedback('read',data)).feedbackExpiresAt,base+ttl);
+ const localProof=storage.getItem(key);
+ const logoutClient=client();assert.equal(logoutClient.restore(h.device),null);await logoutClient.logout();
+ assert.equal(direct('employee_renewal_feedback_read',data).status,'error');
+ storage.setItem(key,localProof);time=base+ttl;assert.equal(client(true).restore(h.device),null);
+});
+
+test('feedback cannot mint from a battle-only proof; expired feedback save is denied even with battle grant',()=>{
+ const day=86400000,half=1800000,ttl=43200000;
+ for(const firstRead of [false,true]){
+  const h=setup({authorityUntil:Date.now()+2*day}),base=h.login.expiresAt-half;let time=base;
+  h.f.ctx.Date=class extends Date{static now(){return time;}};
+  h.f.ctx.renewalFeedbackOperation_=p=>({status:'ok',schema:'renewal-feedback/v1',day:p.day});
+  const req=(action,extra={})=>call(h.f,{action,token:h.login.token,deviceId:h.device,...extra});
+  const data={day:'2026-12-18',store:'DNB10440'};
+  assert.equal(h.read({battleView:true}).status,'ok');
+  if(firstRead)assert.equal(req('employee_renewal_feedback_read',data).feedbackExpiresAt,base+ttl);
+  time=base+(firstRead?ttl:half+1);
+  const read=req('employee_renewal_feedback_read',data);
+  assert.equal(read.status,'ok');assert.equal(read.feedbackExpiresAt,undefined);
+  assert.equal(req('employee_renewal_feedback_save',{...data,version:0,rows:[]}).status,'error');
+ }
+});
+
+test('feedback rejects stale or ineligible proof and clamps lease to authority end',()=>{
+ const h=setup({authorityUntil:Date.now()+7200000}),base=h.login.expiresAt-1800000;let time=base;
+ h.f.ctx.Date=class extends Date{static now(){return time;}};
+ h.f.ctx.renewalFeedbackOperation_=p=>({status:'ok',schema:'renewal-feedback/v1',day:p.day});
+ const req=()=>call(h.f,{action:'employee_renewal_feedback_read',token:h.login.token,deviceId:h.device,day:'2026-12-18',store:'DNB10440'});
+ const end=JSON.parse(h.f.props.get('DASHBOARD_AUTH_B_CONFIG_V1')).authority.validUntil;
+ assert.equal(req().feedbackExpiresAt,end);
+ time=h.login.expiresAt+1;
+ h.f.rows.DashboardUsers[2][4]='inactive';assert.equal(req().status,'error');
+ time=end;assert.equal(req().status,'error');
+});

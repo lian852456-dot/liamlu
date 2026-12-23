@@ -9602,6 +9602,7 @@ const PRIVATE_DASHBOARD_B_LIMIT_KEY_ = 'DASHBOARD_AUTH_B_LIMIT_V1';
 const PRIVATE_DASHBOARD_B_SESSION_PREFIX_ = 'DASHBOARD_AUTH_B_SESS_V1_';
 const PRIVATE_DASHBOARD_B_PHONE_KEY_ = 'DASHBOARD_AUTH_B_OWNER_PHONE_V1';
 const PRIVATE_DASHBOARD_B_BATTLE_TTL_ = 24*60*60*1000;
+const PRIVATE_DASHBOARD_B_FEEDBACK_TTL_ = 12*60*60*1000;
 const PRIVATE_DASHBOARD_B_PHONE_TTL_ = 90*24*60*60*1000;
 const PRIVATE_DASHBOARD_B_STORES_ = ['酒泉','永吉','復興南','杭州南','萬大','通化','大稻埕','三創','六張犁'];
 
@@ -9858,8 +9859,8 @@ function privateDashboardCreateGasB_(options) {
   function transaction(run) { return privateDashboardRosterTransaction_(run); }
   // Keep the ordinary session ledger readable by every existing consumer and rollback version.
   // A battle grant alone never authorizes a request: its matching live session is mandatory.
-  function battleGrants(bucket) {
-    const key='DASHBOARD_AUTH_B_BATTLE_V1_'+bucket,props=privateDashboardProperties();
+  function scopedGrants(bucket,scope) {
+    const key='DASHBOARD_AUTH_B_'+scope+'_V1_'+bucket,props=privateDashboardProperties();
     const text=props.getProperty(key),digests=text?privateDashboardGasAuthParse_(text):[];
     if(!Array.isArray(digests) || digests.length>12)throw new Error('B_STATE_INVALID');
     digests.forEach(privateDashboardBDigestShape_);
@@ -9869,14 +9870,19 @@ function privateDashboardCreateGasB_(options) {
       if(props.getProperty(key)!==encoded)throw new Error('B_PERSISTENCE_FAILED');
     }};
   }
+  function battleGrants(bucket) {return scopedGrants(bucket,'BATTLE');}
+  function feedbackGrants(bucket) {return scopedGrants(bucket,'FEEDBACK');}
+  function feedbackDeadline(session,grants) {
+    return grants.digests.includes(session.digest)?session.issuedAt+PRIVATE_DASHBOARD_B_FEEDBACK_TTL_:session.expiresAt;
+  }
   function battleDeadline(session,grants) {
     return grants.digests.includes(session.digest)?session.issuedAt+PRIVATE_DASHBOARD_B_BATTLE_TTL_:session.expiresAt;
   }
   function retire(bucket,sessions,predicate,time) {
-    const grants=battleGrants(bucket);
+    const grants=battleGrants(bucket),feedback=feedbackGrants(bucket);
     sessions.tombstones=sessions.tombstones.filter(function(t) { return t[2]>time; });
     sessions.sessions=sessions.sessions.filter(function(s) {
-      const end=battleDeadline(s,grants);
+      const end=Math.max(battleDeadline(s,grants),feedbackDeadline(s,feedback));
       if(end<=time)return false;
       if(!predicate(s))return true;
       if(!sessions.tombstones.some(function(t) { return t[0]===s.employee && t[1]===s.idempotencyHash; })) {
@@ -10026,7 +10032,8 @@ function privateDashboardCreateGasB_(options) {
       const battleRead=p.action==='employee_dashboard_read' && p.battleView===true;
       const renewalFeedback=p.action.indexOf('employee_renewal_feedback_')===0;
       const grants=battleRead || p.action==='employee_renewal_feedback_read' || p.action==='employee_logout' ? battleGrants(bucket) : null;
-      const deadline=grants?battleDeadline(s,grants):s.expiresAt;
+      const feedback=renewalFeedback || p.action==='employee_logout' ? feedbackGrants(bucket) : null;
+      const deadline=Math.max(grants?battleDeadline(s,grants):s.expiresAt,feedback?feedbackDeadline(s,feedback):s.expiresAt);
       if(s.revoked || time<s.issuedAt || time>=deadline)throw new Error('B_SESSION_DENIED');
       // Logout may invalidate the matching session after an authority change;
       // it still requires both its token and original device proof.
@@ -10089,7 +10096,20 @@ function privateDashboardCreateGasB_(options) {
         if(renewalFeedback) {
           const user=privateDashboardUserByEmployeeId(s.employee).user;
           if(!user || user.status!=='active' || now()>=deadline || now()>=config.authority.validUntil)throw Error('B_ELIGIBILITY_DENIED');
-          return renewalFeedbackOperation_(p,{store:profile.store,supervisor:privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導'});
+          const result=renewalFeedbackOperation_(p,{store:profile.store,supervisor:privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導'});
+          // Only a successful read during the ordinary authenticated lease can
+          // mint the fixed feedback grant. Never extend a battle-only token.
+          if(p.action==='employee_renewal_feedback_read' && result.status==='ok' &&
+             time<s.expiresAt && now()<s.expiresAt && now()<config.authority.validUntil &&
+             !feedback.digests.includes(s.digest)) {
+            const live=sessions.sessions.filter(function(row){return feedback.digests.includes(row.digest)&&row.issuedAt+PRIVATE_DASHBOARD_B_FEEDBACK_TTL_>time;});
+            feedback.save(live.map(function(row){return row.digest;}).concat(s.digest));
+            feedback.digests.push(s.digest);
+          }
+          const feedbackExpiresAt=Math.min(feedbackDeadline(s,feedback),config.authority.validUntil);
+          if(feedback.digests.includes(s.digest)&&feedbackExpiresAt>now()&&feedbackExpiresAt>s.expiresAt)
+            result.feedbackExpiresAt=feedbackExpiresAt;
+          return result;
         }
         if(p.action==='employee_deputy_review_read') {
           const review=north12bDeputyReviewRead_(s.employee,profile);

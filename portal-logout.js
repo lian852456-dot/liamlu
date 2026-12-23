@@ -60,7 +60,9 @@
       && /^B1_[a-f0-9]_[a-f0-9]{64}$/.test(proof.token || '')
       && Number.isSafeInteger(proof.expiresAt) && proof.expiresAt <= now + 1800000
       && (proof.expiresAt > now || proof.battleViewAvailable === true && Number.isSafeInteger(proof.battleExpiresAt)
-        && proof.battleExpiresAt > now && proof.battleExpiresAt <= proof.expiresAt - 1800000 + 86400000);
+        && proof.battleExpiresAt > now && proof.battleExpiresAt <= proof.expiresAt - 1800000 + 86400000
+        || Number.isSafeInteger(proof.feedbackExpiresAt) && proof.feedbackExpiresAt > now
+        && proof.feedbackExpiresAt > proof.expiresAt && proof.feedbackExpiresAt <= proof.expiresAt - 1800000 + 43200000);
   }
   // An unseen historical logout invalidates old tab credentials. A new tab may
   // still restore a later explicit persistent login through the page's server gate.
