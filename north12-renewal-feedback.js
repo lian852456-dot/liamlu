@@ -44,16 +44,17 @@
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
-  function mount({send,valid,change}){
+  function mount({send,valid,change,requireVerifiedScope=false}){
     if(!$('renewalFeedback')||!valid())return null;
     const store=$('feedbackStore'),date=$('feedbackDate'),editor=$('feedbackEditor'),status=$('feedbackStatus');
     let response=null, entries=[], dirty=false, busy=false, active=null, reportHistory=new Map();
     let snapshot=null;
+    const analysis=$('feedbackAnalysis');
     const say=text=>{status.textContent=text;};
     store.replaceChildren(option('','我的門市'));
     date.value=date.max=T.taipeiDay();
     $('renewalFeedback').hidden=false;
-    $('feedbackLink').hidden=false;
+    if($('feedbackLink'))$('feedbackLink').hidden=false;
 
     $('feedbackReasons').replaceChildren(...[family,...reasons].map(v=>option(v)));
     $('feedbackPick').onclick=()=>{store.focus();try{store.showPicker?.();}catch{}};
@@ -68,7 +69,7 @@
       for(const [i,row] of entries.entries()){
         const field=document.createElement('div');field.className='feedback-row';
         const label=(caption,input,key)=>{
-          const el=document.createElement('label');el.append(caption,input);
+          const el=document.createElement('label');input.setAttribute('aria-label',caption);el.append(caption,input);
           input.value=row[key];input.disabled=busy;
           input.oninput=()=>{row[key]=input.value.replace(/[\r\n\t]+/g,' ');dirty=true;buttons();};
           field.append(el);
@@ -118,6 +119,9 @@
       $('feedbackSave').textContent=active?.draft?'讀取雲端並合併草稿':'儲存回填';
       $('feedbackExport').disabled=busy||!(dirty?entries.length:active?.rows.length);
       $('feedbackExport').textContent=dirty?'匯出草稿 CSV':'一鍵匯出 CSV';
+      if(analysis)analysis.disabled=busy||dirty||!response||response.localOnly||
+        !response.batches.some(b=>b.date<=response.day&&b.rows.length);
+
     }
     function accept(value,previous,day){
       response=value;
@@ -145,6 +149,7 @@
     function openDraft(code,day,reason){
       const core=root.ReadonlyDashboardCore;
       if(!response){
+        if(requireVerifiedScope)return false;
         const home=core?.storeId(root.frameElement?.dataset?.feedbackHome||'');
         const stores=(core?.STORES||[]).filter(s=>!home||s.id===home).map(s=>({code:s.id,name:s.short}));
         if(!stores.length)return false;
@@ -251,8 +256,29 @@
       const data=dirty?entries.map(pack):active.rows;
       if(data.length)exportCsv(response.day,response.stores.find(s=>s.code===response.store).name,data,dirty);
     };
-    void load();
+    if(analysis)analysis.onclick=()=>{
+      if(!valid()||busy||dirty||!response||response.localOnly)return;
+      try{
+        const result=root.RenewalFeedbackAnalysis.download(response,response.day,root.XLSX);
+        say('已匯出 '+result.scope+' '+result.start+'～'+result.end+' 共 '+result.total+' 筆已儲存回填的分析。');
+      }catch{say('分析匯出失敗，請重新讀取回填後重試。');}
+    };
+    // Opening the report alone must not read feedback or replace an existing draft.
+    const begin=()=>{if(!response)return load();};
+    if($('feedbackLink'))$('feedbackLink').onclick=begin;
+    store.onfocus=begin;
+    say('按「讀取回填」取得可用門市與當日紀錄。');
+    render();
     return {
+      destroy(){
+        response=null;snapshot=null;entries=[];active=null;dirty=false;
+        $('renewalFeedback').hidden=true;
+        $('feedbackRows').replaceChildren();
+        for(const id of ['feedbackLoad','feedbackSave','feedbackAdd','feedbackExport','feedbackAnalysis','feedbackLink','feedbackPick']){
+          const element=$(id);if(element)element.onclick=null;
+        }
+        store.onchange=store.onfocus=date.onchange=null;
+      },
       rows(model){
         if(!valid()||!response)return [];
         return response.batches.filter(b=>b.date>=model.month&&b.date<=model.end&&

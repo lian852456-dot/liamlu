@@ -32,6 +32,7 @@ async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unk
   const {action}=request.postDataJSON();calls.push(action);
   if(action==='employee_login'){expiresAt=Date.now()+ttl+control.clockOffset-500;loginCount++;}
   if(action==='employee_dashboard_read'){
+   if(control.hold)await control.hold;
    if(control.delay)await new Promise(resolve=>setTimeout(resolve,400));
    if(control.fail)return route.fulfill({status:503,body:'synthetic unavailable'});
    if(control.denied)return route.fulfill({json:{status:'error',code:'B_AUTH_DENIED'}});
@@ -273,6 +274,43 @@ test('repeated view/lifecycle changes do not fetch or erase; failed manual updat
  await expect(page.locator('.compact-matrix')).toHaveCount(0);expect(f.errors).toEqual([]);
 });
 
+test('compact toolbar gives visible refresh feedback, preserves ranks on failure and repaints all ten on retry',async({page})=>{
+ const f=await start(page,{battleView:true,ttl:1800000}),before=f.calls.length;
+ const toolbar=page.locator('.compact-refresh'),ranks=page.locator('.compact-matrix tbody tr td:nth-child(2)');
+ await expect(toolbar).toHaveText('重新讀取');
+ await expect(ranks).toHaveText(['20',...names.map((_,i)=>String(40+i))]);
+ const prior=await ranks.allTextContents();
+ await page.locator('.compact-matrix').evaluate(node=>window.__manualMatrix=node);
+ f.control.fail=true;let release;f.control.hold=new Promise(resolve=>{release=resolve;});
+ await toolbar.click();
+ await expect(toolbar).toHaveText('讀取中…');await expect(toolbar).toBeDisabled();
+ await expect(toolbar).toHaveAttribute('aria-busy','true');
+ await toolbar.evaluate(node=>{node.click();node.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+ release();f.control.hold=null;
+ await expect(toolbar).toHaveText('讀取未完成・重試');
+ await expect(toolbar).toHaveAttribute('aria-busy','false');await expect(toolbar).toBeEnabled();
+ await expect(toolbar).toHaveAttribute('title',/仍顯示上次資料/);
+ await expect(ranks).toHaveText(prior);
+ expect(await page.evaluate(()=>window.__manualMatrix===document.querySelector('.compact-matrix'))).toBe(true);
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read']);
+ f.control.fail=false;f.snapshot.aggregate.company_rank=21;
+ f.snapshot.stores.forEach((store,i)=>store.company_rank=50+i);
+ await toolbar.click();
+ await expect(toolbar).toHaveText('已讀取・重新讀取');await expect(toolbar).toBeEnabled();
+ await expect(ranks).toHaveText(['21',...names.map((_,i)=>String(50+i))]);
+ await expect(toolbar).toHaveAttribute('aria-busy','false');
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read','employee_dashboard_read']);
+ // Switching away, returning and emitting page lifecycle events must not
+ // trigger another protected read or destroy the just-read matrix.
+ await page.locator('[data-b-module="conversion"]').click();
+ await expect(page.frameLocator('#panel-conversion iframe').locator('#feedbackLink')).toBeVisible();
+ await page.locator('[data-b-module="kpi"]').click();
+ await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+ await expect(ranks).toHaveText(['21',...names.map((_,i)=>String(50+i))]);
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read','employee_dashboard_read']);
+ expect(f.errors).toEqual([]);
+});
+
 test('initial read failure stays empty and can retry without a new login',async({page})=>{
  const f=await start(page,{failInitial:true});await expect(page.locator('.compact-matrix')).toHaveCount(0);
  f.control.fail=false;await page.locator('.b-more summary').click();await page.locator('[data-b-refresh]').click();
@@ -350,6 +388,29 @@ test('focus tasks use the verified session, distinguish missing staff and filter
  await expect(page.locator('#panel-focus-tasks iframe')).toHaveCount(0);
  expect(await page.evaluate(()=>sessionStorage.getItem('north12b.focus-tasks.v1'))).toBeNull();
  expect(f.errors).toEqual([]);
+});
+
+test('締結率只在開啟回填時讀取，切換 KPI 後保留草稿',async({page})=>{
+ const {calls}=await start(page,{battleView:true,ttl:1800000});
+ const before=calls.length;
+ const entry=page.locator('[data-b-module="conversion"]');
+ await entry.click();
+ const report=page.frameLocator('#panel-conversion iframe');
+ const link=report.locator('#feedbackLink');
+ await expect(link).toBeVisible();
+ expect(calls.length).toBe(before);
+ // The mock returns no feedback payload, exercising the local draft fallback.
+ await link.click();
+ await expect(report.locator('#feedbackStatus')).toContainText('尚未上傳');
+ await report.locator('#feedbackStore').selectOption('DNB10440');
+ await report.locator('#feedbackAdd').click();
+ const input=report.locator('#feedbackRows input').nth(1);
+ await input.fill('陳S');
+ await page.locator('[data-b-module="kpi"]').click();
+ await entry.click();
+ await link.click();
+ await expect(input).toHaveValue('陳S');
+ expect(calls.slice(before)).toEqual(['employee_renewal_feedback_read']);
 });
 
 test('KPI 締結率報表離頁後還原，保留有效批次及匯出範圍',async({page})=>{

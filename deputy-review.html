@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>副店以下檢討進度｜北一二B</title><link rel="stylesheet" href="deputy-review.css?v=2">
+<script src="portal-logout.js?v=20261128-entry" defer></script><script src="GasBClient.js?v=20261222-deputy-review" defer></script><script src="deputy-review.js?v=2" defer></script>
+</head><body><main>
+<header><div><p class="eyebrow">北一二B 智慧營運中心</p><h1>副店以下檢討進度</h1><p>舊換新 4 台、配件與包膜達標進度</p></div><a id="back" href="home.html#zone-staff">返回同仁大廳</a></header>
+<section class="notice"><p id="status" role="status">請先在營運中心完成指定密碼登入。僅限已登入的北一二B同仁查看遮罩進度。</p><div class="actions"><a id="signin" href="home.html#home-login">回營運中心登入</a><button type="button" id="refresh">重新讀取</button></div></section>
+<div id="content" hidden>
+<section id="week-tabs" class="weeks" aria-label="檢討週次"></section><section class="meta"><h2 id="scope"></h2><p id="dates"></p></section>
+<section id="totals" class="stats" aria-label="檢討總覽"></section>
+<section id="filters" hidden class="filters"><label>門市<select id="store"></select></label><label><input type="checkbox" id="pending">只看未達標／待核</label></section>
+<div id="table-wrap" role="region" aria-label="檢討明細" tabindex="0"><table><caption id="caption">配件／包膜目標按結算日進度；舊換新不足 4 台列缺口。</caption><thead><tr id="head-row"><th>門市／同仁</th><th>舊換新</th><th>配件</th><th>包膜</th><th>檢討狀態</th></tr></thead><tbody id="people"></tbody></table></div><p id="empty" hidden></p>
+</div></main></body></html>

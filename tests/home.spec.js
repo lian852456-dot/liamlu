@@ -23,8 +23,8 @@ const UPLOAD_URL = 'quick-upload.html';
 const EXPECTED_HREFS = [
   'kpi-battle.html', 'kpi-battle.html#awards', 'index.html', 'gold-medal.html',
   'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html', MARKET_URL,
-  'kpi.html', 'kpitry.html', 'gold-medal.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
-  'access-management.html', 'department-ops.html', 'store-operations.html', 'readonly-dashboard.html', 'patrol.html',
+  'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'audit-report.html', STORE_INSPECTION_URL, 'threec-query.html',
+  'access-management.html', 'department-ops.html', 'store-operations.html', 'deputy-review.html?view=supervisor', 'readonly-dashboard.html', 'patrol.html',
   'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
   'phone-stock-dashboard.html'
 ];
@@ -145,8 +145,8 @@ test('首頁保留 PR179 個績入口與 PR181 測試入口移除，逐一核對
   const {calls,errors} = await start(page);
   await ready(page);
   await expect(page.locator('[aria-label="常用入口"] .card')).toHaveCount(6);
-  await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(6);
-  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(10);
+  await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(7);
+  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(11);
   expect(await page.locator('a.card').evaluateAll(cards => cards.map(card => card.getAttribute('href')))).toEqual(EXPECTED_HREFS);
   await expect(page.locator('.quick-card').first()).toHaveAttribute('href','kpi-battle.html');
   await expect(page.locator('.quick-card').first()).toContainText('KPI 戰情');
@@ -157,13 +157,16 @@ test('首頁保留 PR179 個績入口與 PR181 測試入口移除，逐一核對
   expect(errors).toEqual([]);
 });
 
-test('同仁金牌查詢與常用明細保留，督導金牌入口移除、情報站上移', async ({page}) => {
+test('金牌明細統一常用入口，角色專用工具仍保留', async ({page}) => {
   const {calls,errors} = await start(page); await ready(page);
   const staff = page.locator('[aria-label="同仁大廳"]');
   const performance = staff.locator('.tool-group').filter({has:page.getByRole('heading',{name:'業績與試算',exact:true})});
-  const staffGold = performance.locator('a.card[href="gold-medal.html"]');
-  await expect(staffGold).toHaveCount(1);
-  await expect(staffGold.locator('h3')).toHaveText('北一二B｜金牌查詢');
+  await expect(performance.locator('a.card[href="renewal-feedback.html"]')).toHaveCount(1);
+  await expect(staff.locator('a.card[href="deputy-review.html"]')).toHaveCount(1);
+  await expect(staff.locator('a[href="deputy-review.html?view=supervisor"]')).toHaveCount(0);
+  await expect(page.locator('[aria-label="督導專區"] a.card[href="deputy-review.html?view=supervisor"]')).toHaveCount(1);
+  await expect(staff.locator('a.card[href="gold-medal.html"]')).toHaveCount(0);
+  await expect(page.locator('a.card[href="gold-medal.html"]')).toHaveCount(1);
   await expect(staff.locator('a[href="north12b-gold-ops.html"]')).toHaveCount(0);
 
   const quickGold = page.locator('[aria-label="常用入口"] a.card[href="gold-medal.html"]');
@@ -174,7 +177,7 @@ test('同仁金牌查詢與常用明細保留，督導金牌入口移除、情�
   const supervisor = page.locator('[aria-label="督導專區"]');
   const maintenance = supervisor.locator('a.card[href="north12b-gold-ops.html"]');
   await expect(maintenance).toHaveCount(0);
-  expect(await supervisor.locator('.management-grid a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','readonly-dashboard.html','patrol.html']);
+  expect(await supervisor.locator('.management-grid a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','deputy-review.html?view=supervisor','readonly-dashboard.html','patrol.html']);
   await expect(supervisor.locator('.supervisor-grid a[href="patrol.html"]')).toHaveCount(0);
   await expect(supervisor.locator('a[href="gold-medal.html"]')).toHaveCount(0);
   expect(calls).toEqual([]);
@@ -226,22 +229,26 @@ test('搜尋不分大小寫、查無結果與清除搜尋會恢復所有工具',
   await expect(page.locator('#search-result')).toBeHidden();
 });
 
-test('金牌搜尋只留下原查詢入口，搜尋清空不重現督導金牌卡', async ({page}) => {
+test('金牌搜尋只顯示常用入口，搜尋清空不重現重複卡', async ({page}) => {
   const {calls} = await start(page); await ready(page);
   const removed=page.locator('a.card[href="north12b-gold-ops.html"]');
   await expect(removed).toHaveCount(0);
   await page.locator('#tool-search').fill('金牌');
-  await expect(page.locator('a.card:visible')).toHaveCount(2);
-  await expect(page.locator('#search-result')).toHaveText('找到 2 個工具');
-  await expect(page.locator('[aria-label="同仁大廳"] a.card[href="gold-medal.html"]')).toBeVisible();
+  await expect(page.locator('a.card:visible')).toHaveCount(1);
+  await expect(page.locator('#search-result')).toHaveText('找到 1 個工具');
+  const gold = page.locator('[aria-label="常用入口"] a.card[href="gold-medal.html"]');
+  await expect(gold).toBeVisible();
   await page.locator('#tool-search').fill('金牌查詢');
   await expect(page.locator('a.card:visible')).toHaveCount(1);
+  await expect(gold).toBeVisible();
   await page.locator('#tool-search').fill('金牌資料維護');
   await expect(page.locator('a.card:visible')).toHaveCount(0);
   await expect(removed).toHaveCount(0);
   await page.locator('#tool-search').fill('');
   await expect(page.locator('a.card:visible')).toHaveCount(EXPECTED_HREFS.length);
   await expect(removed).toHaveCount(0);
+  await expect(page.locator('a.card[href="gold-medal.html"]')).toHaveCount(1);
+  await expect(gold).toBeVisible();
   await expect(page.locator('#search-result')).toBeHidden();
   expect(calls).toEqual([]);
 });
@@ -251,7 +258,7 @@ for (const viewport of [{width:1280,height:1300},{width:390,height:844},{width:3
     const {calls,errors}=await start(page,{viewport});await ready(page);
     const management=page.locator('.management-grid');
     const intel=management.locator('a.card[href="patrol.html"]');
-    expect(await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','readonly-dashboard.html','patrol.html']);
+    expect(await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getAttribute('href')))).toEqual(['access-management.html','department-ops.html','store-operations.html','deputy-review.html?view=supervisor','readonly-dashboard.html','patrol.html']);
     await expect(page.locator('a.card[href="patrol.html"]')).toHaveCount(1);
     const boxes=await management.locator('a.card').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().toJSON()));
     if(viewport.width===1280) {expect(boxes[1].y).toBe(boxes[0].y);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);}
@@ -266,6 +273,8 @@ for (const viewport of [{width:1280,height:1300},{width:390,height:844},{width:3
     await management.locator('a.card[href="department-ops.html"]').focus();
     await page.keyboard.press('Tab');
     await expect(management.getByRole('link', {name:/北一二B店務管理/})).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(management.locator('a.card[href="deputy-review.html?view=supervisor"]')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(management.getByRole('link', {name:/主管唯讀看板/})).toBeFocused();
     await page.keyboard.press('Tab');
@@ -646,3 +655,5 @@ test('Chromium 截圖：未登入桌面、手機、寬螢幕及明確標示的�
 });
 
 require('./helpers/personal-rank-ui-contract.cjs')({test,expect});
+
+require('./helpers/renewal-feedback-lobby-ui.cjs')({test,expect});

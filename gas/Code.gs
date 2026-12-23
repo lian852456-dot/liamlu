@@ -9777,6 +9777,7 @@ function privateDashboardBPayload_(input) {
     employee_session:['action','deviceId','token'],employee_logout:['action','deviceId','token'],
     employee_private_read:['action','deviceId','token'],employee_kpi_read:['action','deviceId','token'],
     employee_tradein_transactions_read:['action','deviceId','token','month'],
+    employee_deputy_review_read:['action','deviceId','token'],
     employee_renewal_feedback_read:['action','deviceId','token','day','store'],
     employee_renewal_feedback_save:['action','deviceId','token','day','store','version','rows'],
     employee_tradein_sharing_list:['action','deviceId','token','month'],
@@ -10089,6 +10090,11 @@ function privateDashboardCreateGasB_(options) {
           const user=privateDashboardUserByEmployeeId(s.employee).user;
           if(!user || user.status!=='active' || now()>=deadline || now()>=config.authority.validUntil)throw Error('B_ELIGIBILITY_DENIED');
           return renewalFeedbackOperation_(p,{store:profile.store,supervisor:privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導'});
+        }
+        if(p.action==='employee_deputy_review_read') {
+          const review=north12bDeputyReviewRead_(s.employee,profile);
+          if(now()>=s.expiresAt || now()>=config.authority.validUntil)throw Error('B_SESSION_DENIED');
+          return {status:'ok',expiresAt:s.expiresAt,review:review};
         }
         if(p.action==='employee_tradein_transactions_read') {
           const viewer=tradeinPerformanceTransactionsViewer_(s.employee);

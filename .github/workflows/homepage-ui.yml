@@ -12,6 +12,9 @@ on:
       - 'app.js'
       - 'app.html'
       - 'kpi-battle.html'
+      - 'kpi-battle-controller.js'
+      - 'tests/kpi-manual-refresh.test.cjs'
+      - 'tests/helpers/kpi-compact.cjs'
       - 'index.html'
       - 'tests/dashboard-b-navigation.spec.js'
       - 'tests/loading-state.spec.js'
@@ -98,6 +101,8 @@ jobs:
           git rev-parse HEAD
           node --check home.js
           node --check dashboard-b-shell.js
+          node --check kpi-battle-controller.js
+          node --test tests/kpi-manual-refresh.test.cjs
           node --check app.js
           node --check tradein-brand-query.js
           node --check tradein-compact-view.js

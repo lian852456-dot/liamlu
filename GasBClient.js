@@ -193,6 +193,7 @@ function createDashboardBClient(ownerExecUrl, options={}) {
       return protectedPost('employee_renewal_feedback_'+mode,data);
     },
     interimInsuranceRead:dataDate=>protectedPost('employee_interim_insurance_read',{dataDate}),
+    readDeputyReview:()=>protectedPost('employee_deputy_review_read'),
     validate:()=>protectedPost('employee_session'),
     restore(deviceId){suspend();lastDeviceId=deviceId;const value=savedSession(deviceId);if(!value)return null;session={deviceId:value.deviceId,token:value.token};expiresAt=options.battleView && battleDeadline(value) || value.expiresAt;lastPhoneToken=savedPhone(deviceId)?.phoneToken||'';return {expiresAt};},
     suspend,

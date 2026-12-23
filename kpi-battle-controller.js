@@ -501,14 +501,14 @@
     const sleep = typeof config.sleep === 'function' ? config.sleep : delay => new Promise(resolve => win.setTimeout(resolve, delay));
     const logger = config.logger || win.console || (typeof console !== 'undefined' ? console : null);
     const request = payload => requestWithRetry(payload);
-    const state = { data: null, conversion: null, view: 'stores', profile: null, adminSecret: '', loading: false, store: '', metricGroup: 'all', compactRefreshResult: '' };
+    const state = { data: null, conversion: null, view: 'stores', profile: null, adminSecret: '', loading: false, store: '', metricGroup: 'all', compactRefreshResult: '', protectedRefresh: null };
     function updateNotice(message) {
       const compactRefresh=doc.querySelector('.compact-refresh');
       if(compactRefresh){
         compactRefresh.disabled=!state.data||state.loading;
         compactRefresh.textContent=state.loading?'讀取中…':state.compactRefreshResult==='failed'?'讀取未完成・重試':state.compactRefreshResult==='ok'?'已讀取・重新讀取':'重新讀取';
         compactRefresh.setAttribute('aria-busy',String(state.loading));
-        if(message)compactRefresh.title=message;
+        compactRefresh.title=message||'';
       }
       const personalExport=doc.querySelector('[data-battle-html-export="personal"]');
       if(personalExport)personalExport.disabled=!state.data||state.loading;
@@ -929,8 +929,10 @@
         // The compact KPI toolbar is outside the password panel. Explicit
         // refresh must show progress there, including a failed protected read.
         if(!config.compactOverview)return win.DashboardB.refresh(true,true);
+        const operation={};
+        state.protectedRefresh=operation;
         state.loading=true;state.compactRefreshResult='';
-        updateNotice('正在重新讀取正式資料…');
+        updateNotice('正在重新讀取正式資料，仍顯示上次資料…');
         let completed=false;
         try{
           completed=(await win.DashboardB.refresh(true,true))===true;
@@ -938,11 +940,18 @@
         }catch{
           return false;
         }finally{
-          state.loading=false;state.compactRefreshResult=completed?'ok':'failed';
-          updateNotice(completed?`讀取完成：${state.data?.fetchedAt||''}`:'本次重新讀取未完成，請重試或查看登入狀態。');
+          // A logout/expired or replaced session clears this operation. Its
+          // late response must not change the newly authorized toolbar.
+          if(state.protectedRefresh===operation){
+            state.protectedRefresh=null;
+            state.loading=false;state.compactRefreshResult=completed?'ok':'failed';
+            updateNotice(completed?`讀取完成：${state.data?.fetchedAt||''}`:
+              state.data?`更新失敗，仍顯示上次資料（${state.data.fetchedAt}），請稍後手動更新。`:'本次重新讀取未完成，請重新登入。');
+          }
         }
       }
       await win.DashboardB?.leaveForA();
+      if(state.loading)return;
       const authContext=win.DashboardB?.context()||0;
       const employeeId = refresh?privateDashboardSessionEmployeeId():privateDashboardEmployeeInput();
       if (!employeeId) {
@@ -1076,6 +1085,8 @@
     }
 
     function failClosed(message) {
+      if(state.protectedRefresh){state.protectedRefresh=null;state.loading=false;}
+      state.compactRefreshResult='';
       state.profile=null;state.adminSecret='';
       state.data = null;
       state.conversion = null;

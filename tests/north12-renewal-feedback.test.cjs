@@ -65,7 +65,9 @@ test('single-store register saves and reloads the ten-column CSV with leading ze
     if(offline)throw Error('B_NETWORK_UNAVAILABLE');
     return act(mode,viewer,data);
   }});
-  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,0);
+  await get('feedbackLink').onclick();
+  await get('feedbackLink').onclick();
   assert.equal(get('feedbackEditor').hidden,true);
   offline=true;
   for(const code of ['DNB10440','DNB10062','*']){
@@ -142,7 +144,7 @@ for(const home of ['北一二B','六張犁']){
       if(offline)throw Error('B_AUTH_DENIED');
       return act(mode,viewer,data);
     }});
-    await new Promise(resolve=>setImmediate(resolve));
+    await get('feedbackLink').onclick();
     const select=get('feedbackStore');
     assert.match(get('feedbackStatus').textContent,/AUTH/);
     if(viewer.supervisor){
@@ -175,3 +177,36 @@ for(const home of ['北一二B','六張犁']){
     assert.equal(select.value,'DNB10440');
   });
 }
+
+test('feedback entry shares pending read and manual refresh still checks the cloud',async()=>{
+  const {ctx,get}=fixture('六張犁');
+  const act=setup(),viewer={store:'六張犁',supervisor:false};
+  let reads=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},send:async(mode,data)=>{
+    reads++;
+    await pending;
+    return act(mode,viewer,data);
+  }});
+  assert.equal(reads,0);
+  const first=get('feedbackStore').onfocus();
+  await get('feedbackLink').onclick();
+  assert.equal(reads,1);
+  release();
+  await first;
+  await get('feedbackLink').onclick();
+  assert.equal(reads,1);
+  await get('feedbackLoad').onclick();
+  assert.equal(reads,2);
+  assert.equal(get('feedbackStore').value,'DNB10440');
+});
+
+test('staff lobby blocks unverified store drafts on failed first read',async()=>{
+  const {ctx,get}=fixture('北一二B');
+  ctx.North12RenewalFeedback.mount({valid:()=>true,change:()=>{},requireVerifiedScope:true,send:()=>{throw Error('B_AUTH_DENIED');}});
+  await get('feedbackLoad').onclick();
+  assert.equal(get('feedbackEditor').hidden,true);
+  assert.equal(get('feedbackAdd').disabled,true);
+  assert.equal(get('feedbackAnalysis').disabled,true);
+  assert.match(get('feedbackStatus').textContent,/AUTH/);
+});
