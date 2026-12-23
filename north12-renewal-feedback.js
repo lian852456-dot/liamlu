@@ -270,6 +270,7 @@
     say('按「讀取回填」取得可用門市與當日紀錄。');
     render();
     return {
+      hasDraft:()=>dirty,
       destroy(){
         response=null;snapshot=null;entries=[];active=null;dirty=false;
         $('renewalFeedback').hidden=true;
