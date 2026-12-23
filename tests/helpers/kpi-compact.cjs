@@ -352,27 +352,23 @@ test('focus tasks use the verified session, distinguish missing staff and filter
  expect(f.errors).toEqual([]);
 });
 
-test('締結率只在開啟回填時讀取，切換 KPI 後保留草稿',async({page})=>{
- const {calls}=await start(page,{battleView:true,ttl:1800000});
+test('KPI 締結率只保留分析，切換 KPI 不顯示或讀取已移至同仁大廳的回填',async({page})=>{
+ const {calls,errors}=await start(page,{battleView:true,ttl:1800000});
  const before=calls.length;
  const entry=page.locator('[data-b-module="conversion"]');
  await entry.click();
  const report=page.frameLocator('#panel-conversion iframe');
- const link=report.locator('#feedbackLink');
- await expect(link).toBeVisible();
+ await expect(report.locator('#status')).toBeVisible();
+ await expect(report.locator('#feedbackLink,#renewalFeedback')).toHaveCount(0);
+ await expect(report.locator('#files')).toBeEnabled();
+ await expect(report.locator('#trend,#tier,#plans,#actions')).toHaveCount(4);
  expect(calls.length).toBe(before);
- // The mock returns no feedback payload, exercising the local draft fallback.
- await link.click();
- await expect(report.locator('#feedbackStatus')).toContainText('尚未上傳');
- await report.locator('#feedbackStore').selectOption('DNB10440');
- await report.locator('#feedbackAdd').click();
- const input=report.locator('#feedbackRows input').nth(1);
- await input.fill('陳S');
  await page.locator('[data-b-module="kpi"]').click();
  await entry.click();
- await link.click();
- await expect(input).toHaveValue('陳S');
- expect(calls.slice(before)).toEqual(['employee_renewal_feedback_read']);
+ await expect(report.locator('#status')).toBeVisible();
+ await expect(report.locator('#feedbackLink,#renewalFeedback')).toHaveCount(0);
+ expect(calls.slice(before)).toEqual([]);
+ expect(errors).toEqual([]);
 });
 
 test('KPI 締結率報表離頁後還原，保留有效批次及匯出範圍',async({page})=>{
