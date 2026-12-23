@@ -69,7 +69,7 @@
       for(const [i,row] of entries.entries()){
         const field=document.createElement('div');field.className='feedback-row';
         const label=(caption,input,key)=>{
-          const el=document.createElement('label');el.append(caption,input);
+          const el=document.createElement('label');input.setAttribute('aria-label',caption);el.append(caption,input);
           input.value=row[key];input.disabled=busy;
           input.oninput=()=>{row[key]=input.value.replace(/[\r\n\t]+/g,' ');dirty=true;buttons();};
           field.append(el);
