@@ -1826,7 +1826,7 @@
       </div>
       <div class="kpi-input-wrap">
         <label for="f_cobranded_card">聯名卡上線數</label>
-        <span class="daily-definition">當日累計實績（張）／每店目標 3 張 · 選填</span>
+        <span id="cardStoreDefinition" class="daily-definition">當日累計實績（張）／每店目標 3 張 · 必填</span>
         <input type="number" id="f_cobranded_card" min="0" step="1" inputmode="numeric" placeholder="未填" aria-describedby="cardStoreTarget">
         <small id="cardStoreTarget">門市目標固定 3 張；兩時段不相加。</small>
       </div>
@@ -4041,7 +4041,7 @@ function getSelectedStore() {
 function clearForm() {
   FIELDS.forEach(f => {
     const el = document.getElementById('f_' + f);
-    if (el) { el.value = ''; el.style.borderColor = ''; el.style.boxShadow = ''; }
+    if (el) { if (Number(currentSeg) !== 21 || !CARRY_FROM_16_FIELDS.includes(f)) el.value = ''; el.style.borderColor = ''; el.style.boxShadow = ''; }
   });
   renderManagementFocusInputs({});
   document.getElementById('filledSummary').classList.remove('show');
