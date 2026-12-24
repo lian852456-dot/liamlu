@@ -66,7 +66,7 @@
       const values=row.values;
       if(state.group==='sales')return metric('聯名卡上線數',`${fmt(values.cobranded_card)} / 3`,'張 · 每店固定目標；未提供不算 0')+M.core.map(([key,label,unit])=>metric(label,fmt(values[key]),unit+(row.status==='reported'&&values[key]===null?' · 欄位未取得':''))).join('');
       if(state.group==='insurance'){const p=M.pair(values,M.ratios.insurance_pct);return metric('保險分子',fmt(p.n),'搭售件數')+metric('保險分母',fmt(p.d),'適用件數')+metric('搭售率',pct(p.rate),p.notApplicable?'無適用案件':!p.valid?'配對欄位待確認':'分子 ÷ 分母')+M.management.slice(6).map(([key,label])=>metric(label,fmt(values[key]),'筆')).join('');}
-      if(state.group==='management'){const p=M.pair(values,M.ratios.mycharge_pct);return M.management.slice(0,3).map(([key,label])=>metric(label,fmt(values[key]),'筆')).join('')+metric('MyCharge',`${fmt(p.n)} / ${fmt(p.d)}`,'已點選／今日貼標')+metric('點選率',pct(p.rate),p.notApplicable?'無適用案件':row.managementMissing?'晚間管理待確認':state.seg===16&&!p.valid?'下午非必填':!p.valid?'配對欄位待確認':'分子 ÷ 分母')+M.management.slice(6).map(([key,label])=>metric(label,fmt(values[key]),'筆')).join('');}
+      if(state.group==='management'){const p=M.pair(values,M.ratios.mycharge_pct);return M.management.slice(0,3).map(([key,label])=>metric(label,fmt(values[key]),'筆')).join('')+metric('MyCharge',`${fmt(p.n)} / ${fmt(p.d)}`,'已點選／今日貼標')+metric('點選率',pct(p.rate),p.notApplicable?'無適用案件':row.managementMissing?'管理待確認':state.seg===16&&!p.valid&&state.date<'2026-12-24'?'下午非必填':!p.valid?'配對欄位待確認':'分子 ÷ 分母')+M.management.slice(6).map(([key,label])=>metric(label,fmt(values[key]),'筆')).join('');}
       return `<p class="sum-teaser">${row.status!=='reported'?'來源未確認，暫不判斷請益。':state.seg===16?'下午不顯示晚間零報結論。':row.record.zero_reason?'已填店點零報說明；展開查看原因、做法與明日計畫。':'本記錄無店點零報說明；個人明細仍依原授權來源。'}</p>`;
     }
     function card(row) {
@@ -92,7 +92,7 @@
       const focused=root.contains(document.activeElement)?document.activeElement.id:null;
       const rows=visibleRows();summary(rows);
       byId('sumStoreCount').textContent=state.status==='ready'?`顯示 ${rows.length} / ${stores.length} 店；摘要使用目前篩選的有效原始值`:'尚未取得可核對資料';
-      byId('sumGroupNote').textContent={sales:'固定比較 A999、A1399、好速、R999、R1399；其他 KPI 與加掛類可點店展開。',insurance:'全區率使用有效配對分子合計／分母合計，不平均店比率；0／0 為無適用案件。',management:state.seg===16?'OP 三值分開列示；MyCharge 為已點選／今日貼標。下午非必填，空值不補 0。':'OP 與 MyCharge 沿用晚間必填規則；已回報仍可能有缺漏，不視為完整。',consult:'先看店點原因、請益對象、做法、明日計畫；個人明細保持在原授權來源區。'}[state.group];
+      byId('sumGroupNote').textContent={sales:'固定比較 A999、A1399、好速、R999、R1399；其他 KPI 與加掛類可點店展開。',insurance:'全區率使用有效配對分子合計／分母合計，不平均店比率；0／0 為無適用案件。',management:state.date>='2026-12-24'?'兩時段所有手填管理項目均必填；晚間必填規則延續，未填不補 0。':state.seg===16?'OP 三值分開列示；MyCharge 為已點選／今日貼標。下午非必填，空值不補 0。':'OP 與 MyCharge 沿用晚間必填規則；已回報仍可能有缺漏，不視為完整。',consult:'先看店點原因、請益對象、做法、明日計畫；個人明細保持在原授權來源區。'}[state.group];
       byId('sumStores').innerHTML=state.status!=='ready'?empty(state.status):rows.length?rows.map(card).join(''):'<p class="sum-empty">此篩選沒有符合門市；未取得值不補 0。</p>';
       byId('sumFullTable').innerHTML=table(rows);
       root.querySelectorAll('[data-summary-group]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.summaryGroup===state.group)));
