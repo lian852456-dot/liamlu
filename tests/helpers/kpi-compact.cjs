@@ -32,6 +32,7 @@ async function start(page,{ttl=25*60*1000,battleView=false,failInitial=false,unk
   const {action}=request.postDataJSON();calls.push(action);
   if(action==='employee_login'){expiresAt=Date.now()+ttl+control.clockOffset-500;loginCount++;}
   if(action==='employee_dashboard_read'){
+   if(control.hold)await control.hold;
    if(control.delay)await new Promise(resolve=>setTimeout(resolve,400));
    if(control.fail)return route.fulfill({status:503,body:'synthetic unavailable'});
    if(control.denied)return route.fulfill({json:{status:'error',code:'B_AUTH_DENIED'}});
@@ -271,6 +272,43 @@ test('repeated view/lifecycle changes do not fetch or erase; failed manual updat
  f.control.fail=false;await update(page);await expect.poll(()=>f.calls.length).toBe(before+2);await expect(page.locator('[data-b-message]')).toContainText('上次讀取');
  f.control.denied=true;await update(page);await expect(page.locator('#dashboard-b-access')).toHaveAttribute('data-state','locked');
  await expect(page.locator('.compact-matrix')).toHaveCount(0);expect(f.errors).toEqual([]);
+});
+
+test('compact toolbar gives visible refresh feedback, preserves ranks on failure and repaints all ten on retry',async({page})=>{
+ const f=await start(page,{battleView:true,ttl:1800000}),before=f.calls.length;
+ const toolbar=page.locator('.compact-refresh'),ranks=page.locator('.compact-matrix tbody tr td:nth-child(2)');
+ await expect(toolbar).toHaveText('重新讀取');
+ await expect(ranks).toHaveText(['20',...names.map((_,i)=>String(40+i))]);
+ const prior=await ranks.allTextContents();
+ await page.locator('.compact-matrix').evaluate(node=>window.__manualMatrix=node);
+ f.control.fail=true;let release;f.control.hold=new Promise(resolve=>{release=resolve;});
+ await toolbar.click();
+ await expect(toolbar).toHaveText('讀取中…');await expect(toolbar).toBeDisabled();
+ await expect(toolbar).toHaveAttribute('aria-busy','true');
+ await toolbar.evaluate(node=>{node.click();node.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+ release();f.control.hold=null;
+ await expect(toolbar).toHaveText('讀取未完成・重試');
+ await expect(toolbar).toHaveAttribute('aria-busy','false');await expect(toolbar).toBeEnabled();
+ await expect(toolbar).toHaveAttribute('title',/仍顯示上次資料/);
+ await expect(ranks).toHaveText(prior);
+ expect(await page.evaluate(()=>window.__manualMatrix===document.querySelector('.compact-matrix'))).toBe(true);
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read']);
+ f.control.fail=false;f.snapshot.aggregate.company_rank=21;
+ f.snapshot.stores.forEach((store,i)=>store.company_rank=50+i);
+ await toolbar.click();
+ await expect(toolbar).toHaveText('已讀取・重新讀取');await expect(toolbar).toBeEnabled();
+ await expect(ranks).toHaveText(['21',...names.map((_,i)=>String(50+i))]);
+ await expect(toolbar).toHaveAttribute('aria-busy','false');
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read','employee_dashboard_read']);
+ // Switching away, returning and emitting page lifecycle events must not
+ // trigger another protected read or destroy the just-read matrix.
+ await page.locator('[data-b-module="conversion"]').click();
+ await expect(page.frameLocator('#panel-conversion iframe').locator('#feedbackLink')).toBeVisible();
+ await page.locator('[data-b-module="kpi"]').click();
+ await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+ await expect(ranks).toHaveText(['21',...names.map((_,i)=>String(50+i))]);
+ expect(f.calls.slice(before)).toEqual(['employee_dashboard_read','employee_dashboard_read']);
+ expect(f.errors).toEqual([]);
 });
 
 test('initial read failure stays empty and can retry without a new login',async({page})=>{
