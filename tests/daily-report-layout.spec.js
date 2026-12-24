@@ -85,6 +85,22 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
     expect(row.rank).toBe(24);expect(row.kpi).toBe(88.8);expect(JSON.parse(row.management_focus_json).op_online).toBeNull();
     expect(await page.evaluate(()=>window.__apiCalls.filter(p=>p.action==='write').length)).toBe(1);
   });
+  test('gift insurance fields save and read back independently in both periods',async({page})=>{
+    await choose(page);
+    await page.locator('#f_mgmt_cyber_insurance').fill('2');await page.locator('#f_mgmt_mobile_assurance').fill('0');
+    await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
+    await page.locator('#newSeg21').click();await expect(page.locator('.btn-save-main')).toBeEnabled();
+    await expect(page.locator('#f_mgmt_cyber_insurance')).toHaveValue('');
+    await complete(page);await page.locator('#f_mgmt_cyber_insurance').fill('4');await page.locator('#f_mgmt_mobile_assurance').fill('3');
+    await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
+    const entries=await page.evaluate(()=>window.__rows.map(r=>[r.seg,JSON.parse(r.management_focus_json)]));
+    expect(entries.find(([seg])=>seg===16)[1]).toMatchObject({cyber_insurance:2,mobile_assurance:0});
+    expect(entries.find(([seg])=>seg===21)[1]).toMatchObject({cyber_insurance:4,mobile_assurance:3});
+    await page.locator('#newSeg16').click();await expect(page.locator('.btn-save-main')).toBeEnabled();
+    await expect(page.locator('#f_mgmt_cyber_insurance')).toHaveValue('2');await expect(page.locator('#f_mgmt_mobile_assurance')).toHaveValue('0');
+    await page.evaluate(()=>copyReport());await expect(page.locator('#copyText')).toHaveValue(/資安險（贈險）  2 筆[\s\S]*安心保（贈險）  0 筆/);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
   test('first 16:00 rank/KPI inheritance, 0, missing and same-date/store isolation',async({page})=>{
     await seed(page,{date,store:'酒泉',seg:16,kpi:0,rank:0});await choose(page);await page.locator('#newSeg21').click();await expect(page.locator('.btn-save-main')).toBeEnabled();
     await expect(page.locator('#f_rank')).toHaveValue('0');await expect(page.locator('#f_kpi')).toHaveValue('0');
