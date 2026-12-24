@@ -132,3 +132,13 @@ test('save button stops missing data before the zero-case explanation modal', as
   assert.match(error.textContent,/A999/);
   assert.equal(focused,'f_aq999');
 });
+
+test('gift insurance counts are independently validated in both segments without changing historical or optional fields', () => {
+  const c=api();
+  for(const seg of [16,21]) {
+    const data=(cyber_insurance,mobile_assurance)=>({...valid,management_focus_json:JSON.stringify({...JSON.parse(valid.management_focus_json),cyber_insurance,mobile_assurance})});
+    assert.equal(c.closingReportIssues(data(0,3),seg,'2026-12-24').length,0);
+    assert.equal(c.closingReportIssues(data(null,null),seg,'2026-12-24').length,0);
+    for(const bad of [-1,1.5,'bad',true]) assert.ok(c.closingReportIssues(data(bad,bad),seg,'2026-12-24').some(i=>i.key==='mgmt_cyber_insurance'));
+  }
+});

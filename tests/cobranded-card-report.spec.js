@@ -98,3 +98,29 @@ test('supervisor summary uses only selected store segment; original personal acc
  await expect(page.locator('#panel-summary')).toContainText('個人明細未取得或權限失效');
  await expect(page.locator('#panel-summary')).not.toContainText('聯名卡上線數：20 張');expect(s.errors).toEqual([]);
 });
+
+for(const width of [390,1440]) test.describe('gift insurance '+width+'px',()=>{
+ test.use({viewport:{width,height:844}});
+ test('both periods save, reload and copy separate gift insurance counts',async({page},info)=>{
+  const s=await install(page);
+  for(const seg of [16,21]){
+   await selectStore(page,seg);
+   if(seg===21)await closing(page);
+   await page.locator('#f_mgmt_cyber_insurance').fill(seg===16?'2':'4');
+   await page.locator('#f_mgmt_mobile_assurance').fill(seg===16?'0':'3');
+   await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
+   expect(JSON.parse(s.api.readData(date,seg)[store].management_focus_json)).toMatchObject({cyber_insurance:seg===16?2:4,mobile_assurance:seg===16?0:3});
+  }
+  await page.reload();await page.locator('#fillDate').fill(date);
+  for(const seg of [16,21]){
+   await selectStore(page,seg);
+   await expect(page.locator('#f_mgmt_cyber_insurance')).toHaveValue(seg===16?'2':'4');
+   await expect(page.locator('#f_mgmt_mobile_assurance')).toHaveValue(seg===16?'0':'3');
+   await page.evaluate(()=>copyReport());await expect(page.locator('#copyText')).toHaveValue(seg===16?/安心保（贈險）  0 筆/:/安心保（贈險）  3 筆/);
+   await page.locator('#f_mgmt_cyber_insurance').scrollIntoViewIfNeeded();
+   await page.screenshot({path:info.outputPath('SYNTHETIC-gift-'+seg+'.png')});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  expect(s.errors).toEqual([]);
+ });
+});

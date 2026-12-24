@@ -70,6 +70,7 @@
     byId('dailyManagementNote').textContent = selectedSeg === 21
       ? 'OP 與 MyCharge 晚間必填；沒有數量請填 0。'
       : '下午可先略過；21:00 再填 OP 與 MyCharge，空白不會造成下午缺件。';
+    if (selectedDate >= '2026-12-24') byId('dailyManagementNote').textContent += ' 資安險與安心保請分別填寫當日累計贈險筆數；無上線填 0，未填保留空白。';
     panel.querySelectorAll('.seg-card').forEach(el => el.setAttribute('aria-pressed', String(Number(el.id.replace('newSeg','')) === selectedSeg)));
     panel.querySelectorAll('.store-card').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.store === selected)));
   }
