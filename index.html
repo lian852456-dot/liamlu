@@ -1550,7 +1550,7 @@
 <link rel="stylesheet" href="daily-report-layout.css?v=20261223-mobile-1">
 <link rel="stylesheet" href="daily-report-summary.css?v=20261004-summary-1">
 <script src="report-save-recovery.js?v=20261223-mobile-1"></script>
-<script src="daily-report-layout.js?v=20261224-gift-insurance" defer></script>
+<script src="daily-report-layout.js?v=20261224-required-v1" defer></script>
 <script src="insurance-interim-check.js?v=20261121-1" defer></script>
 <script src="GasBClient.js?v=20261121-preflight-1" defer></script>
 <script src="dashboard-b-shell.js?v=20261128-entry" defer></script>
@@ -1881,13 +1881,13 @@
         <span id="managementFocusMonthLabel" style="font-size:12px;color:var(--text-muted);font-weight:700;"></span>
         <div class="ks-line"></div>
       </div>
-      <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;padding:0 2px;">每月管理項目可調整；21:00 收官需填完整，0 與空白分開記錄。</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;padding:0 2px;">12/24 起兩時段所有手填管理項目皆須填寫，沒有上線請填 0。</div>
       <div id="managementFocusGrid" class="form-grid" aria-label="當月管理重點"></div>
     </div>
 
     <!-- 儲存 -->    <!-- 儲存 -->
     <div class="save-btn-wrap">
-      <p style="margin:0 0 12px;line-height:1.6;">21:00 收官請填齊 A999、A1399、好速、R999、R1399、保險分子／分母與當月管理重點；沒有成交請明確填 0。KPI 達成率與公司排名會自動沿用 16:00 回報，不需重填。</p>
+      <p style="margin:0 0 12px;line-height:1.6;">12/24 起 16:00、21:00 所有手動欄位須填齊；未開市請明確填 0。自動比率不用填，晚間 KPI 達成率及排名沿用 16:00。</p>
       <p id="closingReportError" role="alert" hidden style="margin:0 0 12px;color:#dc2626;font-weight:700;line-height:1.6;"></p>
       <button class="btn-save-main" onclick="saveData()">
         💾 送出回報
@@ -1966,7 +1966,7 @@
     <p class="sum-note" id="sumGroupNote"></p><div id="sumStores"></div>
   </section>
   <details class="sum-complete" id="sumComplete"><summary>完整欄位核對（含加掛類）</summary><p class="sum-note">保留原有 32 個數值欄位；只有此表可左右移動。請先聚焦表格區，再以方向鍵捲動。</p><div id="sumFullTable" class="sum-table-scroll" tabindex="0" role="region" aria-label="完整欄位核對表，可左右捲動"></div></details>
-  <aside class="sum-footnotes"><p>0 為明確回報零；— 為未取得／未填欄位。已回報只表示記錄存在，不代表完整。下午管理非必填，晚間仍必填。</p><p>保險與 MyCharge 只計有效配對分子／分母，0／0 不適用；公司排名不加總，KPI 店均值明示口徑。三創假日 18:30／22:20 沿用既有截止規則。</p><p>個人明細仍依原授權來源，不因更換版面新增權限。</p></aside>
+  <aside class="sum-footnotes"><p>0 為明確回報零；— 為未取得／未填欄位。已回報只表示記錄存在，不代表完整。12/24 起兩時段手填欄位皆為必填；未填不算 0。</p><p>保險與 MyCharge 只計有效配對分子／分母，0／0 不適用；公司排名不加總，KPI 店均值明示口徑。三創假日 18:30／22:20 沿用既有截止規則。</p><p>個人明細仍依原授權來源，不因更換版面新增權限。</p></aside>
   <div class="sum-live" id="sumAnnounce" role="status" aria-live="polite"></div>
 </div><!-- /panel-summary -->
 
@@ -2199,8 +2199,8 @@
 </div>
 
 
-<script src="daily-report-summary-model.js?v=20261224-gift-insurance"></script>
-<script src="daily-report-summary-controller.js?v=20261224-gift-insurance"></script>
+<script src="daily-report-summary-model.js?v=20261224-required-v1"></script>
+<script src="daily-report-summary-controller.js?v=20261224-required-v1"></script>
 <script src="daily-report-read-transport.js?v=20261008-pair-1"></script>
 <script src="readonly-dashboard-core.js?v=20261113-conversion-1"></script>
 <script src="kpi-battle-controller.js?v=20261217-personal-fields"></script>
@@ -2467,14 +2467,14 @@ async function saveToStorage(date, store, seg, data, retryOnly = false) {
   if (!responseValid) throw unconfirmedReportSave(new Error('每日回報寫入回應未通過正式讀回驗證'), false);
 
   // 台獎讀回成功不代表 LINE 使用的回報欄位也已存妥。
-  if (Number(seg) === 21) {
+  if (Number(seg) === 21 || strictStoreReport(date)) {
     try {
       // The legacy/core write route already returns its persisted row. Verify
       // that row instead of launching a second full-day read. Older/award-only
       // receipts still need a read, isolated from panel retries and mutations.
       const row = result.spreadsheetId === '10MqzAWOPc4UPE-g5ZZPNZG3tYAndKW-DApLuuhIpQWA' && result.sheetName === '回報資料' && result.readback;
       const coreKeys = ['date','store','seg','aq999','aq1399','haosu','rt999','rt1399','insurance_num','insurance_den','insurance_pct','management_focus_json'];
-      const complete = row && coreKeys.every(key => Object.prototype.hasOwnProperty.call(row, key));
+      const complete = row && [...coreKeys,...(strictStoreReport(date) ? FIELDS : [])].every(key => Object.prototype.hasOwnProperty.call(row, key));
       const verified = complete ? {status:'ok', data:{[store]:row}}
         : await privateDashboardPost({ action: 'read', date, seg }, {isolated:true});
       assertClosingReportReadback(verified, date, store, seg, data);
@@ -3046,7 +3046,46 @@ function closingReportNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+// 12/24 起所有門市手填數值必須明確回報；歷史日期沿用當時規則。
+function strictStoreReport(date) { return String(date || '') >= '2026-12-24'; }
+function strictStoreReportIssues(data, seg) {
+  const defs = [
+    ['aq999','A999'],['aq1399','A1399'],['haosu','好速'],['rt999','R999'],['rt1399','R1399'],
+    ['insurance_num','保險分子'],['insurance_den','保險分母'],['cobranded_card','聯名卡上線數'],
+    ['kpi','KPI 達成率'],['rank','公司 KPI 排名'],
+    ['early_renew','提前續約數'],['rt_close_num','RT 締結分子'],['rt_close_den','RT 締結分母'],
+    ['5g','5G 銷售數'],['aq_ttl','TTL AQ 上線點數'],['rt_pts','RT 上線點數'],['special_renew','特殊維繫用戶續約'],['premium_renew','高高特維用戶續約'],
+    ['acc','配件及其他營收'],['film','包膜與保貼'],['insurance','手機保險'],['myvideo','MyVideo & KKBOX'],
+    ['apple_google','Google服務及雜誌週刊開通數'],['hbo','HBO Max & Disney+'],['netflix','Netflix 多享組']
+  ];
+  const issues = [];
+  for (const [key,label] of defs) {
+    const n = closingReportNumber(data[key]);
+    if (n === null || n < 0 || key === 'cobranded_card' && reportCardNumber(data[key]) === null) {
+      issues.push({key,label:label + (Number(seg) === 21 && ['kpi','rank'].includes(key) ? '（請先完成同店16:00回報）' : n === null ? '（未填）' : '（數值不正確）')});
+    }
+  }
+  const mg = parseManagementFocus(data.management_focus_json);
+  for (const [key,label] of [['op_online','OP 上線'],['op_accum','OP 累積'],['op_target','OP 目標'],['mycharge_clicked','MyCharge 已點選'],['mycharge_tagged','MyCharge 今日貼標數'],['cyber_insurance','資安險'],['mobile_assurance','安心保']]) {
+    const n = closingReportNumber(mg[key]);
+    if (n === null || n < 0 || ['cyber_insurance','mobile_assurance'].includes(key) && reportCardNumber(mg[key]) === null) {
+      issues.push({key:'mgmt_' + key,label:label + (n === null ? '（未填）' : '（須為非負數；贈險為整數）')});
+    }
+  }
+  const validatePair = (nRaw,dRaw,pRaw,key,label) => {
+    const n = closingReportNumber(nRaw), d = closingReportNumber(dRaw), pct = closingReportNumber(pRaw);
+    if (n === null || d === null || n < 0 || d < 0) return;
+    if (n > d) issues.push({key,label:label+'分子不可大於分母'});
+    else if (d === 0 && pct !== null || d > 0 && pct !== Number((n / d * 100).toFixed(1))) issues.push({key,label:label+'比率不一致，請重新輸入分子／分母'});
+  };
+  validatePair(data.insurance_num,data.insurance_den,data.insurance_pct,'insurance_num','保險');
+  validatePair(data.rt_close_num,data.rt_close_den,data.rt_close_pct,'rt_close_num','RT 締結');
+  validatePair(mg.mycharge_clicked,mg.mycharge_tagged,mg.mycharge_pct,'mgmt_mycharge_clicked','MyCharge');
+  return issues;
+}
+
 function closingReportIssues(data, seg, date) {
+  if (strictStoreReport(date)) return strictStoreReportIssues(data, seg);
   const giftInsurance = parseManagementFocus(data.management_focus_json);
   const giftIssues = [['cyber_insurance','資安險'],['mobile_assurance','安心保']].filter(([key]) => {
     const raw = giftInsurance[key];
@@ -3101,7 +3140,7 @@ function validateClosingReportForm(data, seg, date) {
   }
   globalThis.DailyReportLayout?.showClosingIssues(issues);
   if (!issues.length) return true;
-  showToast('⚠️ 回報尚未送出，請補齊必填欄位');
+  showToast(strictStoreReport(date) ? '⚠️ 回報尚未送出：' + issues[0].label + (issues.length > 1 ? '，另有 ' + (issues.length - 1) + ' 項待修正' : '') : '⚠️ 回報尚未送出，請補齊必填欄位');
   document.getElementById('f_' + issues[0].key)?.focus();
   return false;
 }
@@ -3111,7 +3150,7 @@ function assertClosingReportReadback(response, date, store, seg, expected) {
   if (!row || String(row.date) !== String(date) || String(row.store) !== String(store) || Number(row.seg) !== Number(seg)) {
     throw new Error('回報讀回失敗，尚未確認完整儲存，請重試');
   }
-  const fields = ['aq999','aq1399','haosu','rt999','rt1399','insurance_num','insurance_den','insurance_pct','management_focus_json','cobranded_card'];
+  const fields = ['aq999','aq1399','haosu','rt999','rt1399','insurance_num','insurance_den','insurance_pct','management_focus_json','cobranded_card',...(strictStoreReport(date) ? ['kpi','rank','acc','film','insurance','myvideo','apple_google','hbo','netflix','5g','aq_ttl','rt_pts','special_renew','premium_renew','early_renew','rt_close_num','rt_close_den','rt_close_pct'] : [])];
   const mismatch = fields.filter(key => {
     if (key === 'management_focus_json') return String(row[key] || '') !== String(expected[key] || '');
     return closingReportNumber(row[key]) !== closingReportNumber(expected[key]);
@@ -3149,7 +3188,7 @@ async function saveData() {
   if (!store) { showToast('⚠️ 請先選擇門市！'); return; }
   if (!GAS_URL) { showToast('⚠️ 請先設定 Apps Script 網址'); openSettings(); return; }
   const date = document.getElementById('fillDate').value;
-  if (!validateReportCardInput('f_cobranded_card')) return;
+  if (!strictStoreReport(date) && !validateReportCardInput('f_cobranded_card')) return;
   const data = getFormData();
   if (!validateClosingReportForm(data, currentSeg, date)) return;
   data.savedAt = new Date().toLocaleTimeString('zh-TW');
@@ -4302,7 +4341,7 @@ async function saveData() {
   if (globalThis.DailyReportLayout?.canSubmit && !globalThis.DailyReportLayout.canSubmit(store, date, currentSeg)) {
     showToast('已保留輸入，完成讀取已保存回報後才能送出。'); return;
   }
-  if (!validateReportCardInput('f_cobranded_card')) return;
+  if (!strictStoreReport(date) && !validateReportCardInput('f_cobranded_card')) return;
   const data = getFormData();
   if (!validateClosingReportForm(data, currentSeg, date)) return;
   data.savedAt = new Date().toLocaleTimeString('zh-TW');
