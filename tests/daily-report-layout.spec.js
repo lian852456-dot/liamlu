@@ -85,7 +85,7 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
     expect(row.rank).toBe(24);expect(row.kpi).toBe(88.8);expect(JSON.parse(row.management_focus_json).op_online).toBeNull();
     expect(await page.evaluate(()=>window.__apiCalls.filter(p=>p.action==='write').length)).toBe(1);
   });
-  test('gift insurance fields save and read back independently in both periods',async({page})=>{
+  test('single controls: gift insurance fields save and read back independently in both periods',async({page})=>{
     await choose(page);
     await page.locator('#f_mgmt_cyber_insurance').fill('2');await page.locator('#f_mgmt_mobile_assurance').fill('0');
     await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
