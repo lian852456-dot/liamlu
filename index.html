@@ -1550,7 +1550,7 @@
 <link rel="stylesheet" href="daily-report-layout.css?v=20261223-mobile-1">
 <link rel="stylesheet" href="daily-report-summary.css?v=20261004-summary-1">
 <script src="report-save-recovery.js?v=20261223-mobile-1"></script>
-<script src="daily-report-layout.js?v=20261223-mobile-1" defer></script>
+<script src="daily-report-layout.js?v=20261224-gift-insurance" defer></script>
 <script src="insurance-interim-check.js?v=20261121-1" defer></script>
 <script src="GasBClient.js?v=20261121-preflight-1" defer></script>
 <script src="dashboard-b-shell.js?v=20261128-entry" defer></script>
@@ -2199,8 +2199,8 @@
 </div>
 
 
-<script src="daily-report-summary-model.js?v=20261216-cloud-record"></script>
-<script src="daily-report-summary-controller.js?v=20261216-cloud-record"></script>
+<script src="daily-report-summary-model.js?v=20261224-gift-insurance"></script>
+<script src="daily-report-summary-controller.js?v=20261224-gift-insurance"></script>
 <script src="daily-report-read-transport.js?v=20261008-pair-1"></script>
 <script src="readonly-dashboard-core.js?v=20261113-conversion-1"></script>
 <script src="kpi-battle-controller.js?v=20261217-personal-fields"></script>
@@ -2917,8 +2917,13 @@ const MANAGEMENT_FOCUS_BY_MONTH = Object.freeze({
 const MANAGEMENT_FOCUS_DEFAULT_MONTH = '2026-10';
 
 function managementFocusDefinitions(date) {
-  const month = String(date || document.getElementById('fillDate')?.value || today()).slice(0,7);
-  return MANAGEMENT_FOCUS_BY_MONTH[month] || MANAGEMENT_FOCUS_BY_MONTH[MANAGEMENT_FOCUS_DEFAULT_MONTH];
+  const day = String(date || document.getElementById('fillDate')?.value || today()).slice(0,10);
+  const month = day.slice(0,7);
+  const base = MANAGEMENT_FOCUS_BY_MONTH[month] || MANAGEMENT_FOCUS_BY_MONTH[MANAGEMENT_FOCUS_DEFAULT_MONTH];
+  return day >= '2026-12-24' ? [...base,
+    { key:'cyber_insurance', label:'資安險（贈險）', icon:'🛡️', unit:'筆' },
+    { key:'mobile_assurance', label:'安心保（贈險）', icon:'📱', unit:'筆' }
+  ] : base;
 }
 
 function parseManagementFocus(value) {
@@ -3042,15 +3047,20 @@ function closingReportNumber(value) {
 }
 
 function closingReportIssues(data, seg, date) {
-  if (Number(seg) !== 21) return [];
+  const giftInsurance = parseManagementFocus(data.management_focus_json);
+  const giftIssues = [['cyber_insurance','資安險'],['mobile_assurance','安心保']].filter(([key]) => {
+    const raw = giftInsurance[key];
+    return raw !== null && raw !== undefined && raw !== '' && reportCardNumber(raw) === null;
+  }).map(([key,label]) => ({ key:'mgmt_' + key, label:label + '須為非負整數' }));
+  if (Number(seg) !== 21) return giftIssues;
   const definitions = [
     ['aq999', 'A999'], ['aq1399', 'A1399'], ['haosu', '好速'], ['rt999', 'R999'], ['rt1399', 'R1399'],
     ['insurance_num', '保險分子'], ['insurance_den', '保險分母']
   ];
-  const issues = definitions.filter(([key]) => {
+  const issues = [...giftIssues, ...definitions.filter(([key]) => {
     const value = closingReportNumber(data[key]);
     return value === null || value < 0;
-  }).map(([key, label]) => ({ key, label }));
+  }).map(([key, label]) => ({ key, label }))];
   const numerator = closingReportNumber(data.insurance_num);
   const denominator = closingReportNumber(data.insurance_den);
   if (numerator !== null && denominator !== null && numerator > denominator) {
@@ -3617,7 +3627,9 @@ async function renderPlayback() {
     {key:'management.op_target', label:'OP目標', isRaw:true},
     {key:'management.mycharge_clicked', label:'MyCharge已點選', isRaw:true},
     {key:'management.mycharge_tagged', label:'今日貼標數', isRaw:true},
-    {key:'management.mycharge_pct', label:'MyCharge點選率%', th:0}
+    {key:'management.mycharge_pct', label:'MyCharge點選率%', th:0},
+    {key:'management.cyber_insurance', label:'資安險(筆)', isRaw:true},
+    {key:'management.mobile_assurance', label:'安心保(筆)', isRaw:true}
   ];
   renderSummaryTable('pbTable3', date, pbSeg, colsManagement);
   renderStorePersonalDetail(date, pbSeg, dayCache, 'pbStorePersonalSection');
@@ -4479,6 +4491,7 @@ function copyReport() {
     '🎯 管理重點',
     `OP 上線/累積/目標  ${mg('op_online')}/${mg('op_accum')}/${mg('op_target')}`,
     `⚡ MyCharge 已點選/今日貼標數  ${mg('mycharge_clicked')}/${mg('mycharge_tagged')}=${mg('mycharge_pct') === '—' ? '—' : mg('mycharge_pct') + '%'}`
+    ,...(date >= '2026-12-24' ? [`🛡️ 資安險（贈險）  ${mg('cyber_insurance')} 筆`, `📱 安心保（贈險）  ${mg('mobile_assurance')} 筆`] : [])
   ].join('\n');
   const preview = document.getElementById('copyPreview');
   const textArea = document.getElementById('copyText');
