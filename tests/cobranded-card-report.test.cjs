@@ -27,7 +27,8 @@ test('legacy absence stays unavailable; unrelated partial update preserves an ex
  assert.equal(Object.hasOwn(api.readPersonal(date,16)[store][name].data,'cobranded_card'),false);
  storeWrite(api,16,{cobranded_card:4});storeWrite(api,16,{aq999:3});
  assert.equal(api.readData(date,16)[store].cobranded_card,4);
- const rows=M.project({status:'ok',data:{[store]:{date,seg:16,store,aq999:2}}},date,16,[store]);
+ const historical='2026-12-23';
+ const rows=M.project({status:'ok',data:{[store]:{date:historical,seg:16,store,aq999:2}}},historical,16,[store]);
  assert.equal(rows[0].values.cobranded_card,null);
  assert.equal(rows[0].missingFields.includes('cobranded_card'),false);
 });

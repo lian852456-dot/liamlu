@@ -46,12 +46,14 @@
       const record = response.data[name];
       if (!matches(record,date,seg,name)) return {name,status:'unknown',record:null,values:{}};
       const normalized = values(record);
-      const required = [...core.map(([key])=>key),'insurance_num','insurance_den',...(seg === 21 ? management.slice(0,5).map(([key])=>key) : [])];
-      return {name,status:'reported',record,values:normalized,missingFields:required.filter(key=>normalized[key] === null),managementMissing:seg === 21 && management.slice(0,5).some(([key])=>normalized[key] === null)};
+      const strict = date >= '2026-12-24';
+      const required = strict ? fields.filter(([key])=>!ratios[key]).map(([key])=>key) : [...core.map(([key])=>key),'insurance_num','insurance_den',...(seg === 21 ? management.slice(0,5).map(([key])=>key) : [])];
+      const mgRequired = strict ? management.filter(([key])=>!ratios[key]) : seg === 21 ? management.slice(0,5) : [];
+      return {name,status:'reported',record,values:normalized,missingFields:required.filter(key=>normalized[key] === null),managementMissing:mgRequired.some(([key])=>normalized[key] === null)};
     });
   }
   function attention(row) {
-    return row.status !== 'reported' || row.missingFields.length > 0 || !pair(row.values,ratios.insurance_pct).valid || Number(row.record.seg) === 21 && !pair(row.values,ratios.mycharge_pct).valid;
+    return row.status !== 'reported' || row.missingFields.length > 0 || !pair(row.values,ratios.insurance_pct).valid || (Number(row.record.seg) === 21 || row.record.date >= '2026-12-24') && !pair(row.values,ratios.mycharge_pct).valid || row.record.date >= '2026-12-24' && !pair(row.values,ratios.rt_close_pct).valid;
   }
   function select(rows, store, status) {
     return rows.filter(row => (store === 'all' || row.name === store) && (status === 'all' || status === 'reported' && row.status === 'reported' || status === 'attention' && attention(row)));

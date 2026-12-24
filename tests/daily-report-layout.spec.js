@@ -2,7 +2,7 @@ const {test, expect} = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4198/';
-const date = '2099-10-02';
+const date = '2026-12-22';
 const closingKeys = ['aq999','aq1399','haosu','rt999','rt1399','insurance_num','insurance_den'];
 const management = ['op_online','op_accum','op_target','mycharge_clicked','mycharge_tagged'];
 
@@ -92,7 +92,7 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
     await expect(page.locator('#dailyCarryNote')).toContainText('首次回報');
     await choose(page,'通化');await expect(page.locator('#f_rank')).toHaveValue('');await expect(page.locator('#dailyCarryNote')).toContainText('尚缺');
     await choose(page,'酒泉');await expect(page.locator('#f_rank')).toHaveValue('0');
-    await page.locator('#fillDate').fill('2099-10-03');await expect(page.locator('.btn-save-main')).toBeEnabled();
+    await page.locator('#fillDate').fill('2026-12-23');await expect(page.locator('.btn-save-main')).toBeEnabled();
     await expect(page.locator('#f_rank')).toHaveValue('');await expect(page.locator('#f_kpi')).toHaveValue('');
   });
   test('delayed responses do not cross a segment change; pending save is disabled',async({page})=>{
@@ -135,7 +135,7 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
       window.fetch=(url,options={})=>{const payload=JSON.parse(options.body||'{}');if(payload.action!=='read')return window.__restoreFetch(url,options);window.__apiCalls.push(payload);return new Promise(resolve=>window.__held.push({payload,resolve:data=>resolve(new Response(JSON.stringify({status:'ok',data})))}));};
       const selectDate=d=>{document.getElementById('fillDate').value=d;document.getElementById('fillDate').dispatchEvent(new Event('change'));};
       if(flow==='store'){selectStore('酒泉');selectStore('通化');selectStore('酒泉');}
-      if(flow==='date'){selectDate(date);selectDate('2099-10-03');selectDate(date);}
+      if(flow==='date'){selectDate(date);selectDate('2026-12-23');selectDate(date);}
       if(flow==='segment'){selectStore('酒泉');setSeg(21);setSeg(16);}
     },{date,flow});
     await expect(page.locator('.btn-save-main')).toBeDisabled();
@@ -152,7 +152,7 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
     await page.locator('#f_rank').fill('33');await page.locator('#f_aq999').fill('5');await page.locator('#f_mgmt_op_online').fill('7');
     await page.locator('#newSeg21').click();await expect(page.locator('.btn-save-main')).toBeEnabled();await expect(page.locator('#f_rank')).toHaveValue('24');await expect(page.locator('#f_aq999')).toHaveValue('');
     await page.locator('#newSeg16').click();await expect(page.locator('.btn-save-main')).toBeEnabled();await expect(page.locator('#f_rank')).toHaveValue('33');await expect(page.locator('#f_mgmt_op_online')).toHaveValue('7');
-    await page.locator('#fillDate').fill('2099-10-03');await expect(page.locator('.btn-save-main')).toBeEnabled();await expect(page.locator('#f_aq999')).toHaveValue('');
+    await page.locator('#fillDate').fill('2026-12-23');await expect(page.locator('.btn-save-main')).toBeEnabled();await expect(page.locator('#f_aq999')).toHaveValue('');
     await page.locator('#fillDate').fill(date);await expect(page.locator('.btn-save-main')).toBeEnabled();await expect(page.locator('#f_aq999')).toHaveValue('5');await expect(page.locator('#f_mgmt_op_online')).toHaveValue('7');
     await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');await expect(page.locator('#dailyDraftNote')).toBeHidden();
     await page.locator('#f_aq999').fill('9');await page.evaluate(()=>clearForm());await expect(page.locator('#dailyDraftNote')).toBeHidden();
@@ -160,12 +160,12 @@ for(const width of [390,1440]) test.describe(width+'px',()=>{
   for(const flow of ['store','date','segment']) test('late save cannot clear another '+flow+' draft or replace its summary',async({page})=>{
     await seed(page,{date,store:'酒泉',seg:16,rank:24,kpi:88,aq999:2});
     await seed(page,{date,store:'通化',seg:16,rank:26,kpi:133,aq999:2});
-    await seed(page,{date:'2099-10-03',store:'酒泉',seg:16,rank:26,kpi:133,aq999:2});
+    await seed(page,{date:'2026-12-23',store:'酒泉',seg:16,rank:26,kpi:133,aq999:2});
     await seed(page,{date,store:'酒泉',seg:21,rank:26,kpi:133,aq999:2});
     await choose(page);await holdWrites(page);await page.locator('#f_aq999').fill('9');await submitHeld(page,1);
     const context=async other=>{
       if(flow==='store')await choose(page,other?'通化':'酒泉');
-      if(flow==='date')await page.locator('#fillDate').fill(other?'2099-10-03':date);
+      if(flow==='date')await page.locator('#fillDate').fill(other?'2026-12-23':date);
       if(flow==='segment')await page.locator(other?'#newSeg21':'#newSeg16').click();
       await expect(page.locator('.btn-save-main')).toBeEnabled();
     };

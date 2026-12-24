@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const M=require('../daily-report-summary-model.js');
-const date='2099-10-02',stores=['通化','酒泉','台北三創'];
+const date='2026-12-22',stores=['通化','酒泉','台北三創'];
 const row=(store,values={})=>({date,seg:16,store,...values});
 const project=data=>M.project({status:'ok',data},date,16,stores);
 test('strict numeric values preserve zero, reject null/blank/booleans/partial numbers/nonfinite/negative',()=>{
@@ -14,7 +14,7 @@ test('35 fields including optional card count and gift insurance survive project
  assert.equal(data.values.aq999,0);assert.equal(data.values.insurance_pct,50);assert.equal(data.values.mycharge_pct,25);assert.equal(data.values.op_online,0);assert.equal(data.status,'reported');assert.ok(data.missingFields.length);
 });
 test('only matching date/segment/store raw records are eligible; source mismatch fails closed',()=>{
- const records=project({通化:row('通化',{aq999:3}),酒泉:row('酒泉',{date:'2099-10-01',aq999:999}),台北三創:row('通化',{aq999:999})});
+ const records=project({通化:row('通化',{aq999:3}),酒泉:row('酒泉',{date:'2026-12-21',aq999:999}),台北三創:row('通化',{aq999:999})});
  assert.deepEqual(records.map(r=>r.status),['reported','unknown','unknown']);assert.deepEqual(M.sum(records,'aq999'),{value:3,coverage:1,total:3});
  for(const data of [null,undefined,[],true])assert.throws(()=>M.project({status:'ok',data},date,16,stores));
  assert.throws(()=>M.project({status:'ok',data:{},summary:{date,segment:21}},date,16,stores));
@@ -56,7 +56,7 @@ test('invalid evening MyCharge pair is visible as attention even with all raw fi
 });
 test('mismatched local personal record cannot hide a valid current cloud record',()=>{
  const good={date,seg:16,store:'通化',name:'合成人員'};
- const cloud={status:'ok',data:{通化:{合成人員:good}}},local={通化:{合成人員:{...good,date:'2099-10-01'}}};
+ const cloud={status:'ok',data:{通化:{合成人員:good}}},local={通化:{合成人員:{...good,date:'2026-12-21'}}};
  assert.deepEqual(M.personal(cloud,date,16,stores,local).通化,[{name:'合成人員',record:good}]);
 });
 
@@ -72,5 +72,15 @@ test('gift insurance totals count only valid same-segment counts and preserve ze
   const result=M.project({status:'ok',data},date,seg,stores);
   assert.deepEqual(M.sum(result,'cyber_insurance'),{value:2,coverage:2,total:3});
   assert.deepEqual(M.sum(result,'mobile_assurance'),{value:3,coverage:1,total:3});
+ }
+});
+
+test('12/24 onward both segments flag blanks in all manual values and keep 0 valid',()=>{
+ const modern='2026-12-24';
+ for(const seg of [16,21]){
+  const r={date:modern,seg,store:'通化',aq999:0,management_focus_json:'{"cyber_insurance":0,"mobile_assurance":0}'};
+  const result=M.project({status:'ok',data:{通化:r}},modern,seg,stores)[0];
+  assert.ok(result.missingFields.includes('acc'));assert.ok(result.missingFields.includes('op_online'));
+  assert.ok(!result.missingFields.includes('cyber_insurance'));assert.ok(!result.missingFields.includes('aq999'));assert.ok(result.managementMissing);
  }
 });

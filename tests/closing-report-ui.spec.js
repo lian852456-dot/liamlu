@@ -17,15 +17,15 @@ test.beforeEach(async ({ page }) => {
       if (payload.action === 'report_save_status') return {status:'ok',schema:'report-save-v1',revision:ReportSaveRecovery.revision(window.__closingSaved)};
       if (payload.action === 'write') {
         window.__closingSaved = { ...payload.data, date:payload.date, store:payload.store, seg:payload.seg,
-          _report_commit_id:payload.mutation.id,_report_committed_at:'2099-10-02T07:00:00Z' };
+          _report_commit_id:payload.mutation.id,_report_committed_at:'2026-12-22T07:00:00Z' };
         window.__closingSaved._report_revision=ReportSaveRecovery.revision(window.__closingSaved);
         return { status:'ok',schema:'report-save-v1',commitId:payload.mutation.id,committedAt:window.__closingSaved._report_committed_at,rowWritten:true,spreadsheetId:'synthetic',sheetName:'回報資料',
           date:payload.date,store:payload.store,seg:payload.seg,readbackMatches:true,readback:window.__closingSaved };
       }
       return {status:'ok',data:window.__closingSaved ? {'酒泉':window.__closingSaved} : {}};
     };
-    document.getElementById('fillDate').value = '2099-10-02';
-    _cache[cacheKey('2099-10-02',21)] = {};
+    document.getElementById('fillDate').value = '2026-12-22';
+    _cache[cacheKey('2026-12-22',21)] = {};
     currentSeg = 21;
     document.querySelector('.tab-btn.report-tab').click();
     selectStore('酒泉');
@@ -65,7 +65,7 @@ test('complete data verifies the closing fields before displaying saved', async 
 
 test('21:00 KPI and rank are inherited from 16:00 and locked', async ({page}) => {
   await page.evaluate(async () => {
-    const date='2099-10-02';
+    const date='2026-12-22';
     _cache[cacheKey(date,16)]={酒泉:{date,store:'酒泉',seg:16,kpi:88.8,rank:123}};
     _cache[cacheKey(date,21)]={};
     currentSeg=21;
