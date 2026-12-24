@@ -1,9 +1,9 @@
 const {test,expect}=require('@playwright/test');
 const {setup}=require('./fixtures/report-save-gas.cjs');
 const base=process.env.TEST_BASE_URL||'http://127.0.0.1:8877/';
-const date='2099-10-02',store='台北三創',name='合成同仁';
+const date='2026-12-22',store='台北三創',name='合成同仁';
 test.use({viewport:{width:390,height:844}});
-async function install(page){
+async function install(page,reportDate=date){
  const {api}=setup(),calls=[],errors=[];const control={denyPeople:false};
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
@@ -21,7 +21,7 @@ async function install(page){
   await route.fulfill({json:result});
  });
  await page.goto(base+'index.html');
- await page.locator('#fillDate').fill(date);
+ await page.locator('#fillDate').fill(reportDate);
  return {api,calls,errors,control};
 }
 async function selectStore(page,seg){
@@ -99,26 +99,35 @@ test('supervisor summary uses only selected store segment; original personal acc
  await expect(page.locator('#panel-summary')).not.toContainText('聯名卡上線數：20 張');expect(s.errors).toEqual([]);
 });
 
-for(const width of [390,1440]) test.describe('gift insurance '+width+'px',()=>{
+for(const width of [390,1440]) test.describe('all required fields '+width+'px',()=>{
  test.use({viewport:{width,height:844}});
- test('both periods save, reload and copy separate gift insurance counts',async({page},info)=>{
-  const s=await install(page);
+ test('both periods block blanks, accept explicit zeros, save and reload all manual counts',async({page},info)=>{
+  const reportDate='2026-12-24', s=await install(page,reportDate);
   for(const seg of [16,21]){
    await selectStore(page,seg);
-   if(seg===21)await closing(page);
+   const before=s.calls.filter(p=>p.action==='write').length;
+   await page.locator('.btn-save-main').click();
+   await expect(page.locator('#closingReportError')).toContainText('未填');
+   await expect(page.locator('#closingReportError')).toContainText('資安險');
+   expect(s.calls.filter(p=>p.action==='write')).toHaveLength(before);
+   if(seg===16){await page.locator('#f_kpi').fill('80');await page.locator('#f_rank').fill('10');}
+   await closing(page);
+   if(!await page.locator('#f_acc').isVisible())await page.locator('.daily-other summary').click();
+   for(const key of ['early_renew','rt_close_num','rt_close_den','5g','aq_ttl','rt_pts','special_renew','premium_renew','acc','film','insurance','myvideo','apple_google','hbo','netflix','cobranded_card'])await page.locator('#f_'+key).fill('0');
    await page.locator('#f_mgmt_cyber_insurance').fill(seg===16?'2':'4');
    await page.locator('#f_mgmt_mobile_assurance').fill(seg===16?'0':'3');
    await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
-   expect(JSON.parse(s.api.readData(date,seg)[store].management_focus_json)).toMatchObject({cyber_insurance:seg===16?2:4,mobile_assurance:seg===16?0:3});
+   expect(JSON.parse(s.api.readData(reportDate,seg)[store].management_focus_json)).toMatchObject({cyber_insurance:seg===16?2:4,mobile_assurance:seg===16?0:3});
+   expect(s.api.readData(reportDate,seg)[store].acc).toBe(0);
   }
-  await page.reload();await page.locator('#fillDate').fill(date);
+  await page.reload();await page.locator('#fillDate').fill(reportDate);
   for(const seg of [16,21]){
    await selectStore(page,seg);
    await expect(page.locator('#f_mgmt_cyber_insurance')).toHaveValue(seg===16?'2':'4');
    await expect(page.locator('#f_mgmt_mobile_assurance')).toHaveValue(seg===16?'0':'3');
    await page.evaluate(()=>copyReport());await expect(page.locator('#copyText')).toHaveValue(seg===16?/安心保（贈險）  0 筆/:/安心保（贈險）  3 筆/);
    await page.locator('#f_mgmt_cyber_insurance').scrollIntoViewIfNeeded();
-   await page.screenshot({path:info.outputPath('SYNTHETIC-gift-'+seg+'.png')});
+   await page.screenshot({path:info.outputPath('SYNTHETIC-required-'+seg+'.png')});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   expect(s.errors).toEqual([]);
