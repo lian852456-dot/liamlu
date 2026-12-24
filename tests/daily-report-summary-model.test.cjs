@@ -8,8 +8,8 @@ test('strict numeric values preserve zero, reject null/blank/booleans/partial nu
  for(const x of [null,undefined,'',' ',true,false,{},[],NaN,Infinity,'2x','0x10','Infinity',-1])assert.equal(M.number(x),null,String(x));
  for(const [input,n] of [[0,0],['0',0],[' 2.5 ',2.5],['1e2',100]])assert.equal(M.number(input),n);
 });
-test('33 fields including optional card count survive projection, management JSON and calculated ratios use raw pairs',()=>{
- assert.equal(M.fields.length,33);assert.equal(new Set(M.fields.map(([key])=>key)).size,33);
+test('35 fields including optional card count and gift insurance survive projection, management JSON and calculated ratios use raw pairs',()=>{
+ assert.equal(M.fields.length,35);assert.equal(new Set(M.fields.map(([key])=>key)).size,35);
  const data=project({通化:row('通化',{aq999:'0',insurance_num:'1',insurance_den:'2',insurance_pct:99,management_focus_json:'{"op_online":"0","mycharge_clicked":1,"mycharge_tagged":4,"mycharge_pct":90}'})})[0];
  assert.equal(data.values.aq999,0);assert.equal(data.values.insurance_pct,50);assert.equal(data.values.mycharge_pct,25);assert.equal(data.values.op_online,0);assert.equal(data.status,'reported');assert.ok(data.missingFields.length);
 });
@@ -60,8 +60,17 @@ test('mismatched local personal record cannot hide a valid current cloud record'
  assert.deepEqual(M.personal(cloud,date,16,stores,local).通化,[{name:'合成人員',record:good}]);
 });
 
-test('management JSON cannot override main/addon raw values; only its six defined keys are projected',()=>{
+test('management JSON cannot override main/addon raw values; only its defined keys are projected',()=>{
  const record=row('通化',{aq999:7,insurance_num:1,insurance_den:2,acc:100,op_online:999,management_focus_json:JSON.stringify({op_online:3,aq999:9000,insurance_num:9,insurance_den:9,acc:9999})});
  const projected=project({通化:record});assert.equal(projected[0].values.aq999,7);assert.equal(projected[0].values.insurance_num,1);assert.equal(projected[0].values.acc,100);assert.equal(projected[0].values.op_online,3);assert.equal(M.sum(projected,'aq999').value,7);assert.equal(M.ratio(projected,'insurance_pct').rate,50);
  assert.equal(project({通化:row('通化',{op_online:999,management_focus_json:'invalid'})})[0].values.op_online,null);
+});
+
+test('gift insurance totals count only valid same-segment counts and preserve zero versus blank',()=>{
+ for(const seg of [16,21]){
+  const data={通化:{...row('通化'),seg,management_focus_json:'{"cyber_insurance":0,"mobile_assurance":3}'},酒泉:{...row('酒泉'),seg,management_focus_json:'{"cyber_insurance":2,"mobile_assurance":null}'},台北三創:{...row('台北三創'),seg,management_focus_json:'{"cyber_insurance":1.5,"mobile_assurance":-1}'}};
+  const result=M.project({status:'ok',data},date,seg,stores);
+  assert.deepEqual(M.sum(result,'cyber_insurance'),{value:2,coverage:2,total:3});
+  assert.deepEqual(M.sum(result,'mobile_assurance'),{value:3,coverage:1,total:3});
+ }
 });
