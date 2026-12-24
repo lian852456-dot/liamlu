@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');
 const {setup}=require('./fixtures/report-save-gas.cjs');
 const base=process.env.TEST_BASE_URL||'http://127.0.0.1:8891/';
-const date='2099-10-02',store='酒泉';
+const date='2026-12-22',store='酒泉';
 async function install(page) {
   const {api}=setup();const state={calls:[],lost:false,offline:false,hold:false,held:[],errors:[],readFail:false};
   page.on('pageerror',e=>state.errors.push(e.message));
@@ -53,7 +53,7 @@ test('lost reply survives reload and confirmation never sends another write',asy
 });
 test('duplicate clicks and later edits cannot be cleared by an earlier completion',async({page})=>{
  const s=await install(page);await select(page);await page.locator('#f_aq999').fill('3');s.hold=true;
- await page.evaluate(()=>{_doSave('酒泉','2099-10-02',getFormData());_doSave('酒泉','2099-10-02',getFormData());});await expect.poll(()=>s.held.length).toBe(1);
+ await page.evaluate(()=>{_doSave('酒泉','2026-12-22',getFormData());_doSave('酒泉','2026-12-22',getFormData());});await expect.poll(()=>s.held.length).toBe(1);
  await page.locator('#f_aq999').fill('9');await s.held[0]();await expect(page.locator('#reportSaveStatus')).toContainText('已確認儲存至雲端');await expect(page.locator('#f_aq999')).toHaveValue('9');await expect(page.locator('#dailyDraftNote')).toBeVisible();expect(writes(s)).toHaveLength(1);expect(s.errors).toEqual([]);
 });
 test('a second intentional save uses the committed revision, and a stale draft requires review',async({page})=>{
@@ -67,7 +67,7 @@ test('the reported read-success screen never claims that a new edit has been sub
  await page.setViewportSize({width:390,height:844});const s=await install(page);
  s.api.reportWritePayload_({action:'write',date,store:'六張犁',seg:16,data:{kpi:100,rank:1}});
  await page.locator('.store-card[data-store="六張犁"]').click();await expect(page.locator('.btn-save-main')).toBeEnabled();await page.locator('#f_kpi').fill('100');
- await page.evaluate(()=>{reportConnectionDisplay={status:'ready',endpoint:GAS_URL,date:'2099-10-02',seg:16,readAt:'21:32'};updateConnectionBadge();});
+ await page.evaluate(()=>{reportConnectionDisplay={status:'ready',endpoint:GAS_URL,date:'2026-12-22',seg:16,readAt:'21:32'};updateConnectionBadge();});
  await expect(page.locator('#connBadge')).toHaveText('🟢 已讀取雲端資料');await expect(page.locator('#filledSummary')).toContainText('本次修改請另確認儲存');await expect(page.locator('#reportSaveStatus')).toContainText('尚未送出');
  expect(writes(s)).toHaveLength(0);expect(s.errors).toEqual([]);await page.screenshot({path:info.outputPath('read-is-separate-from-submit-390.png'),fullPage:false});
 });
