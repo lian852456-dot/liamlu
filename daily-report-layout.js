@@ -70,6 +70,7 @@
     byId('dailyManagementNote').textContent = selectedSeg === 21
       ? 'OP 與 MyCharge 晚間必填；沒有數量請填 0。'
       : '下午可先略過；21:00 再填 OP 與 MyCharge，空白不會造成下午缺件。';
+    byId('cardStoreDefinition').textContent = '當日累計實績（張）／每店目標 3 張 · ' + (selectedDate >= '2026-12-24' ? '必填' : '選填');
     if (selectedDate >= '2026-12-24') {
       byId('dailyCoreTag').textContent = '所有手填欄位必填';
       byId('dailyManagementNote').textContent = '兩時段管理重點（含資安險、安心保）皆必填。未開市填 0，自動比率不用填。';
