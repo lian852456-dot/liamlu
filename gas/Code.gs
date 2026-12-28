@@ -2834,26 +2834,41 @@ function readPersonal(date, seg, sourceSheet) {
 function writeData(date, store, seg, data) {
   const sh = getSheet();
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-  const allData = sh.getDataRange().getValues();
-
-  // 找現有列（同 date+store+seg）
+  // Find the canonical last matching row from the three key columns. Reading
+  // every historical sales field twice (business write + commit evidence)
+  // needlessly prolongs the shared script lock, especially at 16/21 peak.
+  const keyIndices = ['date','store','seg'].map(h => headers.indexOf(h));
+  if (keyIndices.some(i => i < 0)) throw new Error('回報資料缺少 date/store/seg 欄位');
+  const lastRow = sh.getLastRow();
   let rowIdx = -1;
-  for (let i = 1; i < allData.length; i++) {
-    const r = allData[i];
-    const rDate  = r[headers.indexOf('date')];
-    const rStore = r[headers.indexOf('store')];
-    const rSeg   = r[headers.indexOf('seg')];
-    if (toDateStr(rDate) === String(date) && String(rStore) === String(store) && Number(rSeg) === Number(seg)) {
-      rowIdx = i + 1; // 1-based
+  if (lastRow > 1) {
+    const min = Math.min.apply(null, keyIndices), max = Math.max.apply(null, keyIndices);
+    // Typical keys are A:C. A reordered header must still avoid a wide read.
+    const narrow = max - min < 8;
+    const values = narrow ? sh.getRange(2, min + 1, lastRow - 1, max - min + 1).getValues() :
+      keyIndices.map(i => sh.getRange(2, i + 1, lastRow - 1, 1).getValues());
+    const keyAt = (i, column) => narrow ? values[i][keyIndices[column] - min] : values[column][i][0];
+    const dates = new Map();
+    const dateKey = value => {
+      if (!(value instanceof Date)) return toDateStr(value);
+      const timestamp = value.getTime();
+      if (!dates.has(timestamp)) dates.set(timestamp, toDateStr(value));
+      return dates.get(timestamp);
+    };
+    for (let i = lastRow - 2; i >= 0; i--) {
+      if (String(keyAt(i, 1)) !== String(store) || Number(keyAt(i, 2)) !== Number(seg)) continue;
+      if (dateKey(keyAt(i, 0)) !== String(date)) continue;
+      rowIdx = i + 2;
+      break;
     }
   }
-
-  // 組成要寫入的列
+  const existing = rowIdx > 0 ? sh.getRange(rowIdx, 1, 1, headers.length).getValues()[0] : null;
+  // Preserve the same partial-update, duplicate-row and date semantics.
   const row = headers.map(h => {
     if (h === 'date')  return date;
     if (h === 'store') return store;
     if (h === 'seg')   return seg;
-    return data[h] != null ? data[h] : (rowIdx > 0 ? allData[rowIdx-1][headers.indexOf(h)] : '');
+    return data[h] != null ? data[h] : (existing ? existing[headers.indexOf(h)] : '');
   });
 
   if (rowIdx > 0) {
