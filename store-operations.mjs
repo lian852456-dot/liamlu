@@ -46,7 +46,7 @@ function blocked(error) {
   $('gate').hidden = false;
   $('login').querySelector('button').disabled = false;
   for (const id of ['scores', 'reviews', ...Object.keys(KINDS).map(key => key + '-table')]) $(id).replaceChildren();
-  for (const id of ['workspace-message', 'score-source', 'reviews-meta', 'audit-meta', 'gs-meta', 'documents-meta', 'documents-upload-message', 'other-upload-message', 'document-progress-message']) status(id, '');
+  for (const id of ['workspace-message', 'score-source', 'score-version-status', 'reviews-meta', 'audit-meta', 'gs-meta', 'documents-meta', 'documents-upload-message', 'other-upload-message', 'document-progress-message']) status(id, '');
   $('passcode').value = '';
   for (const id of ['upload-documents', 'upload-other']) $(id).reset();
   status('auth-message', error?.message || '請重新完成督導驗證。');
@@ -160,6 +160,7 @@ function draw() {
   const editable = Boolean(saved?.canTrackDocuments && saved.reports.documents);
   $('document-progress-controls').hidden = !editable;
   status('score-source', model.scoreNote);
+  status('score-version-status',scoreMonths?'最近月份保存狀態：'+window.DepartmentScoreVersion.recentSourceVersions(scoreMonths,month.max).map(v=>v.monthKey+' '+v.label).join(' ｜ ')+'。未上傳不計0分。':'');
   addTable($('scores'), scoreFields(model.keys), model.scores, { numeric: [1,2,3,4,5,6,7,8] });
   for (const [kind, data] of Object.entries(model.details)) {
     status(kind + '-meta', data.meta);
