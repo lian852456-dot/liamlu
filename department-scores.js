@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const C=window.DepartmentScoresCore, $=id=>document.getElementById(id);
+  const V=window.DepartmentScoreVersion, C=window.DepartmentScoresCore, $=id=>document.getElementById(id);
   if (!$('scoreFile')) return;
   const URL='https://script.google.com/macros/s/AKfycbxqBtW2yQw_u4qqJ9Knz6CK34hAiunaa6lIQu4pMa8Ff2voJZCWKEh8MXTJ6qAoGTax/exec';
   const KEY='bei12b_patrol_session_token_v2';
@@ -36,7 +36,7 @@
     snapshot=null;pending=null;restore=null;loaded=false;
     setBusy(false);
     $('scoreDashboard').hidden=true;$('scorePreview').hidden=true;$('scoreRestorePreview').hidden=true;
-    for(const id of ['scorePerfectBody','scoreSummary','scoreRegions','scoreTrend','scoreTrendScope','scoreRegionRanking','scoreBody','scoreDetail','scoreHistory','scoreDiff','scoreRestoreDiff','scoreRestoreMeta','scorePreviewMeta','scoreMonthChoices','scoreErrors','scoreSourceMeta','scorePeriodStatus','scoreHead','scoreWarnings','scoreUpdateMessage'])$(id).replaceChildren();$('scoreFile').value='';
+    for(const id of ['scorePerfectBody','scoreSummary','scoreRegions','scoreTrend','scoreTrendScope','scoreRegionRanking','scoreBody','scoreDetail','scoreHistory','scoreDiff','scoreRestoreDiff','scoreRestoreMeta','scorePreviewMeta','scoreMonthChoices','scoreErrors','scoreSourceMeta','scorePeriodStatus','scoreHead','scoreWarnings','scoreUpdateMessage','scoreUploadVersions'])$(id).replaceChildren();$('scoreFile').value='';$('scorePassword').value='';
   }
   function lock(message) {
     clearPrivateData();verifiedToken='';locked=true;
@@ -114,7 +114,7 @@
   function selectedMonths(){return snapshot?C.periodMonths(snapshot.months.map(s=>s.month),$('scorePeriod').value):[];}
   function initializeFilters(){
     const months=snapshot.months.map(s=>s.month),old=$('scorePeriod').value,oldRegion=$('scoreRegion').value;
-    $('scorePeriod').innerHTML='<option value="half">近半年（以最新資料月為止）</option>'+C.quarterInfo(months).reverse().map(q=>`<option value="quarter:${q.key}">${escape(q.key)}（${q.complete?'完整':'不完整 '+q.present.length+'/3月'}）</option>`).join('')+months.slice().reverse().map(m=>`<option value="${m.monthKey}">${m.monthKey}</option>`).join('');
+    $('scorePeriod').innerHTML='<option value="half">近半年（以最新資料月為止）</option>'+C.quarterInfo(months).reverse().map(q=>`<option value="quarter:${q.key}">${escape(q.key)}（${q.complete?'完整':'不完整 '+q.present.length+'/3月'}）</option>`).join('')+months.slice().reverse().map(m=>`<option value="${m.monthKey}">${m.monthKey}｜${escape(V.sourceVersionLabel(snapshot.months.find(s=>s.month.monthKey===m.monthKey)?.active?.sourceName))}</option>`).join('');
     if(Array.from($('scorePeriod').options).some(o=>o.value===old))$('scorePeriod').value=old;
     $('scoreRegion').innerHTML='<option value="">A–D 全部</option>'+C.REGIONS.map(r=>`<option value="${r}">${r}</option>`).join('');if(C.REGIONS.includes(oldRegion))$('scoreRegion').value=oldRegion;updateStores();
     $('scoreHistory').innerHTML='<option value="">選擇月份歷史版本</option>'+snapshot.months.flatMap(s=>s.history.slice().reverse().map(v=>`<option value="${escape(s.month.monthKey+'|'+v.revision)}">${escape(s.month.monthKey+'｜'+v.publishedAt+'｜'+v.sourceName)}</option>`)).join('');
@@ -162,6 +162,8 @@
   function recordTone(r){return r.defects>0||r.deduction>0||r.metrics.some(v=>metricTone(v)==='score-issue')?'score-has-issue':'';}
   function render(){
     const months=selectedMonths(),rows=months.flatMap(filtered),summary=C.summarize(rows);$('scoreDashboard').hidden=!snapshot.available;
+    const through=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit'}).format(new Date());
+    $('scoreUploadVersions').textContent='最近月份保存狀態：'+V.recentSourceVersions(snapshot.months,through).map(v=>v.monthKey+' '+v.label+(v.sourceName?'（'+v.sourceName+'）':'')).join(' ｜ ')+'。未上傳不計0分。';
     if(!snapshot.available)return;
     const keys=months.map(m=>m.monthKey);let complete=keys.length===6&&months.every(m=>m.available!==false);
     for(let i=1;i<keys.length;i++){const a=new Date(keys[i-1]+'-01T00:00:00Z'),b=new Date(keys[i]+'-01T00:00:00Z');if((b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth()!==1)complete=false;}
@@ -193,20 +195,30 @@
     if(busy)return;
     if(!loaded)return msg('請先成功讀取保存版本，才能比較更新。',true);
     const file=$('scoreFile').files?.[0];if(!file)return msg('請先選擇固定格式的店務 XLSX。',true);
-    const epoch=readEpoch,token=verifiedToken;
+    const epoch=readEpoch,token=verifiedToken,password=$('scorePassword').value;$('scorePassword').value='';
     pending=null;restore=null;$('scorePreview').hidden=true;$('scoreRestorePreview').hidden=true;setBusy(true);msg('正在本機讀取快取值與比較差異…');
     try{
       if(!/\.xlsx$/i.test(file.name)||file.size>10*1024*1024)throw new Error('請選擇10 MB以內的原格式 XLSX');
-      const bytes=await file.arrayBuffer(),sourceHash=await digest(bytes),workbook=XLSX.read(bytes,{type:'array',cellFormula:true});
+      const original=await file.arrayBuffer(),sourceHash=await digest(original);
+      let bytes=original;
+      // Encrypted Office files use the OLE container, decrypt locally only.
+      const magic=new Uint8Array(original,0,Math.min(original.byteLength,8));
+      if(magic.length===8&&[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((v,i)=>magic[i]===v)){
+        if(!password)throw new Error('此 Excel 可能有開啟密碼，請輸入密碼後重新預覽。');
+        const office=await window.loadWorkbookCrypto();
+        if(!office.isEncrypted(original))throw new Error('請使用正式 XLSX 原檔，不支援此舊版 Excel 格式。');
+        try{bytes=await office.decrypt(original,{password});}catch{throw new Error('Excel 開啟密碼不正確，請重新輸入或使用未加密副本。');}
+      }
+      const workbook=XLSX.read(bytes,{type:'array',cellFormula:true});
       if(epoch!==readEpoch||sessionStorage.getItem(KEY)!==token||$('workspace').hidden)return;
-      const parsed=C.parseWorkbook(workbook,{year:$('scoreYear').value.trim()});
+      const parsed=V.parseUpload(C,workbook,{year:$('scoreYear').value.trim(),sourceName:file.name});
       pending={...parsed,sourceHash,sourceName:file.name,expectedGeneration:snapshot.generation,requestId:crypto.randomUUID()};
       const items=await Promise.all(parsed.months.map(async m=>{const before=snapshot.months.find(s=>s.month.monthKey===m.monthKey);return {month:m,before,changed:!before||before.active.contentHash!==await monthHash(m),diff:C.diff(before?.month,m)};}));
       if(epoch!==readEpoch||sessionStorage.getItem(KEY)!==token||$('workspace').hidden)return;
       pending.items=items;
       $('scoreConfirm').checked=false;
       $('scorePreviewMeta').textContent=`${file.name}｜可更新 ${items.length} 月｜停止 ${parsed.errors.length} 月｜${parsed.referenceNote||'以月份頁籤為準'}。未選月份及未上傳舊月份均保留。`;
-      $('scoreMonthChoices').innerHTML=items.map(i=>`<label><input type="checkbox" data-score-month value="${i.month.monthKey}" ${i.changed?'checked':''}>${i.month.monthKey}｜${i.before?(i.changed?'更正版本':'相同資料，略過'):'新增月份'}｜${i.month.records.length}店｜${i.diff.length}欄差異</label>`).join('');
+      $('scoreMonthChoices').innerHTML=items.map(i=>`<label><input type="checkbox" data-score-month value="${i.month.monthKey}" ${i.changed?'checked':''}>${i.month.monthKey}｜${escape(V.sourceVersionLabel(file.name))}｜${i.before?(i.changed?'更正版本':'相同資料，略過'):'新增月份'}｜${i.month.records.length}店｜${i.diff.length}欄差異</label>`).join('');
       $('scoreErrors').textContent=parsed.errors.map(e=>e.monthKey+'：'+e.message).concat(parsed.months.flatMap(m=>m.warnings)).join('\n');
       $('scoreDiff').innerHTML=items.map(i=>`<details><summary>${i.month.monthKey}｜平均分 ${number(C.summarize(i.before?.month.records||[]).mean)} → ${number(C.summarize(i.month.records).mean)}｜原缺失 ${number(C.summarize(i.before?.month.records||[]).defects)} → ${number(C.summarize(i.month.records).defects)}｜原扣分 ${number(C.summarize(i.before?.month.records||[]).deduction)} → ${number(C.summarize(i.month.records).deduction)}</summary><div class="table-scroll"><table><thead><tr><th>店點</th><th>變更欄位</th><th>目前</th><th>新版</th></tr></thead><tbody>${i.diff.map(d=>`<tr><td>${escape(d.store)}</td><td class="score-long">${escape(({score:'原成績 G',defects:'原缺失 E',deduction:'原扣分 F',nationalRank:'全國排名 H',region:'部區',sourceStore:'來源店名'}[d.field])||d.field)}</td><td>${escape(d.before??'缺資料')}</td><td>${escape(d.after??'缺資料')}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
       $('scorePreview').hidden=needsValidation;msg(!items.length?'沒有可更新月份：'+parsed.errors.map(e=>e.monthKey+' '+e.message).join('；'):items.some(i=>i.changed)?'預覽完成。核對差異並勾選確認後，才會持久保存。':'檔案內容與已保存月份相同，無需重複保存。',!items.length);
