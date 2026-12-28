@@ -116,7 +116,12 @@ for(const width of [390,1440]) test.describe('all required fields '+width+'px',(
    for(const key of ['early_renew','rt_close_num','rt_close_den','5g','aq_ttl','rt_pts','special_renew','premium_renew','acc','film','insurance','myvideo','apple_google','hbo','netflix','cobranded_card'])await page.locator('#f_'+key).fill('0');
    await page.locator('#f_mgmt_cyber_insurance').fill(seg===16?'2':'4');
    await page.locator('#f_mgmt_mobile_assurance').fill(seg===16?'0':'3');
+   const statusCount=()=>s.calls.filter(p=>p.action==='report_save_status'&&p.date===reportDate&&Number(p.seg)===seg&&p.store===store).length;
+   // The read-only save check overlaps typing; no write may precede the tap.
+   await expect.poll(statusCount).toBe(1);
+   expect(s.calls.filter(p=>p.action==='write')).toHaveLength(before);
    await page.locator('.btn-save-main').click();await expect(page.locator('#toast')).toContainText('已儲存');
+   expect(statusCount()).toBe(1);
    expect(JSON.parse(s.api.readData(reportDate,seg)[store].management_focus_json)).toMatchObject({cyber_insurance:seg===16?2:4,mobile_assurance:seg===16?0:3});
    expect(s.api.readData(reportDate,seg)[store].acc).toBe(0);
   }

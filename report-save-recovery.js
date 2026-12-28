@@ -18,6 +18,12 @@
   }
   function create({storage, post, getEndpoint, getContext, timeoutMs = 30000, onChange = () => {}}) {
     const active = new Map();
+    // A read-only status request can run while the employee is filling the
+    // store form. A completed preflight is single-use, bounded, and scoped to
+    // the endpoint + login context + exact store/date/segment. Server CAS is
+    // still authoritative; an old preflight cannot overwrite newer data.
+    const primed = new Map();
+    const primeTtlMs = 5 * 60 * 1000;
     const key = (p, endpoint = getEndpoint()) => JSON.stringify([endpoint, p.action, p.date, p.store, Number(p.seg), p.name || '']);
     const storageKey = (p, endpoint = getEndpoint()) => 'bei12b_pending_report_v1:' + key(p, endpoint);
     const content = p => JSON.stringify(p.action === 'write' ? {...p.data, savedAt:undefined} : p.record);
@@ -33,6 +39,39 @@
         if (getContext() !== context || getEndpoint() !== endpoint) throw new Error('登入或服務已變更；請在原入口確認結果');
         return result;
       } finally { clearTimeout(timer); }
+    }
+    function statusRequest(target, context, endpoint) {
+      return request({action:'report_save_status', kind:target.action, date:target.date,
+        store:target.store, seg:target.seg, name:target.name || ''}, context, endpoint);
+    }
+    function prime(payload) {
+      if (payload.action !== 'write' || active.has(key(payload)) || load(payload)) return;
+      const context = getContext(), endpoint = getEndpoint(), k = key(payload, endpoint);
+      if (!endpoint) return;
+      const now = Date.now();
+      for (const [id, entry] of primed) {
+        if (entry.context !== context || now - entry.startedAt > primeTtlMs) primed.delete(id);
+      }
+      if (primed.has(k)) return;
+      const entry = {context, endpoint, startedAt:now};
+      primed.set(k, entry);
+      // A failed background check is not a submission failure. A subsequent
+      // explicit save can make its ordinary status request instead.
+      entry.promise = statusRequest(payload, context, endpoint).then(status => {
+        if (status?.schema !== schema || status.status !== 'ok') throw new Error('安全送出服務尚未確認');
+        return status;
+      }).catch(error => {
+        entry.failed = true; // Do not start a new request on every keystroke.
+        throw error;
+      });
+      entry.promise.catch(() => {});
+    }
+    async function submissionStatus(target, context, endpoint, allowPrimed) {
+      const k = key(target, endpoint), entry = primed.get(k);
+      primed.delete(k); // Consume at most once; retry always reads current status.
+      if (allowPrimed && entry && !entry.failed && entry.context === context && entry.endpoint === endpoint &&
+          Date.now() - entry.startedAt <= primeTtlMs) return entry.promise;
+      return statusRequest(target, context, endpoint);
     }
     function validReceipt(receipt, operation) {
       const p = operation.payload;
@@ -55,7 +94,8 @@
       if (retryOnly && !operation) throw new Error('沒有待確認的送出，請重新確認表單');
       const target = operation?.payload || payload;
       notify(target, 'checking');
-      const status = await request({action:'report_save_status', kind:target.action, date:target.date, store:target.store, seg:target.seg, name:target.name || ''}, context, endpoint);
+      const status = await submissionStatus(target, context, endpoint, !operation && !retryOnly && target.action === 'write');
+      if (getContext() !== context || getEndpoint() !== endpoint) throw new Error('登入或服務已變更；請在原入口確認結果');
       if (status?.schema !== schema || status.status !== 'ok') throw new Error('服務尚未支援安全送出；草稿已保留，請聯絡管理者更新服務');
       if (operation && status.commitId === operation.id) {
         if (!validReceipt(status.receipt, operation)) throw new Error('提交讀回不完整，請保留草稿並聯絡管理者');
@@ -74,7 +114,15 @@
         storage.setItem(journalKey, JSON.stringify(operation)); // Must succeed before any mutation.
       }
       notify(target, 'uploading');
-      const result = await request({...operation.payload, mutation:{schema, id:operation.id, baseRevision:operation.baseRevision}}, context, endpoint);
+      let result;
+      try {
+        result = await request({...operation.payload, mutation:{schema, id:operation.id, baseRevision:operation.baseRevision}}, context, endpoint);
+      } catch (error) {
+        // The server may reject a revision that changed after the preflight.
+        // Keep the original journal and present the conflict review path.
+        if (error.code === 'DAILY_REPORT_ACCESS_REJECTED' && /雲端已有不同版本；未覆蓋/.test(error.message)) error.code = 'REPORT_CONFLICT';
+        throw error;
+      }
       if (!validReceipt(result, operation)) throw new Error('寫入回應尚未通過提交讀回確認');
       if (JSON.parse(storage.getItem(journalKey) || 'null')?.id === operation.id) storage.removeItem(journalKey);
       notify(target, 'confirmed', result.committedAt);
@@ -103,7 +151,7 @@
       }
       return status;
     }
-    return Object.freeze({save, reviewLatest, pending:load, busy:p => active.has(key(p))});
+    return Object.freeze({save, prime, reviewLatest, pending:load, busy:p => active.has(key(p))});
   }
   scope.ReportSaveRecovery = Object.freeze({create, revision});
 })(globalThis);

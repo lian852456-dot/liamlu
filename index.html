@@ -1549,7 +1549,7 @@
 </style>
 <link rel="stylesheet" href="daily-report-layout.css?v=20261223-mobile-1">
 <link rel="stylesheet" href="daily-report-summary.css?v=20261004-summary-1">
-<script src="report-save-recovery.js?v=20261223-mobile-1"></script>
+<script src="report-save-recovery.js?v=20261228-preflight-1"></script>
 <script src="daily-report-layout.js?v=20261224-required-v1" defer></script>
 <script src="insurance-interim-check.js?v=20261121-1" defer></script>
 <script src="GasBClient.js?v=20261121-preflight-1" defer></script>
@@ -2793,7 +2793,12 @@ function showReportSaveState(payload, state, detail = '') {
 }
 function markReportDraft(store, date, seg) {
   const payload = {action:'write', store, date, seg};
-  if (!reportSaves.busy(payload) && !reportSaves.pending(payload)) showReportSaveState(payload, 'local');
+  if (!reportSaves.busy(payload) && !reportSaves.pending(payload)) {
+    showReportSaveState(payload, 'local');
+    // Overlap the safe read-only status check with data entry, never send a
+    // mutation before validation and the employee's explicit submit.
+    if (globalThis.DailyReportLayout?.canSubmit(store, date, seg)) reportSaves.prime(payload);
+  }
 }
 async function privateDashboardRequest(payload, signal, endpoint = GAS_URL) {
   if (!GAS_URL) throw new Error('尚未設定 Apps Script 服務網址');
