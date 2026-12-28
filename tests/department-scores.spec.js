@@ -65,3 +65,40 @@ for(const viewport of [{width:1440,height:1100},{width:390,height:844}])test(`�
 test('短效驗證到期即鎖回登入並清除已呈現私有成績',async({page})=>{
  const {expire}=await setup(page);await login(page);await expect(page.locator('#scoreBody')).toContainText('合成店A1');expire();await page.locator('#scoreRefresh').click();await expect(page.locator('#workspace')).toBeHidden();await expect(page.locator('#authPanel')).toBeVisible();await expect(page.locator('#scoreBody')).toBeEmpty();await expect(page.locator('#scoreSummary')).toBeEmpty();await expect(page.locator('#scoreDetail')).toBeEmpty();
 });
+
+test('店務更新入口：深連結登入後直達、10月Final及11月初版逐份保存，12月不補值',async({page})=>{
+ const {b,calls}=await setup(page);
+ await page.goto(PAGE+'#store-update');
+ await expect(page.locator('#workspace')).toBeHidden();
+ expect(calls.filter(p=>p.action==='department_scores_read')).toHaveLength(0);
+ await page.locator('#passcode').fill('synthetic-passcode');
+ await page.locator('#authForm button').click();
+ await expect(page.locator('[data-tab="store"]')).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('#scoreUpdateTools')).toBeVisible();
+ await expect(page.locator('#scoreFile')).toBeVisible();
+ await expect(page.locator('#scoreMessage')).toContainText('已讀取私有保存版本');
+ const baseline=b.invoke({action:'department_scores_read',token:'authorized'}).months;
+ for(const [month,version] of [[10,'Final'],[11,'初版']]){
+  const wb=XLSX.read(monthlyBuffer(month),{type:'buffer'});
+  wb.Sheets.MAIL.E1.v='Y26'+month+version+'店務管理指標成績';
+  await page.locator('#scoreFile').setInputFiles({name:'Y26'+month+'店務月報-'+version+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:encode(wb)});
+  await page.locator('#scoreImport').click();
+  await expect(page.locator('#scorePreview')).toBeVisible();
+  await expect(page.locator('[data-score-month]')).toHaveAttribute('value','2026-'+month);
+  await expect(page.locator('#scorePublish')).toBeDisabled();
+  await page.locator('#scoreConfirm').check();await page.locator('#scorePublish').click();
+  await expect(page.locator('#scoreUpdateMessage')).toContainText('逐項讀回對帳完成');
+ }
+ const saved=b.invoke({action:'department_scores_read',token:'authorized'});
+ expect(saved.months.map(s=>s.month.monthKey)).toEqual(['2026-06','2026-07','2026-10','2026-11']);
+ for(const prior of baseline)expect(saved.months.find(s=>s.month.monthKey===prior.month.monthKey)).toEqual(prior);
+ expect(calls.filter(p=>p.action==='department_scores_publish')).toHaveLength(2);
+ await expect(page.locator('#scorePeriod option[value="2026-10"]')).toHaveText('2026-10｜Final');
+ await expect(page.locator('#scorePeriod option[value="2026-11"]')).toHaveText('2026-11｜初版');
+ await page.locator('#scorePeriod').selectOption('half');
+ expect(await page.locator('#scoreHead').textContent()).not.toContain('2026-12');
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
