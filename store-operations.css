@@ -44,3 +44,5 @@ summary { cursor: pointer; font-weight: 700; }
   .report-grid { grid-template-columns: 1fr; gap: 0; }
   .panel { padding: 13px; }
 }
+
+#score-update-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border-radius:8px;border:1px solid #b8ada0;background:#fff;color:#342b22;font-weight:700;text-decoration:none;max-width:100%;overflow-wrap:anywhere}#score-update-link:hover,#score-update-link:focus-visible{border-color:#ef7822;text-decoration:underline}#score-version-status{overflow-wrap:anywhere}
