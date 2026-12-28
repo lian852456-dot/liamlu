@@ -126,3 +126,5 @@
 @media(min-width:1250px){
   .page:has(#workspace[hidden]){width:min(1240px,calc(100% - 32px));margin-left:auto;margin-right:auto}
 }
+
+#scoreUpdateTools{margin-bottom:18px}#storePanel #scoreUpdateTools>summary{color:var(--ink);font-size:20px;padding:8px 4px}#scoreUploadVersions{overflow-wrap:anywhere;line-height:1.6} .score-update-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto} @media(max-width:900px){.score-update-grid{grid-template-columns:1fr 1fr}} @media(max-width:620px){.score-update-grid{grid-template-columns:1fr}}

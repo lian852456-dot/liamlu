@@ -503,6 +503,13 @@
     });
     window.addEventListener('popstate',()=>showConversion(location.hash==='#conversion-report'));
     if(['#conversion','#conversion-report'].includes(location.hash))document.querySelector('[data-tab="conversion"]')?.click();
+    const openScoreLink=()=>{
+      if(!['#store','#store-update'].includes(location.hash))return;
+      document.querySelector('[data-tab="store"]')?.click();
+      if(location.hash==='#store-update')$('scoreUpdateTools').open=true;
+    };
+    window.addEventListener('hashchange',openScoreLink);
+    openScoreLink();
     $('storeImport')?.addEventListener('click', importStore);
     if (!monthlyUI) {
       ['goldImport', 'publishGold', 'exportGold', 'monthlyRestore'].forEach(id => { $(id).disabled = true; });
