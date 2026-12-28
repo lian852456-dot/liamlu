@@ -6,11 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <title>北一二B店務管理</title>
-  <link rel="stylesheet" href="store-operations.css?v=20261211-tracking">
+  <link rel="stylesheet" href="store-operations.css?v=20261228-upload-1">
   <script defer src="department-scores-core.js"></script>
+  <script defer src="department-score-version.js?v=20261228-upload-1"></script>
   <script defer src="workbook-reader.js"></script>
   <script defer src="department-store-presentation-browser.js"></script>
-  <script type="module" src="store-operations.mjs?v=20261212-office"></script>
+  <script type="module" src="store-operations.mjs?v=20261228-upload-1"></script>
 </head>
 <body>
   <main class="page">
@@ -38,6 +39,8 @@
       <p id="workspace-message" role="status"></p>
       <section class="panel" aria-labelledby="score-title">
         <h2 id="score-title">近半年店務成績</h2>
+        <div class="controls"><a class="secondary" id="score-update-link" href="department-ops.html#store-update">📤 上傳／更新店務成績（初版或 Final）</a><span class="metadata">共用北一二部正式資料，保存後回此頁按重新讀取。</span></div>
+        <p id="score-version-status" class="metadata"></p>
         <p id="score-source" class="metadata"></p>
         <div id="scores" class="table" tabindex="0" aria-label="近半年店務成績"></div>
       </section>
