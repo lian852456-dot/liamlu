@@ -11,7 +11,10 @@ function str(s,max=500){if(typeof s!=='string'||s.length>max||!s.trim())throw Er
 function nums(a){if(!Array.isArray(a)||a.length>20||a.some(x=>!int(x,1,100000)))throw Error('資費／約期格式不正確');return [...new Set(a)];}
 function spec(s){s=String(s||'').normalize('NFKC');const pair=s.match(/(?:\(|_|\s)(\d{1,2})\s*G?B?\s*\/\s*(\d{2,4})\s*G?B?\)?/i);return {model:s.replace(/(?:\(|_|\s)\d{1,2}\s*G?B?\s*\/\s*\d{2,4}\s*G?B?\)?/i,'').replace(/\(含小升大\)|\(電信獨家\)|電信獨家/g,'').trim(),ram:pair?Number(pair[1]):null,capacity:pair?Number(pair[2]):null};}
 function brand(s){s=String(s||'').toLowerCase();for(const [re,key] of [[/samsung|galaxy|三星/,'samsung'],[/google|pixel/,'google'],[/oppo|reno|find/,'oppo'],[/vivo/,'vivo'],[/sony|xperia/,'sony'],[/motorola|moto|razr|edge/,'motorola'],[/xiaomi|小米|紅米|redmi/,'xiaomi'],[/apple|iphone|macbook|mac mini/,'apple'],[/sharp|aquos/,'sharp'],[/lenovo|legion/,'lenovo']])if(re.test(s))return key;return ''; }
-function canonical(s){return spec(s).model.toLowerCase().replace(/^(?:samsung\s*|google\s*|oppo\s*|vivo\s*|sony\s*|motorola\s*|moto\s*|小米\s*|xiaomi\s*|紅米\s*|sharp\s*)/i,'').replace(/^galaxy\s*/i,'').replace(/[^\p{L}\p{N}+]/gu,'');}
+function canonical(s){const key=spec(s).model.toLowerCase().replace(/^(?:samsung\s*|google\s*|oppo\s*|vivo\s*|sony\s*|motorola\s*|moto\s*|小米\s*|xiaomi\s*|紅米\s*|sharp\s*)/i,'').replace(/^galaxy\s*/i,'').replace(/[^\p{L}\p{N}+]/gu,'');
+ // Only the verified Galaxy A57 catalogue suffix is an alias. Keep other model codes distinct.
+ return /^a57a576be(?:5g)?$/.test(key)?'a57':key;
+}
 function size(s){const m=String(s??'').match(/(\d+(?:\.\d+)?)\s*(TB|T|GB|G)?/i);return m?Number(m[1])*(/^T/i.test(m[2]||'')?1024:1):null;}
 function validate(raw){
  if(!raw||raw.schema!==SCHEMA||!/^20\d\d-(0[1-9]|1[0-2])$/.test(raw.month)||!iso(raw.start)||!iso(raw.end)||raw.start>raw.end||raw.start.slice(0,7)!==raw.month||raw.end.slice(0,7)!==raw.month)throw Error('缺少有效月份與起訖日期');

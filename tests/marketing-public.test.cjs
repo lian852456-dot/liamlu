@@ -9,3 +9,9 @@ test('explicit three-way stack permits trade-in, one loyalty-brand group and one
 test('unknown compatibility is rejected; eligibility confirmation mandatory; excessive discount blocked',()=>{const c=catalog([offer('t','tradein'),offer('u','upgrade')]);assert.throws(()=>P.quote(c,q,['t','u'],true,start));assert.throws(()=>P.quote(c,q,['t'],false,start));assert.throws(()=>P.quote(c,{...q,price:500},['t'],true,start));});
 test('atomic local update retains other months; drops confidential extra fields and rejects invalid package',()=>{let x;const s={setItem(k,v){x=v;},getItem(){return x;}};const raw={schema:P.SCHEMA,month,start,end,offers:[{...offer('t','tradein'),sourceFile:'never retained',code:'internal'}],cards:[{id:'c',section:'mobile',title:'合成專案',headline:'測試月租',lines:['測試條件'],rawSlide:'never retained'}],secret:'confidential'};P.store(s,raw);assert.equal(P.readAll(s).length,1);assert.equal(P.current(s,start).offers[0].amount,1000);assert.doesNotMatch(x,/never retained|internal|confidential|rawSlide/);const previous=x;assert.throws(()=>P.store(s,{...raw,offers:[{...raw.offers[0],amount:null}]}));assert.equal(previous,x);});
 test('legacy price quote never subtracts included purchase',()=>{const C=require('../promotion-catalog-core.js'),r={type:'purchase',start,end,status:'new',benefits:[{kind:'discount',amount:1000}]};assert.throws(()=>C.quote(2000,r,r.benefits[0],start,true),/已含/);});
+test('Galaxy A57 verified product code matches only the right model, memory and month',()=>{
+ const row={...q,model:'Samsung Galaxy A57 A576BE (5G)',brand:'Samsung',capacity:'512GB'};
+ const c=catalog([offer('a','purchase',{brand:'Samsung',model:'Galaxy A57',capacity:512})]);
+ assert.equal(P.eligible(c,row,start).length,1);
+ for(const patch of [{model:'Galaxy A57 Pro A576BE (5G)'},{model:'Galaxy A57 A576BX (5G)'},{brand:'Google'},{capacity:'256GB'},{versionDate:'2098-12-15'}])assert.equal(P.eligible(c,{...row,...patch},start).length,0);
+});
