@@ -21,7 +21,11 @@ function render(){
  $('projects').innerHTML=names.length>1?names.map(n=>button(n,n,name)).join(''):'';
  $('projectName').textContent=name||'';
  const term=$('search').value.trim().toLowerCase();
- shown=(groups.get(name)||[]).filter(c=>[c.title,c.headline,...c.lines].join(' ').toLowerCase().includes(term));
+ const all=groups.get(name)||[];
+ const match=c=>[c.title,c.headline,...c.lines].join(' ').toLowerCase().includes(term);
+ const matches=all.filter(match);
+ const keepContext=term&&matches.length&&!M.matrix(name,all).vertical;
+ shown=keepContext?all:matches;
  $('shared').hidden=true;$('shared').replaceChildren();update();
  if(!shown.length){$('cards').innerHTML='<div class="empty">目前沒有符合條件的資料。</div>';return;}
  const m=M.matrix(name,shown),cols=m.head.length;
@@ -29,6 +33,12 @@ function render(){
  $('cards').innerHTML='<table class="'+(m.vertical?'models':'plans')+'" aria-label="'+E(name)+'"><colgroup><col style="width:'+(m.vertical?'29%':'140px')+'">'+(m.vertical?'<col style="width:26%"><col>':'<col span="'+(cols-1)+'">')+'</colgroup><thead><tr>'+m.head.map((v,i)=>'<th scope="col">'+(!m.vertical&&i?choose(shown[i-1],v):E(v))+'</th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr class="'+(!m.vertical&&/月租|每月合計/.test(r[0])?'em':'')+'"><th scope="row">'+(m.vertical?choose(shown[i],r[0]):E(r[0]))+'</th>'+r.slice(1).map(t=>'<td>'+E(t)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  $('cards').querySelector('table').style.minWidth=width+'px';
  $('cards').scrollTop=0;$('cards').scrollLeft=0;
+ if(keepContext){
+  const box=$('cards'),headers=box.querySelectorAll('thead th');
+  shown.forEach((c,i)=>{if(match(c))headers[i+1].classList.add('matchPlan');});
+  box.scrollLeft=Math.max(0,headers[shown.indexOf(matches[0])+1].offsetLeft-150);
+  $('count').textContent='符合 '+matches.length+' 欄，保留全表供比較。'+$('count').textContent;
+ }
  if(m.common.length){$('shared').hidden=false;$('shared').innerHTML='<strong>共同優惠與申辦說明</strong>'+m.common.map(s=>'<p>'+E(s)+'</p>').join('');}
 }
 function fresh(){selected.clear();$('search').value='';render();}

@@ -63,8 +63,8 @@ function make(catalog,serviceTables){
    const fiber=/全光速/.test(title),addon=/加掛/.test(h[0]);
    const family=fiber?(addon?'全光速加掛':'全光速成雙'):'一般好速成雙';
    for(let j=1;j<h.length;j++){
-    if(!/Mbps|Gbps|[45]G\s*\d|WiFi/i.test(h[j])||!price[j]||h[j]===h[j-1])continue;
-    const idx=[j];while(j+idx.length<h.length&&h[j+idx.length]===h[j])idx.push(j+idx.length);
+    if(!/Mbps|Gbps|[45]G\s*\d|WiFi/i.test(h[j])||!price[j])continue;
+    // Equal plan labels may carry different benefits. Deduplicate only complete identical records below.
     const lines=[],plan=h[j].match(/^([45]G)\s*(\d+)\s*\+\s*(.+)/);
     if(plan)lines.push('寬頻速率：'+plan[3]);
     if(/24\/36/.test(h[0])||/24\/36/.test(v[1][j]))lines.push('合約：24／36 個月');
@@ -75,10 +75,7 @@ function make(catalog,serviceTables){
      if(key==='36M')key='36個月贈 '+r[2];
      if(/擇一/.test(key))key+='・'+r[1];
      if(!/^(行動上網|網內|網外|熱點|36|專案優惠|加值服務|憑寬頻帳單優惠|加贈5G)/.test(key))continue;
-     let vals=[...new Set(idx.map(k=>r[k]).filter(Boolean))];
-     if(!vals.length)continue;
-     if(vals.length>1){skipped.push(h[j]+' 同一資費有多個'+key+'欄位，請核對後補入');continue;}
-     lines.push(field(/數位頻道/.test(vals[0])?'其他服務':key,vals[0]));
+     if(r[j])lines.push(field(/數位頻道/.test(r[j])?'其他服務':key,r[j]));
     }
     if(/花蓮/.test(price[j]))skipped.push('區域限定月租另有期限，僅帶入一般月租，請另核對。');
     card('broadband',family+'｜'+(plan?plan[1]+' '+plan[2]:h[j]),price[j].split('花蓮')[0].trim()+'／月',lines);

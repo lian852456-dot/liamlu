@@ -30,7 +30,7 @@ async function parse(file,progress=()=>{}){
   const shapeText=all(doc,'sp').map(text).filter(Boolean), title=shapeText.find(x=>/折價促案|專享活動|折價優惠|購機享折價/.test(x))||shapeText[0]||'原表'; 
   for(const [ti,t] of all(doc,'tbl').entries()){
    const v=table(t),h=v[0]||[],ty=classify(title,h);
-   const serviceTitle=shapeText.find(x=>/^(?:Y\d+\s*)?(?:5G\s*mo幣多門號|影音多系列門號|(?:K\/T)?好速(?:成双|加掛|全光速|網路守護家)|\d+月新復原者)/.test(x));if(serviceTitle)serviceTables.push({title:serviceTitle,rows:v,page,table:ti+1,publicShapes:shapeText.filter(x=>/^【[^】]+】.*專案價\s*\$|^\d+個月請你看/.test(x))});
+   const serviceTitle=shapeText.find(x=>/^(?:Y\d+\s*)?(?:5G\s*mo幣多門號|影音多系列門號|(?:K\/T)?好速(?:成[双雙]|加掛|全光速|網路守護家)|\d+月新復原者)/.test(x));if(serviceTitle)serviceTables.push({title:serviceTitle,rows:v,page,table:ti+1,publicShapes:shapeText.filter(x=>/^【[^】]+】.*專案價\s*\$|^\d+個月請你看/.test(x))});
    if(!ty)continue;
    if(sources.length>=20)throw Error('辨識來源超過20張表，請分批匯入。');
    tableCount++;const id='p'+page+'t'+(ti+1),sourcerows=[];

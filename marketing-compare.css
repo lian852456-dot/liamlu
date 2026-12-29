@@ -27,3 +27,5 @@
 #catalog input[type=checkbox]{margin:0 6px 0 0}
 #catalog .empty{overflow-wrap:anywhere}
 @media(max-width:680px){#catalog .tabs button{flex:1 0 auto;font-size:15px;padding:8px}#catalog .tools input{width:100%}#cards th,#cards td{font-size:15px;padding:10px 7px}#catalog .tools h2{font-size:22px}#cards{max-height:68vh}}
+
+#cards thead th.matchPlan{background:#ac410a;color:white}
