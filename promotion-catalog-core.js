@@ -49,6 +49,7 @@
   function quote(base,row,benefit,date,confirmed){
     if(!confirmed)fail('請確認資格及原專案價尚未包含折價');
     if(!Number.isSafeInteger(base)||base<0)fail('專案價必須為非負整數');
+    if(row?.type==='purchase')fail('5G購機折價已含原專案價，不得再次扣減');
     if(!row||validity(row,date)!=='active')fail('活動尚未生效或已關閉／到期');
     if(!benefit||!row.benefits.includes(benefit)||benefit.kind!=='discount'||!Number.isSafeInteger(benefit.amount)||benefit.amount<0)fail('僅可選擇已確認的單項折價');
     if(benefit.amount>base)fail('折價超過專案價，請核對正式價格');

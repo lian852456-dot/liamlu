@@ -168,9 +168,20 @@
     return new Set(Array.from(specs).filter(([,spec])=>spec.split).map(([key])=>key));
   }
   function specHtml(row){const variant=splitSpecKeys.has(specIdentity(row))?(variantLabel(row)||[row.models.join('／'),row.codes.join('／')].filter(Boolean).join(' · ')):'';return `<strong>${esc(row.model||'未命名機款')}</strong><span class="spec-tags">${esc([row.capacity,row.ram?'RAM '+row.ram:''].filter(Boolean).join(' · ')||'依原表規格')}</span>${variant?`<span class="variant-label">${esc(variant)}</span>`:''}<span class="brand-label">${Compare.hasPrice(row.retailPrice)?'單機 '+esc(Core.formatPrice(row.retailPrice)):esc(row.brand)}</span><details><summary>來源</summary><span>${row.models.map(esc).join('<br>')}</span><span class="hint">${esc(row.brand)} · ${esc(row.sourceSheet)}${row.codes.length?' · '+row.codes.map(esc).join(' / '):''}</span></details>`;}
-  function cellHtml(row,col){if(!Compare.hasQuote(row,col))return '';const cell=Compare.cell(row,col);const value=Number(String(cell.value).replace(/,/g,''));const quote=cell.kind!=='missing'&&cell.kind!=='absent'&&Number.isSafeInteger(value)&&value>=0&&document.getElementById('promotionCatalog');const props=quote?` tabindex="0" role="button" title="選取此專案價試算優惠" data-promo-quote="${value}" data-promo-model="${esc(row.model||'')}" data-promo-plan="${esc(col.raw||col.project||'')}"`:'';return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>`;}
+  function cellHtml(row,col){
+    if(!Compare.hasQuote(row,col))return '';
+    const cell=Compare.cell(row,col),value=Number(String(cell.value).replace(/,/g,''));
+    const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:state.shopping?.snapshot?.source_version_date||''};
+    let offers=[];try{if(P&&!offline&&!state.shopping?.localReference&&Number.isSafeInteger(value)&&value>=0&&cell.kind!=='missing'&&cell.kind!=='absent')offers=P.eligible(marketingCatalog,q);}catch{}
+    const included=offers.filter(r=>r.type==='purchase'),extra=offers.filter(r=>r.type!=='purchase');
+    const props=extra.length?` tabindex="0" role="button" title="選取此專案價試算優惠" data-reviewed-quote="${esc(JSON.stringify(q))}"`:'';
+    const labels=included.length?`<span class="marketing-included">已含5G購機優惠 NT$ ${esc([...new Set(included.map(r=>r.amount))].map(x=>x.toLocaleString('en-US')).join('／'))}</span>`:'';
+    return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>${labels}${extra.length?'<span class="marketing-extra">可勾選額外優惠</span>':''}`;
+  }
   function setReadingMode(mode){readingMode=mode;rowPage=0;$('tableModeBtn').setAttribute('aria-pressed',String(mode==='table'));$('cardModeBtn').setAttribute('aria-pressed',String(mode==='card'));$('cardConditionField').classList.toggle('hidden',mode!=='card');renderShopping();}
+  let marketingCatalog=null;
   function renderShopping(){
+    try{marketingCatalog=scope.MarketingPublic?.current(localStorage)||null;}catch{marketingCatalog=null;}
     const target=$('shoppingResults'),response=state.shopping;
     if(!response||!response.snapshot){$('shoppingMeta').innerHTML='';$('shoppingSummary').textContent='';target.innerHTML=`<div class="empty">${response?'尚未發布正式資料：手機專案／3C。':'尚未讀取正式手機專案資料。'}</div>`;['columnPrev','columnNext','rowPrev','rowNext'].forEach(id=>$(id).disabled=true);return;}
     $('shoppingMeta').innerHTML=metaHtml(Core.sourceMeta(response.snapshot,response.registry,'shopping'),response.localReference);
@@ -266,7 +277,7 @@
     ['shoppingBrand','shoppingModel','shoppingCapacity','shoppingProject','shoppingVersion','shoppingRent','shoppingTerm'].forEach(id=>$(id).addEventListener('change',()=>{rowPage=0;columnPage=0;renderKind('shopping');}));
     // Catalog options do not depend on the search query; keep select updates on filter changes.
     $('shoppingSearch').addEventListener('input',()=>{rowPage=0;columnPage=0;renderShopping();renderChanges('shopping');});
-    const quoteSelected=event=>{const button=event.target.closest('[data-promo-quote]');if(!button)return;if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(event.type==='keydown')event.preventDefault();scope.dispatchEvent(new CustomEvent('north12b:project-quote',{detail:{price:Number(button.dataset.promoQuote),model:button.dataset.promoModel,plan:button.dataset.promoPlan}}));};
+    const quoteSelected=event=>{const button=event.target.closest('[data-reviewed-quote]');if(!button)return;if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(event.type==='keydown')event.preventDefault();try{scope.dispatchEvent(new CustomEvent('north12b:reviewed-quote',{detail:JSON.parse(button.dataset.reviewedQuote)}));}catch{}};
     $('shoppingResults').addEventListener('click',quoteSelected);$('shoppingResults').addEventListener('keydown',quoteSelected);
 
     ['tradeinSearch','tradeinModel','tradeinProvider','tradeinGrade'].forEach(id=>$(id).addEventListener(id.endsWith('Search')?'input':'change',()=>renderKind('tradein')));
@@ -275,6 +286,8 @@
     $('tableModeBtn').addEventListener('click',()=>setReadingMode('table'));$('cardModeBtn').addEventListener('click',()=>setReadingMode('card'));$('shoppingCardCondition').addEventListener('change',()=>{rowPage=0;renderShopping();});
     [['rowPrev','row',-1],['rowNext','row',1],['columnPrev','column',-1],['columnNext','column',1]].forEach(([id,axis,direction])=>$(id).addEventListener('click',()=>{if(axis==='row')rowPage+=direction;else{columnPage+=direction;rowPage=0;}renderShopping();}));
     if(scope.matchMedia('(max-width:700px)').matches)document.querySelector('.filter-details').open=false;
+    scope.addEventListener('storage',event=>{if(event.key===scope.MarketingPublic?.KEY)renderShopping();});
+    scope.addEventListener('marketing:updated',renderShopping);
     setShoppingSegment(shoppingSegment);setReadingMode(readingMode);
     let changeSearchTimer=0;
     $('changeSearch').addEventListener('input',()=>{const kind=state.active;const query=$('changeSearch').value.trim();state.changePage[kind]=null;renderChanges(kind);clearTimeout(changeSearchTimer);changeSearchTimer=setTimeout(()=>loadChangePage(kind,0,query).catch(error=>setStatus(error.message,'bad')),250);});
