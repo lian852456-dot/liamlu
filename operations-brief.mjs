@@ -1,6 +1,6 @@
 import {createSupervisorAccess} from './tradein-supervisor-auth.mjs?v=20261012-supervisor-1';
-import {SECTIONS, MAX_FILE_BYTES, validateFile, isMarketingDeck, selectionIssue, fileSizeText, draftMetadata} from './operations-brief-core.mjs?v=20261125-large-marketing';
-import * as marketing from './operations-marketing-core.mjs?v=20261125-large-marketing';
+import {SECTIONS, MAX_FILE_BYTES, validateFile, isMarketingDeck, selectionIssue, fileSizeText, draftMetadata} from './operations-brief-core.mjs?v=20261229-section-index';
+import * as marketing from './operations-marketing-core.mjs?v=20261229-section-index';
 import {combineMonthlyReportSections} from './operations-report-core.mjs';
 
 const $ = id => document.getElementById(id);
@@ -129,7 +129,7 @@ async function verify(key) {
 
 function startWorker() {
   if (worker) return;
-  worker = new Worker('./operations-brief-worker.js?v=20261125-large-marketing');
+  worker = new Worker('./operations-brief-worker.js?v=20261229-section-index');
   worker.onmessage = ({data}) => {
     const job = pending.get(data.id);
     if (!job) return;
@@ -934,3 +934,4 @@ verify().catch(() => {}).finally(() => {
   $('passcode').disabled = false;
   $('verify').disabled = false;
 });
+

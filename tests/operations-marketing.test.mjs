@@ -84,3 +84,15 @@ test('an external image relationship remains a page-specific gap without invokin
   assert.equal(result.pages[1].readState, 'unread');
   assert.match(result.pages[1].issues.join(' '), /外部檔案/);
 });
+
+
+test('ignores duplicate Office section membership slide IDs in presentation extension', async () => {
+  const zip = await fixture.marketingZip(JSZip);
+  const xml = await zip.file('ppt/presentation.xml').async('string');
+  const refs = Array.from({length:201},(_,i)=>`<p14:sldId id="${256+i}"/>`).join('');
+  zip.file('ppt/presentation.xml',xml.replace('</p:presentation>',`<p:extLst><p:ext><p14:sectionLst><p14:section><p14:sldIdLst>${refs}</p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst></p:presentation>`));
+  const result=await inspectMarketing(zip);
+  assert.equal(result.pageCount,2);
+  assert.equal(result.pages[0].page,1);
+  assert.match(result.pages[0].text,/SYNTHETIC/);
+});

@@ -6,3 +6,14 @@ test('日期、通路、狀態與多詞搜尋一起篩選，全通路可通過�
 test('原圖僅接受內嵌像素，不讀外部URL',()=>{for(const image of ['https://example.com/x.png','data:text/html;base64,AAAA','javascript:alert(1)']){const x=fixture();x.sources[0].image=image;assert.throws(()=>C.normalize(x));}});
 test('臺北日期跨UTC午夜前換日',()=>assert.equal(C.taipeiDate(new Date('2026-11-04T16:01:00Z')),'2026-11-05'));
 test('機款獨立數字不匹配另一代或型號',()=>{const x=fixture();x.rows[0].model='Test Phone 1 VIII';x.rows.push({...x.rows[0],id:'R2',model:'Test Phone 10 VIII'});assert.equal(C.filter(C.normalize(x),{query:'Test Phone 1 VIII',date:'2026-11-05'}).length,1);});
+
+
+test('conditional quote uses a confirmed single active discount without changing source price',()=>{
+  const data=fixture();data.rows[0].benefits[0].amount=200;
+  const row=C.normalize(data).rows[0],benefit=row.benefits[0];
+  assert.deepEqual(C.quote(2180,row,benefit,'2026-11-05',true),{base:2180,discount:200,after:1980});
+  assert.throws(()=>C.quote(2180,row,benefit,'2026-11-05',false));
+  assert.throws(()=>C.quote(2180,row,benefit,'2026-12-01',true));
+  assert.throws(()=>C.quote(2180,row,row.benefits[1],'2026-11-05',true));
+  assert.throws(()=>C.quote(100,row,benefit,'2026-11-05',true));
+});

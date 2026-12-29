@@ -7,9 +7,9 @@ importScripts(
   './department-gold-monthly-core.js'
 );
 const ready = Promise.all([
-  import('./operations-brief-core.mjs?v=20261125-large-marketing'),
+  import('./operations-brief-core.mjs?v=20261229-section-index'),
   import('./operations-brief-package.mjs?v=20261124-operations-review'),
-  import('./operations-marketing-core.mjs?v=20261125-large-marketing'),
+  import('./operations-marketing-core.mjs?v=20261229-section-index'),
   import('./operations-local-ocr.mjs'),
   import('./operations-report-core.mjs')
 ]);
@@ -58,7 +58,7 @@ self.onmessage = async ({data}) => {
       if (image) onProgress('正在本機辨識圖片文字…');
       let document;
       if (file) {
-        const {inspectLocalDeck} = await import('./operations-large-deck.mjs?v=20261125-large-marketing');
+        const {inspectLocalDeck} = await import('./operations-large-deck.mjs?v=20261229-section-index');
         const parsed = await inspectLocalDeck(file, options);
         result.sha256 = parsed.sha256;
         document = parsed.document;
@@ -145,3 +145,4 @@ self.onmessage = async ({data}) => {
     if (decrypted) new Uint8Array(bytes).fill(0);
   }
 };
+

@@ -487,3 +487,27 @@ test('optional genuine November marketing page files are read through local OCR 
   expect(unexpected).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+
+test('local marketing offer import uses native tables and does not send source bytes', async ({page})=>{
+  const session=await start(page,{destination:'marketing-offer-upload.html'});
+  const zip=await fixtures.marketingZip(JSZip);
+  const cell=text=>'<a:tc><a:txBody><a:p><a:r><a:t>'+text+'</a:t></a:r></a:p></a:txBody></a:tc>';
+  const row=values=>'<a:tr>'+values.map(cell).join('')+'</a:tr>';
+  zip.file('ppt/slides/slide2.xml','<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><a:p><a:r><a:t>5G指定專案購機享折價促案</a:t></a:r></a:p><a:p><a:r><a:t>活動期間 2026/11/01~2026/11/30</a:t></a:r></a:p></p:sp><p:graphicFrame><a:tbl>'+row(['品牌','機型','5G 999折價金額'])+row(['SYNTHETIC','測試機款','$200'])+'</a:tbl></p:graphicFrame></p:spTree></p:cSld></p:sld>');
+  await selectBytes(page.locator('#file'),'synthetic-marketing.pptx',await zip.generateAsync({type:'nodebuffer'}));
+  await expect(page.locator('#status')).toContainText('本機讀取完成');
+  await expect(page.locator('#count')).toContainText('1 筆');
+  await expect(page.locator('#list')).toContainText('測試機款');
+  await expect(page.locator('#export')).toBeDisabled();
+  await page.locator('#verify').check();
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#export').click();
+  const download=await downloadPromise;
+  const content=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  expect(content.schema).toBe('promotion-catalog/v1');
+  expect(content.rows[0].benefits[0].amount).toBe(200);
+  expect(session.unexpected).toEqual([]);
+  expect(session.calls).toEqual([]);
+  expect(session.pageErrors).toEqual([]);
+});

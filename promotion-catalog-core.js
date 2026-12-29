@@ -45,5 +45,15 @@
       (options.includeInactive||validity(row,date)==='active')&&query.every(word=>/^\d+$/.test(word)?new RegExp('(^|[^0-9])'+word+'($|[^0-9])').test(searchText(row)):searchText(row).includes(word)));
   }
   function amountLabel(benefit){const prefix=benefit.kind==='stacked_cap'?'疊加後最高折價':'活動折價上限';return prefix+' '+(benefit.amount===null?'待核對金額':'NT$ '+benefit.amount.toLocaleString('en-US'));}
-  return Object.freeze({SCHEMA,TYPES,STATUSES,normalize,taipeiDate,validity,validityLabel,filter,amountLabel});
+  // A separate conditional quote never overwrites a formal project price.
+  function quote(base,row,benefit,date,confirmed){
+    if(!confirmed)fail('請確認資格及原專案價尚未包含折價');
+    if(!Number.isSafeInteger(base)||base<0)fail('專案價必須為非負整數');
+    if(!row||validity(row,date)!=='active')fail('活動尚未生效或已關閉／到期');
+    if(!benefit||!row.benefits.includes(benefit)||benefit.kind!=='discount'||!Number.isSafeInteger(benefit.amount)||benefit.amount<0)fail('僅可選擇已確認的單項折價');
+    if(benefit.amount>base)fail('折價超過專案價，請核對正式價格');
+    return {base,discount:benefit.amount,after:base-benefit.amount};
+  }
+  return Object.freeze({SCHEMA,TYPES,STATUSES,normalize,taipeiDate,validity,validityLabel,filter,amountLabel,quote});
 });
+
