@@ -149,6 +149,29 @@ test('home entry, supervisor sign in, return and real logout use the existing se
   expect(calls.some(payload => payload?.action === 'ptlogout')).toBe(true);
 });
 
+test('marketing offer importer is a prominent authenticated workspace shortcut and opens the original local-only page', async ({ page }) => {
+  const { unexpected, pageErrors } = await start(page);
+  const link = page.getByRole('link', { name: '開啟行銷簡報本機匯入' });
+  await expect(link).toBeHidden();
+  await login(page);
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'marketing-offer-upload.html');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const shortcut = await link.boundingBox();
+    const files = await page.locator('#filesTitle').boundingBox();
+    expect(shortcut.y + shortcut.height).toBeLessThanOrEqual(files.y);
+  }
+  await link.click();
+  await expect(page).toHaveURL(/marketing-offer-upload\.html$/);
+  await expect(page.getByRole('heading', { name: '行銷簡報本機匯入', exact: true })).toBeVisible();
+  await expect(page.locator('#file')).toHaveAttribute('accept', '.pptx');
+  await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /connect-src 'none'/);
+  expect(unexpected).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 test('staff or device state does not unlock and a denied supervisor token is cleared', async ({ page }) => {
   await page.addInitScript(({ key, token }) => {
     localStorage.setItem('north12b_staff_session', 'SYNTHETIC-STAFF');
