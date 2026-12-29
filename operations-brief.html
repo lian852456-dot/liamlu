@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>作戰專區｜店長會議簡報</title>
-  <link rel="stylesheet" href="operations-brief.css?v=20261124-operations-review">
+  <link rel="stylesheet" href="operations-brief.css?v=20261230-marketing-entry">
 </head>
 <body>
 <main>
@@ -33,14 +33,22 @@
     </div>
     <p class="privacy">公司檔案在本頁記憶體處理。離頁、切到背景、重新整理、登出或登入到期會清除，返回後需重新選檔。</p>
 
+    <section class="marketing-entry" aria-labelledby="marketingEntryTitle">
+      <div>
+        <h2 id="marketingEntryTitle">行銷簡報本機匯入</h2>
+        <p>每月行銷優惠核對、更新本機行銷專區及手機查價，並匯出 DM。機密 PPTX 原檔不會上傳，已核對資料僅存於目前瀏覽器。</p>
+      </div>
+      <a class="marketing-entry-action" href="marketing-offer-upload.html">開啟行銷簡報本機匯入 <span aria-hidden="true">›</span></a>
+    </section>
+
     <section aria-labelledby="filesTitle">
-      <h2 id="filesTitle">1. 選檔與讀取</h2>
+      <h2 id="filesTitle">店長會議簡報｜1. 選檔與讀取</h2>
       <div class="field-grid">
         <label>會議月份<input id="meeting" type="month" required></label>
         <label>上月作戰範本<input id="templateFile" type="file" accept=".pptx">
           <small id="templateStatus">尚未選檔 · 真正輸出時才需要原始 PPTX 範本。</small>
         </label>
-        <p class="wide"><a href="marketing-offer-upload.html">行銷簡報本機匯入｜優惠核對、查價與行銷專區同步、DM</a></p><label class="wide">行銷簡報或逐頁圖片
+        <label class="wide">會議簡報素材（行銷簡報或逐頁圖片）
           <input id="marketingSource" type="file" multiple accept=".ppt,.pptx,.pdf,.png,.jpg,.jpeg,.webp" data-company-source data-category="行銷簡報">
           <small>可一次選多頁，檔名可附原頁碼。舊版 .ppt 請在 PowerPoint 開啟，選「檔案 → 另存新檔 → PowerPoint 簡報（.pptx）」，再匯入未加密副本。</small>
         </label>
