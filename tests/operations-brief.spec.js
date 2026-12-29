@@ -545,7 +545,7 @@ test('compare plans in one table, keep same-rent variants and export selected co
  await expect(page.locator('#cards')).not.toContainText('mo幣多');
  await page.locator('[data-key="broadband"]').click();
  await expect(page.locator('#cards thead th')).toHaveCount(3);
- await expect(page.locator('#shared')).toContainText('24個月');
+ await expect(page.locator('.commonNotes').first()).toContainText('24個月');
  await page.setViewportSize({width:390,height:844});
  expect(await page.locator('#cards').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
  await page.locator('#cards input').first().check();
@@ -554,4 +554,26 @@ test('compare plans in one table, keep same-rent variants and export selected co
  await page.locator('[data-key="全光速成雙"]').click();await expect(page.locator('#cards thead th')).toHaveCount(2);
  await page.locator('[data-key="insurance"]').click();await expect(page.locator('#cards tbody')).toContainText('測試機款');
  expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
+});
+
+test('好速同頁對照、影音圖示、跨表匯出與同仁圖分離',async({page})=>{
+ const {pageErrors}=await start(page,{destination:'marketing-zone.html'});
+ await page.evaluate(()=>{
+  const P=window.MarketingPublic,start=P.today();
+  const titles=['全光速成雙｜5G A','全光速加掛｜B','加掛影音雙享組｜C','加掛自由選 Mac｜D','Mac 選購價','加掛自由選｜E','【測試】A','加掛300Mbps自由選｜F','【測試】B','網路守護家'];
+  P.store(localStorage,{schema:P.SCHEMA,start,end:start,month:start.slice(0,7),offers:[],cards:titles.map((title,i)=>({section:'broadband',id:'demo'+i,title,headline:'測試',lines:[i===8?'300Mbps自由選':'服務']}))});
+ });
+ await page.reload();await page.click('[data-key=broadband]');
+ const buttons=page.locator('#projects button');await expect(buttons).toHaveCount(5);
+ for(const [i,n] of [2,3,2,2,1].entries()){
+  await buttons.nth(i).click();await expect(page.locator('#cards table')).toHaveCount(n);
+  if(i===1){
+   await page.locator('.stream img').evaluate(img=>img.decode());
+   await expect(page.locator('.stream')).toContainText('HBO Max');
+   await page.locator('#cards input').first().check();await page.locator('#cards input').last().check();
+   const wait=page.waitForEvent('download');await page.click('#selectedDm');expect((await wait).suggestedFilename()).toContain('影音雙享組＋Mac');
+  }
+ }
+ await expect(page.locator('#staffGuide')).toBeVisible();await expect(page.locator('#cards img')).toHaveCount(0);
+ expect(pageErrors).toEqual([]);
 });

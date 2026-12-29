@@ -16,31 +16,75 @@ function render(){
  $('period').textContent=catalog?(draft?'待核對草稿　':'')+catalog.start+' ～ '+catalog.end:'請載入已核對的交流檔。';
  const groups=catalog?M.groups(catalog,draft?draft.start:today()):new Map();
  $('tabs').innerHTML=Object.entries({mobile:'門號與影音',broadband:'好速',insurance:'新復原者',tradein:'舊換新'}).map(([k,v])=>button(k,v,section)).join('');
- const names=[...groups.keys()].filter(n=>groups.get(n)[0].section===section);
- if(!names.includes(name))name=names[0]||'';
- $('projects').innerHTML=names.length>1?names.map(n=>button(n,n,name)).join(''):'';
- $('projectName').textContent=name||'';
+ const bundles=[
+  ['全光速','全光速成雙','全光速加掛'],
+  ['影音雙享組＋自由選 Mac','加掛影音雙享組','加掛自由選・Mac','Mac 選購價'],
+  ['自由選・高速＋家電','加掛自由選・高速','高速家電選購價'],
+  ['自由選・300M＋家電','加掛自由選・300M','300M 家電選購價']
+ ];
+ const menus=new Map();
+ for(const [k,list] of groups){
+  if(list[0].section!==section)continue;
+  const bundle=bundles.find(b=>b.slice(1).includes(k));
+  const keys=bundle?bundle.slice(1).filter(v=>groups.has(v)):[k];
+  menus.set(keys[0],{label:keys.length>1?bundle[0]:keys[0],keys});
+ }
+ if(!menus.has(name))name=menus.keys().next().value||'';
+ $('projects').innerHTML=menus.size>1?[...menus].map(([n,b])=>button(n,b.label,name)).join(''):'';
+ const menu=menus.get(name);
+ $('projectName').textContent=menu?.label||'';
+ $('staffGuide').hidden=name!=='網路守護家';
  const term=$('search').value.trim().toLowerCase();
- const all=groups.get(name)||[];
- const match=c=>[c.title,c.headline,...c.lines].join(' ').toLowerCase().includes(term);
- const matches=all.filter(match);
- const keepContext=term&&matches.length&&!M.matrix(name,all).vertical;
- shown=keepContext?all:matches;
- $('shared').hidden=true;$('shared').replaceChildren();update();
- if(!shown.length){$('cards').innerHTML='<div class="empty">目前沒有符合條件的資料。</div>';return;}
+ const parts=[];
+ shown=[];
+ for(const key of menu?.keys||[]){
+  const all=groups.get(key);
+  const match=c=>[key,key==='加掛影音雙享組'?'HBO Max Prime Video':'',c.title,c.headline,...c.lines].join(' ').toLowerCase().includes(term);
+  const matches=all.filter(match);
+  if(!matches.length)continue;
+  const items=term&&!M.matrix(key,all).vertical?all:matches;
+  shown.push(...items);
+  parts.push({key,items,match});
+ }
+ update();
+ $('cards').classList.toggle('bundle',!!menu&&menu.keys.length>1);
+ $('cards').replaceChildren();
+ if(!parts.length){$('cards').innerHTML='<div class="empty">目前沒有符合條件的資料。</div>';return;}
+ for(const {key,items,match} of parts){
+  const pane=document.createElement('section');
+  pane.className='groupPanel';
+  if(menu.keys.length>1){
+   const h=document.createElement('h3');h.textContent=key;pane.append(h);
+  }
+  if(key==='加掛影音雙享組'){
+   pane.innerHTML+='<div class="stream"><img src="'+root.MarketingTableDM.icon+'" alt="">HBO Max ＋ Prime Video</div>';
+  }
+  const box=document.createElement('div');box.className='compareBox';box.tabIndex=0;
+  pane.append(box);$('cards').append(pane);
+  table(key,items,box,pane,term,match);
+ }
+ $('cards').scrollTop=0;$('cards').scrollLeft=0;
+}
+function table(name,shown,box,pane,term,match){
  const m=M.matrix(name,shown),cols=m.head.length;
  const width=m.vertical?850:145+158*(cols-1);
- $('cards').innerHTML='<table class="'+(m.vertical?'models':'plans')+'" aria-label="'+E(name)+'"><colgroup><col style="width:'+(m.vertical?'29%':'140px')+'">'+(m.vertical?'<col style="width:26%"><col>':'<col span="'+(cols-1)+'">')+'</colgroup><thead><tr>'+m.head.map((v,i)=>'<th scope="col">'+(!m.vertical&&i?choose(shown[i-1],v):E(v))+'</th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr class="'+(!m.vertical&&/月租|每月合計/.test(r[0])?'em':'')+'"><th scope="row">'+(m.vertical?choose(shown[i],r[0]):E(r[0]))+'</th>'+r.slice(1).map(t=>'<td>'+E(t)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- $('cards').querySelector('table').style.minWidth=width+'px';
- $('cards').scrollTop=0;$('cards').scrollLeft=0;
- if(keepContext){
-  const box=$('cards'),headers=box.querySelectorAll('thead th');
+ box.innerHTML='<table class="'+(m.vertical?'models':'plans')+'" aria-label="'+E(name)+'"><colgroup><col style="width:'+(m.vertical?'29%':'140px')+'">'+(m.vertical?'<col style="width:26%"><col>':'<col span="'+(cols-1)+'">')+'</colgroup><thead><tr>'+m.head.map((v,i)=>'<th scope="col">'+(!m.vertical&&i?choose(shown[i-1],v):E(v))+'</th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr class="'+(!m.vertical&&/月租|每月合計/.test(r[0])?'em':'')+'"><th scope="row">'+(m.vertical?choose(shown[i],r[0]):E(r[0]))+'</th>'+r.slice(1).map(t=>'<td>'+E(t)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ box.querySelector('table').style.minWidth=width+'px';
+ if(term&&!m.vertical){
+  const matches=shown.filter(match),headers=box.querySelectorAll('thead th');
   shown.forEach((c,i)=>{if(match(c))headers[i+1].classList.add('matchPlan');});
   box.scrollLeft=Math.max(0,headers[shown.indexOf(matches[0])+1].offsetLeft-150);
   $('count').textContent='符合 '+matches.length+' 欄，保留全表供比較。'+$('count').textContent;
  }
- if(m.common.length){$('shared').hidden=false;$('shared').innerHTML='<strong>共同優惠與申辦說明</strong>'+m.common.map(s=>'<p>'+E(s)+'</p>').join('');}
+ if(m.common.length){const shared=document.createElement('div');shared.className='commonNotes';pane.append(shared);shared.innerHTML='<strong>共同優惠與申辦說明</strong>'+m.common.map(s=>'<p>'+E(s)+'</p>').join('');}
 }
+$('guideFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(!/^image\/(png|jpeg|webp)$/.test(f.type)||f.size>10000000)return alert('請選擇 10 MB 以內的 JPG、PNG 或 WebP 圖片。');
+ const img=$('guideImage');
+ if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);
+ img.src=URL.createObjectURL(f);img.hidden=false;
+};
 function fresh(){selected.clear();$('search').value='';render();}
 $('tabs').onclick=e=>{const k=e.target.dataset.key;if(k){section=k;name=k==='mobile'?'影音多':k==='broadband'?'一般好速成雙':'';fresh();}};
 $('projects').onclick=e=>{if(e.target.dataset.key){name=e.target.dataset.key;fresh();}};
