@@ -22,6 +22,9 @@ on:
       - 'tests/home-reminder-model.test.cjs'
       - 'tests/home-navigation-contract.test.cjs'
       - 'operations-*'
+      - 'marketing-*'
+      - 'tests/marketing-public.test.cjs'
+      - 'threec-query.html'
       - 'tests/operations-*'
       - 'assets/vendor/operations-ocr/**'
       - 'tradein-progress.html'
@@ -105,7 +108,7 @@ jobs:
           node -e "new Function(require('fs').readFileSync('gas/Code.gs', 'utf8'))"
           node --test tests/tradein-owner-fence.test.cjs tests/tradein-models.test.cjs tests/tradein-targets-brief.test.cjs tests/phone-stock-sync-contract.test.cjs tests/threec-private-runtime.test.cjs
       - name: Validate operations source contracts
-        run: node --test tests/operations-*.test.mjs
+        run: node --test tests/operations-*.test.mjs tests/marketing-public.test.cjs
       - name: Run isolated homepage browser checks
         env:
           TEST_BASE_URL: http://127.0.0.1:4173/
