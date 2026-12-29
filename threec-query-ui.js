@@ -171,12 +171,12 @@
   function cellHtml(row,col){
     if(!Compare.hasQuote(row,col))return '';
     const cell=Compare.cell(row,col),value=Number(String(cell.value).replace(/,/g,''));
-    const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:state.shopping?.snapshot?.source_version_date||''};
+    const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',project:col.project,raw:col.raw,plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:state.shopping?.snapshot?.source_version_date||''};
     let offers=[];try{if(P&&!offline&&!state.shopping?.localReference&&Number.isSafeInteger(value)&&value>=0&&cell.kind!=='missing'&&cell.kind!=='absent')offers=P.eligible(marketingCatalog,q);}catch{}
     const included=offers.filter(r=>r.type==='purchase'),extra=offers.filter(r=>r.type!=='purchase');
     const props=extra.length?` tabindex="0" role="button" title="選取此專案價試算優惠" data-reviewed-quote="${esc(JSON.stringify(q))}"`:'';
     const labels=included.length?`<span class="marketing-included">已含5G購機優惠 NT$ ${esc([...new Set(included.map(r=>r.amount))].map(x=>x.toLocaleString('en-US')).join('／'))}</span>`:'';
-    return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>${labels}${extra.length?'<span class="marketing-extra">可勾選額外優惠</span>':''}`;
+    return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>${labels}${extra.length?`<button type="button" class="marketing-extra" data-reviewed-quote="${esc(JSON.stringify(q))}">可勾選額外優惠（${new Set(extra.map(r=>r.type)).size}項）</button>`:''}`;
   }
   function setReadingMode(mode){readingMode=mode;rowPage=0;$('tableModeBtn').setAttribute('aria-pressed',String(mode==='table'));$('cardModeBtn').setAttribute('aria-pressed',String(mode==='card'));$('cardConditionField').classList.toggle('hidden',mode!=='card');renderShopping();}
   let marketingCatalog=null;

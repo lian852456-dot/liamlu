@@ -32,13 +32,24 @@ function active(c,d=today()){return c&&c.start<=d&&d<=c.end;}
 function readAll(storage){try{const raw=JSON.parse(storage.getItem(KEY)||'[]');return Array.isArray(raw)?raw.map(validate):[];}catch{return [];}}
 function store(storage,c){const v=validate(c),all=readAll(storage).filter(x=>x.month!==v.month);all.push(v);all.sort((a,b)=>b.month.localeCompare(a.month));storage.setItem(KEY,JSON.stringify(all.slice(0,12)));return v;}
 function current(storage,d=today()){return readAll(storage).find(c=>active(c,d))||null;}
+// An XH retail price column does not prove CBG eligibility. It is only a
+// candidate for a conditional quote, subject to staff confirmation.
+function cbgMode(q){
+ const plan=String(q.plan||'').normalize('NFKC');
+ if(q.enterprise||/企客|企業|自由選|精選\s*T/i.test(plan))return '';
+ if(/CBG/i.test(plan))return 'explicit';
+ const project=String(q.project||'').normalize('NFKC').replace(/\s/g,'');
+ const raw=String(q.raw||'').normalize('NFKC').replace(/\s/g,'');
+ const m=raw.match(/^5G_XH\((\d+)\)-新申裝\/續約\/(\d+)H(?:_(?:VIP(?:加碼版)?|加碼版))?$/i);
+ return project==='5G-新申裝/續約'&&m&&Number(m[1])===Number(q.term)&&Number(m[2])===Number(q.rent)?'conditional':'';
+}
 function matches(r,q,date){
  if(r.start>date||r.end<date)return false;const rb=brand(r.brand)||brand(r.model),qb=brand(q.brand)||brand(q.model);if(rb&&qb!==rb)return false;const rm=canonical(r.model),qm=canonical(q.model);if(rm!==qm&&rm+'5g'!==qm)return false;
  const a=spec(q.model);if(r.ram!==null&&r.ram!==(size(q.ram)||a.ram))return false;if(r.capacity!==null&&r.capacity!==(size(q.capacity)||a.capacity))return false;
  const rent=Number(q.rent),term=Number(q.term),plan=String(q.plan||'').normalize('NFKC');
  if(!int(rent,1,100000)||!int(term,1,120)||rent<r.min||rent>r.max||(r.rents.length&&!r.rents.includes(rent))||(r.terms.length&&!r.terms.includes(term))||r.exclude1399_48&&rent===1399&&term===48)return false;
  if(q.enterprise||/企客|企業|自由選|精選\s*T/i.test(plan))return false;
- if(r.plan==='cbg'&&!/CBG/i.test(plan))return false;
+ if(r.plan==='cbg'&&!cbgMode(q))return false;
  if(r.plan==='5g'&&!/5\s*G|CBG/i.test(plan))return false;
  return true;
 }
@@ -60,5 +71,5 @@ function quote(c,q,ids,confirmed,d=today()){
  if(discount>q.price)throw Error('折價超過原價格，請核對正式報價');
  return {base:q.price,discount,after:q.price-discount,capped:discount<sum};
 }
-return {KEY,SCHEMA,brand,TYPES,SECTIONS,spec,canonical,size,today,validate,active,readAll,store,current,matches,eligible,compatible,quote};
+return {KEY,SCHEMA,brand,TYPES,SECTIONS,spec,canonical,size,today,validate,active,readAll,store,current,matches,cbgMode,eligible,compatible,quote};
 });
