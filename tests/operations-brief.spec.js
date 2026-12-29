@@ -532,3 +532,26 @@ test('reviewed marketing package updates the local zone and produces a customer 
   await page.reload();await expect(page.locator('#cards')).toContainText('合成門號方案');
   expect(calls).toEqual([]);expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
 });
+
+test('compare plans in one table, keep same-rent variants and export selected columns',async({page})=>{
+ const {pageErrors,unexpected}=await start(page,{destination:'marketing-zone.html'});
+ await page.evaluate(()=>{
+  const P=window.MarketingPublic,start=P.today(),month=start.slice(0,7);
+  const card=(id,section,title)=>({id,section,title,headline:'$888／月',lines:['合約：24個月','上網：'+id]});
+  P.store(localStorage,{schema:P.SCHEMA,start,end:start,month,offers:[],cards:[
+   card('a','mobile','影音多｜5G 888S'),card('b','mobile','mo幣多 888S'),card('c','broadband','一般好速成雙｜4G 888'),card('d','broadband','一般好速成雙｜5G 888'),card('e','broadband','全光速成雙｜5G 888'),card('f','insurance','測試機款')]});
+ });
+ await page.reload();await expect(page.locator('#cards table')).toHaveCount(1);
+ await expect(page.locator('#cards')).not.toContainText('mo幣多');
+ await page.locator('[data-key="broadband"]').click();
+ await expect(page.locator('#cards thead th')).toHaveCount(3);
+ await expect(page.locator('#shared')).toContainText('24個月');
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.locator('#cards').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ await page.locator('#cards input').first().check();
+ const download=page.waitForEvent('download');await page.locator('#selectedDm').click();
+ const bytes=await fs.readFile(await (await download).path());expect(bytes.slice(1,4).toString()).toBe('PNG');
+ await page.locator('[data-key="全光速成雙"]').click();await expect(page.locator('#cards thead th')).toHaveCount(2);
+ await page.locator('[data-key="insurance"]').click();await expect(page.locator('#cards tbody')).toContainText('測試機款');
+ expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
+});
