@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const P=root.MarketingPublic,host=document.getElementById('promotionCatalog');if(!P||!host)return;
+const P=root.MarketingPublic,host=document.getElementById('reviewedMarketingQuote');if(!P||!host)return;
 let q=null,catalog=null,chosen=new Set();
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n).toLocaleString('zh-TW');

@@ -43,7 +43,7 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
   assert.deepEqual(staffHrefs, [
     'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'audit-report.html',
     'https://twm-store-inspection.liamlu245.chatgpt.site/',
-    'threec-query.html'
+    'marketing-zone.html', 'threec-query.html'
   ]);
   assert.equal(cards(navigation('督導專區')).length, 11);
   const city = cardFor(html, 'city-play.html');
@@ -133,3 +133,4 @@ test('trade-in presentation is a supervisor tool and explains the verification g
   assert.match(card, /督導驗證/);
   assert.doesNotMatch(navigation('同仁大廳'), /href="tradein-brief\.html"/);
 });
+

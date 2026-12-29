@@ -514,3 +514,20 @@ test('local marketing offer import uses native tables and does not send source b
   expect(session.calls).toEqual([]);
   expect(session.pageErrors).toEqual([]);
 });
+
+test('reviewed marketing package updates the local zone and produces a customer DM without network calls', async ({page})=>{
+  const {calls,unexpected,pageErrors}=await start(page,{destination:'marketing-zone.html'});
+  const date=await page.evaluate(()=>window.MarketingPublic.today()),month=date.slice(0,7);
+  const first=month+'-01',last=month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+  const pkg={schema:'marketing-reviewed/v1',month,start:first,end:last,offers:[],cards:[{id:'c1',section:'mobile',title:'合成門號方案',headline:'合成月租',lines:['合成優惠內容']}],secret:'SYNTHETIC-NOT-EXPORTED'};
+  await selectBytes(page.locator('#import'),'synthetic-reviewed.json',Buffer.from(JSON.stringify(pkg)),'application/json');
+  await expect(page.locator('#accept')).toBeDisabled();
+  await page.locator('#confirm').check();await page.locator('#accept').click();
+  await expect(page.locator('#cards')).toContainText('合成門號方案');
+  const persisted=await page.evaluate(()=>localStorage.getItem(window.MarketingPublic.KEY));
+  expect(persisted).not.toContain('SYNTHETIC-NOT-EXPORTED');
+  const download=page.waitForEvent('download');await page.locator('[data-dm]').click();
+  expect((await download).suggestedFilename()).toMatch(/DM\.png$/);
+  await page.reload();await expect(page.locator('#cards')).toContainText('合成門號方案');
+  expect(calls).toEqual([]);expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
+});

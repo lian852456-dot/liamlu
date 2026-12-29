@@ -5,7 +5,7 @@
   function mount(host){
     let catalog=null,epoch=0,currentImage='',limit=12,lastFilter='',baseQuote=null;
     const defaultType=document.body.dataset.queryKind==='tradein'?'tradein':'';
-    host.innerHTML=`<summary>當月購機優惠與舊換新加碼</summary><div class="promo-body">
+    host.innerHTML=`<summary>舊版優惠來源核對（本機檔案）</summary><div class="promo-body">
       <p class="promo-intro">依機款核對購機折價、舊換新加碼、老客戶及回娘家條件。點選手機正式專案價可帶入獨立優惠試算；不會改寫售價或回收價。</p>
       <div class="promo-import"><label>載入活動資料檔（JSON）<input data-promo="file" type="file" accept=".json,application/json"></label><button data-promo="clear" type="button" disabled>清除活動資料</button></div>
       <div class="promo-quote" data-promo="quote" hidden><strong>所選專案價｜資格折價試算</strong><p data-promo="base-label"></p><label>選擇單項優惠<select data-promo="offer"><option value="">先載入資料及選取優惠</option></select></label><label><input type="checkbox" data-promo="confirmed"> 已核對同一機款、資費、約期與優惠資格，且原專案價未包含此折價</label><p data-promo="estimate" role="status"></p><small>此為條件試算；只扣一項折價。疊加後最高折價、未知金額及未生效活動不會自動扣減。</small></div><p class="promo-message" data-promo="message" role="status">尚未載入活動資料。僅在本頁使用所選檔案，離頁後清除。</p>
@@ -47,7 +47,7 @@
       if(!baseQuote)return;
       $('quote').hidden=false;
       $('base-label').textContent=baseQuote.model+'｜'+baseQuote.plan+'｜原專案價 '+baseQuote.price.toLocaleString('en-US')+' 元';
-      const options=rows.filter(row=>Core.validity(row,Core.taipeiDate())==='active').flatMap(row=>row.benefits.flatMap((b,i)=>b.kind==='discount'&&Number.isSafeInteger(b.amount)?[{key:JSON.stringify([row.id,i]),label:row.model+'｜'+Core.TYPES[row.type]+'｜'+Core.amountLabel(b)+'｜'+b.condition}]:[]));
+      const options=rows.filter(row=>row.type!=='purchase'&&Core.validity(row,Core.taipeiDate())==='active').flatMap(row=>row.benefits.flatMap((b,i)=>b.kind==='discount'&&Number.isSafeInteger(b.amount)?[{key:JSON.stringify([row.id,i]),label:row.model+'｜'+Core.TYPES[row.type]+'｜'+Core.amountLabel(b)+'｜'+b.condition}]:[]));
       const prior=$('offer').value;
       $('offer').innerHTML='<option value="">請選擇經核對的優惠</option>'+options.map(o=>'<option value="'+escape(o.key)+'">'+escape(o.label)+'</option>').join('');
       if(options.some(o=>o.key===prior))$('offer').value=prior;else $('confirmed').checked=false;
