@@ -1,8 +1,8 @@
 (function(root){
 'use strict';
-const P=root.MarketingPublic,M=root.MarketingMatrix,$=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=root.MarketingPublic,L=root.MarketingLocalStore,M=root.MarketingMatrix,$=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const preview=!!$('testDate'),today=()=>preview?$('testDate').value:P.today();
-let pending=null,section='mobile',name='影音多',catalog=null,shown=[],selected=new Set(),draft=null;
+let pending=null,section='mobile',name='影音多',catalog=null,shown=[],selected=new Set(),draft=null,saving=false;
 function button(k,v,active){return '<button data-key="'+E(k)+'" aria-pressed="'+(active===k)+'">'+E(v)+'</button>';}
 function choose(c,label){return '<label><input type="checkbox" data-id="'+E(c.id)+'" '+(selected.has(c.id)?'checked':'')+'>'+E(label)+'</label>';}
 function update(){
@@ -11,9 +11,9 @@ function update(){
  $('resetPick').hidden=!selected.size;
 }
 function render(){
- catalog=draft||P.current(localStorage,today());
- $('monthTitle').textContent=catalog?catalog.month.replace('-','年')+'月行銷優惠':'本月尚無核對後優惠';
- $('period').textContent=catalog?(draft?'待核對草稿　':'')+catalog.start+' ～ '+catalog.end:'請載入已核對的交流檔。';
+ catalog=draft||L.current(today());
+ $('monthTitle').textContent=catalog?catalog.month.replace('-','年')+'月行銷優惠':L.state()==='loading'?'正在讀取本機行銷優惠…':'本月尚無核對後優惠';
+ $('period').textContent=catalog?(draft?'待核對草稿　':'')+catalog.start+' ～ '+catalog.end:L.state()==='error'?'本機資料庫無法讀取：'+L.error()+'。請保留交流檔後重試。':L.state()==='loading'?'請稍候…':'請載入已核對的交流檔。';
  const groups=catalog?M.groups(catalog,draft?draft.start:today()):new Map();
  $('tabs').innerHTML=Object.entries({mobile:'門號與影音',broadband:'好速',insurance:'新復原者',tradein:'舊換新'}).map(([k,v])=>button(k,v,section)).join('');
  const bundles=[
@@ -99,8 +99,8 @@ $('selectedDm').onclick=async()=>{try{
  await root.MarketingTableDM(name,list,catalog.start+' ～ '+catalog.end,preview);
  }catch(e){alert(e.message);}};
 $('import').onchange=async()=>{pending=null;$('pending').hidden=true;$('confirm').checked=false;$('accept').disabled=true;const f=$('import').files[0];if(!f)return;try{if(f.size>2*1024*1024)throw Error('交流檔過大');pending=P.validate(JSON.parse(await f.text()));$('pendingText').textContent=pending.month+'｜'+pending.offers.length+'筆手機優惠／'+pending.cards.length+'筆對客專案｜'+pending.start+'～'+pending.end;$('pending').hidden=false;}catch(e){$('importResult').textContent='未載入：'+e.message;}finally{$('import').value='';}};
-$('confirm').onchange=()=>{$('accept').disabled=!pending||!$('confirm').checked;};$('accept').onclick=()=>{try{if(!pending||!$('confirm').checked)return;if(P.readAll(localStorage).some(x=>x.month===pending.month)&&!confirm('是否取代本機同月份資料？'))return;const c=P.store(localStorage,pending);$('importResult').textContent='已寫入 '+c.month+' 本機核對資料。';pending=null;draft=null;$("pending").hidden=true;fresh();}catch(e){$('importResult').textContent='未載入：'+e.message;}};
-root.addEventListener('storage',e=>{if(e.key===P.KEY)fresh();});
+$('confirm').onchange=()=>{$('accept').disabled=saving||!pending||!$('confirm').checked;};
+$('accept').onclick=async()=>{if(saving||!pending||!$('confirm').checked)return;const next=pending;saving=true;$('accept').disabled=true;$('import').disabled=true;$('confirm').disabled=true;try{$('importResult').textContent='正在匯入本機資料庫…';const existing=await L.refresh();if(!existing)throw Error(L.error()||'本機核對資料讀取失敗');if(existing.some(x=>x.month===next.month)&&!confirm('是否取代本機同月份資料？')){$('importResult').textContent='已取消，本機資料保持不變。';return;}const c=await L.save(next);$('importResult').textContent='已寫入並讀回 '+c.month+' 本機核對資料。';pending=null;draft=null;$("pending").hidden=true;fresh();}catch(e){$('importResult').textContent='未完成載入：'+L.message(e)+'。請保留原交流檔。';}finally{saving=false;$('import').disabled=false;$('confirm').disabled=false;$('accept').disabled=!pending||!$('confirm').checked;}};
 root.addEventListener('marketing:updated',()=>{draft=null;fresh();});
 if(preview){
  $('testDate').onchange=()=>{draft=null;fresh();};

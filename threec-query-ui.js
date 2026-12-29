@@ -181,7 +181,7 @@
   function setReadingMode(mode){readingMode=mode;rowPage=0;$('tableModeBtn').setAttribute('aria-pressed',String(mode==='table'));$('cardModeBtn').setAttribute('aria-pressed',String(mode==='card'));$('cardConditionField').classList.toggle('hidden',mode!=='card');renderShopping();}
   let marketingCatalog=null;
   function renderShopping(){
-    try{marketingCatalog=scope.MarketingPublic?.current(localStorage)||null;}catch{marketingCatalog=null;}
+    try{marketingCatalog=scope.MarketingLocalStore?.current()||null;}catch{marketingCatalog=null;}
     const target=$('shoppingResults'),response=state.shopping;
     if(!response||!response.snapshot){$('shoppingMeta').innerHTML='';$('shoppingSummary').textContent='';target.innerHTML=`<div class="empty">${response?'尚未發布正式資料：手機專案／3C。':'尚未讀取正式手機專案資料。'}</div>`;['columnPrev','columnNext','rowPrev','rowNext'].forEach(id=>$(id).disabled=true);return;}
     $('shoppingMeta').innerHTML=metaHtml(Core.sourceMeta(response.snapshot,response.registry,'shopping'),response.localReference);
@@ -286,7 +286,6 @@
     $('tableModeBtn').addEventListener('click',()=>setReadingMode('table'));$('cardModeBtn').addEventListener('click',()=>setReadingMode('card'));$('shoppingCardCondition').addEventListener('change',()=>{rowPage=0;renderShopping();});
     [['rowPrev','row',-1],['rowNext','row',1],['columnPrev','column',-1],['columnNext','column',1]].forEach(([id,axis,direction])=>$(id).addEventListener('click',()=>{if(axis==='row')rowPage+=direction;else{columnPage+=direction;rowPage=0;}renderShopping();}));
     if(scope.matchMedia('(max-width:700px)').matches)document.querySelector('.filter-details').open=false;
-    scope.addEventListener('storage',event=>{if(event.key===scope.MarketingPublic?.KEY)renderShopping();});
     scope.addEventListener('marketing:updated',renderShopping);
     setShoppingSegment(shoppingSegment);setReadingMode(readingMode);
     let changeSearchTimer=0;

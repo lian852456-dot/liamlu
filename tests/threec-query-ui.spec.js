@@ -499,9 +499,9 @@ test('standard 5G XH price rows show all conditional CBG choices and preserve qu
  const src={status:'ok',snapshot:{kind:'shopping',source_version_date:start,snapshot_hash:'synthetic-cbg-qa',rows:[{brand:'Google',model:'Pixel QA (5G) 256GB',colorless_model:'Pixel QA (5G) 256GB',source_sheet:'synthetic',retail_price:'22900',project_prices:{'5G_XH(24)-新申裝/續約／999H':'15000','5G_XH(24)-新申裝/續約／1399H':'12000','(企客_5G)榮耀之星1399H(24)_Android':'9000'}}]},changesDeferred:true};
  await page.route('**/exec*',route=>{const p=publicPayload(route.request());return fulfillPublic(route,{contentType:'application/json',body:JSON.stringify(p.kind==='shopping'?src:response('tradein'))});});
  await page.goto(PAGE_URL);await expect(page.locator('#queryStatus')).toContainText('已讀取正式資料');
- await page.evaluate(({month,start,end})=>{
-  const P=window.MarketingPublic,b={model:'Pixel QA',brand:'Google',ram:null,capacity:null,start,end,min:0,max:100000,rents:[],terms:[],plan:'cbg',exclude1399_48:false,condition:'合成測試',combo:'three',cap:null};
-  P.store(localStorage,{schema:P.SCHEMA,month,start,end,cards:[],offers:['tradein','return','newfriend','upgrade','upgrade4'].map((type,i)=>({...b,id:'qa'+i,type,amount:(i+1)*100,plan:i?'cbg':'any',min:i>=3?1399:0}))});
+ await page.evaluate(async({month,start,end})=>{
+  const P=window.MarketingPublic,L=window.MarketingLocalStore,b={model:'Pixel QA',brand:'Google',ram:null,capacity:null,start,end,min:0,max:100000,rents:[],terms:[],plan:'cbg',exclude1399_48:false,condition:'合成測試',combo:'three',cap:null};
+  await L.save({schema:P.SCHEMA,month,start,end,cards:[],offers:['tradein','return','newfriend','upgrade','upgrade4'].map((type,i)=>({...b,id:'qa'+i,type,amount:(i+1)*100,plan:i?'cbg':'any',min:i>=3?1399:0}))});
  },{month,start,end});
  await page.reload();await expect(page.locator('#queryStatus')).toContainText('已讀取正式資料');
  await expect(page.locator('button.marketing-extra')).toHaveCount(2);

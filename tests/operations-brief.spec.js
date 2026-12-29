@@ -512,8 +512,19 @@ test('optional genuine November marketing page files are read through local OCR 
 });
 
 
-test('local marketing offer import uses native tables and does not send source bytes', async ({page})=>{
+test('local marketing offer import succeeds with a full legacy storage quota, preserves old data and does not send source bytes', async ({page})=>{
   const session=await start(page,{destination:'marketing-offer-upload.html'});
+  const legacy=await page.evaluate(()=>{
+    const P=window.MarketingPublic;
+    const old={schema:P.SCHEMA,month:'2026-10',start:'2026-10-01',end:'2026-10-31',offers:[],cards:[{id:'old',section:'mobile',title:'合成舊月',headline:'舊方案',lines:['舊月優惠']}]};
+    P.store(localStorage,old);const before=localStorage.getItem(P.KEY);
+    // Fill the actual Chromium Web Storage quota without overwriting any existing key.
+    let lo=0,hi=8*1024*1024;while(lo<hi){const mid=Math.ceil((lo+hi)/2);try{localStorage.setItem('SYNTHETIC-quota-fill','x'.repeat(mid));lo=mid;}catch(e){if(e.name!=='QuotaExceededError')throw e;hi=mid-1;}}
+    localStorage.setItem('SYNTHETIC-quota-fill','x'.repeat(lo));
+    let quota=false;try{localStorage.setItem(P.KEY,before+' '.repeat(4096));}catch(e){quota=e.name==='QuotaExceededError';}
+    if(!quota)throw Error('Synthetic quota was not exhausted');
+    return {before,length:lo};
+  });
   const zip=await fixtures.marketingZip(JSZip);
   const cell=text=>'<a:tc><a:txBody><a:p><a:r><a:t>'+text+'</a:t></a:r></a:p></a:txBody></a:tc>';
   const row=values=>'<a:tr>'+values.map(cell).join('')+'</a:tr>';
@@ -533,6 +544,10 @@ test('local marketing offer import uses native tables and does not send source b
   expect(content.offers[0].amount).toBe(200);
   expect(content.offers[0].type).toBe('purchase');
   expect(JSON.stringify(content)).not.toContain('synthetic-marketing.pptx');
+  await page.locator('#apply').click();await expect(page.locator('#result')).toContainText('已更新並讀回 '+content.month);
+  await page.reload();await expect(page.locator('#stored')).toContainText(content.month);await expect(page.locator('#stored')).toContainText('2026-10');
+  const readback=await page.evaluate(async()=>{const L=window.MarketingLocalStore,P=window.MarketingPublic;const data=await L.refresh();const keys=await new Promise((res,rej)=>{const req=indexedDB.open(L.DB);req.onerror=()=>rej(req.error);req.onsuccess=()=>{const db=req.result,r=db.transaction(L.TABLE).objectStore(L.TABLE).getAllKeys();r.onsuccess=()=>{db.close();res(r.result);};r.onerror=()=>{db.close();rej(r.error);};};});return {data,keys,legacy:localStorage.getItem(P.KEY),fill:localStorage.getItem('SYNTHETIC-quota-fill').length};});
+  expect(readback.data.find(c=>c.month===content.month)).toEqual(content);expect(readback.keys).toEqual(expect.arrayContaining(['2026-10',content.month]));expect(readback.legacy).toBe(legacy.before);expect(readback.fill).toBe(legacy.length);
   expect(session.unexpected).toEqual([]);
   expect(session.calls).toEqual([]);
   expect(session.pageErrors).toEqual([]);
@@ -543,14 +558,16 @@ test('reviewed marketing package updates the local zone and produces a customer 
   const date=await page.evaluate(()=>window.MarketingPublic.today()),month=date.slice(0,7);
   const first=month+'-01',last=month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
   const pkg={schema:'marketing-reviewed/v1',month,start:first,end:last,offers:[],cards:[{id:'c1',section:'mobile',title:'合成門號方案',headline:'合成月租',lines:['合成優惠內容']}],secret:'SYNTHETIC-NOT-EXPORTED'};
+  const second=await page.context().newPage();await second.goto(base+'marketing-zone.html');await expect(second.locator('#monthTitle')).toContainText('本月尚無');
   await page.locator('details summary').first().click();
   await selectBytes(page.locator('#import'),'synthetic-reviewed.json',Buffer.from(JSON.stringify(pkg)),'application/json');
   await expect(page.locator('#accept')).toBeDisabled();
   await page.locator('#confirm').check();await page.locator('#accept').click();
   await expect(page.locator('#cards')).toContainText('合成門號方案');
-  const persisted=await page.evaluate(()=>localStorage.getItem(window.MarketingPublic.KEY));
-  expect(persisted).not.toContain('SYNTHETIC-NOT-EXPORTED');
-  const download=page.waitForEvent('download',{timeout:12000});await page.locator('[data-dm]').click();
+  const persisted=await page.evaluate(()=>JSON.stringify(window.MarketingLocalStore.readAll()));
+  expect(persisted).toContain('合成門號方案');expect(persisted).not.toContain('SYNTHETIC-NOT-EXPORTED');
+  await expect(second.locator('#cards')).toContainText('合成門號方案');await second.close();
+  const download=page.waitForEvent('download',{timeout:12000});await page.locator('#selectedDm').click();
   expect((await download).suggestedFilename()).toMatch(/DM\.png$/);
   await page.reload();await expect(page.locator('#cards')).toContainText('合成門號方案');
   expect(calls).toEqual([]);expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
