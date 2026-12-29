@@ -15,3 +15,24 @@ test('Galaxy A57 verified product code matches only the right model, memory and 
  assert.equal(P.eligible(c,row,start).length,1);
  for(const patch of [{model:'Galaxy A57 Pro A576BE (5G)'},{model:'Galaxy A57 A576BX (5G)'},{brand:'Google'},{capacity:'256GB'},{versionDate:'2098-12-15'}])assert.equal(P.eligible(c,{...row,...patch},start).length,0);
 });
+test('ordinary 5G XH headings offer conditional CBG choices without changing date or eligibility guards',()=>{
+ const c=catalog(['tradein','return','newfriend','upgrade','upgrade4'].map((type,i)=>offer('alias'+i,type,{plan:i?'cbg':'any',combo:'three',min:i>=3?1399:0,amount:(i+1)*100})));
+ const row=(rent,term,suffix='')=>({...q,rent,term,project:'5G-新申裝/續約',raw:'5G_XH('+term+')-新申裝/續約／'+rent+'H'+suffix,plan:'5G-新申裝/續約'});
+ for(const term of [24,30,36,48]){
+  assert.equal(P.cbgMode(row(1399,term)),'conditional');
+  assert.equal(P.eligible(c,row(1399,term),start).length,5);
+  assert.equal(P.eligible(c,row(999,term),start).length,3);
+ }
+ for(const suffix of ['_VIP','_加碼版','_VIP加碼版'])assert.equal(P.eligible(c,row(1399,48,suffix),start).length,5);
+ const selected=['alias0','alias1','alias3'];const r=row(1399,48);
+ assert.throws(()=>P.quote(c,r,selected,false,start));
+ assert.equal(P.quote(c,r,selected,true,start).after,21100);
+ assert.throws(()=>P.quote(c,r,['alias1','alias2'],true,start));
+ assert.throws(()=>P.quote(c,r,['alias3','alias4'],true,start));
+ for(const patch of [{enterprise:true},{plan:'企客 5G'},{plan:'精選T專案'},{project:'其他5G'},{raw:'5G_XH(24)-新申裝/續約／1399H'},{raw:'5G_XH(48)-新申裝/續約／999H'},{raw:'5G_XH(48)-新申裝/續約／1399H_其他'}]){
+  assert.equal(P.cbgMode({...r,...patch}),'');
+  assert.equal(P.eligible(c,{...r,...patch},start).filter(x=>x.plan==='cbg').length,0);
+ }
+ assert.equal(P.eligible(c,{...r,versionDate:'2098-12-01'},start).length,0);
+ assert.equal(P.eligible(c,r,'2099-02-01').length,0);
+});

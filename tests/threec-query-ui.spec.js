@@ -493,3 +493,33 @@ for(const width of [320,390,1280])test(`正式預設第6版 ${width}px 獨立分
  const size=await page.evaluate(()=>({root:document.documentElement.scrollWidth,width:innerWidth}));expect(size.root).toBeLessThanOrEqual(size.width);expect(JSON.stringify(snapshot)).toBe(before);expect(calls).toHaveLength(2);expect(calls.every(p=>p.action==='threec_snapshot_read')).toBe(true);
  failed=true;await page.locator('#refreshBtn').click();await expect(page.locator('#queryStatus')).toContainText('合成拒絕讀取');await expect(page.locator('.official-price-table')).toHaveCount(0);await expect(page.locator('#tradeinResults')).not.toContainText('QA 40');expect(errors).toEqual([]);
 });
+
+test('standard 5G XH price rows show all conditional CBG choices and preserve qualification and expiry',async({page})=>{
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),month=date.slice(0,7),start=month+'-01',end=month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).getUTCDate();
+ const src={status:'ok',snapshot:{kind:'shopping',source_version_date:start,snapshot_hash:'synthetic-cbg-qa',rows:[{brand:'Google',model:'Pixel QA (5G) 256GB',colorless_model:'Pixel QA (5G) 256GB',source_sheet:'synthetic',retail_price:'22900',project_prices:{'5G_XH(24)-新申裝/續約／999H':'15000','5G_XH(24)-新申裝/續約／1399H':'12000','(企客_5G)榮耀之星1399H(24)_Android':'9000'}}]},changesDeferred:true};
+ await page.route('**/exec*',route=>{const p=publicPayload(route.request());return fulfillPublic(route,{contentType:'application/json',body:JSON.stringify(p.kind==='shopping'?src:response('tradein'))});});
+ await page.goto(PAGE_URL);await expect(page.locator('#queryStatus')).toContainText('已讀取正式資料');
+ await page.evaluate(({month,start,end})=>{
+  const P=window.MarketingPublic,b={model:'Pixel QA',brand:'Google',ram:null,capacity:null,start,end,min:0,max:100000,rents:[],terms:[],plan:'cbg',exclude1399_48:false,condition:'合成測試',combo:'three',cap:null};
+  P.store(localStorage,{schema:P.SCHEMA,month,start,end,cards:[],offers:['tradein','return','newfriend','upgrade','upgrade4'].map((type,i)=>({...b,id:'qa'+i,type,amount:(i+1)*100,plan:i?'cbg':'any',min:i>=3?1399:0}))});
+ },{month,start,end});
+ await page.reload();await expect(page.locator('#queryStatus')).toContainText('已讀取正式資料');
+ await expect(page.locator('button.marketing-extra')).toHaveCount(2);
+ await page.locator('button.marketing-extra').filter({hasText:'5項'}).click();
+ await expect(page.locator('#reviewedQuote')).toBeVisible();
+ await expect(page.locator('#cbgNote')).toBeVisible();
+ await expect(page.locator('#choiceList input')).toHaveCount(5);
+ await page.locator('#choiceList input[data-option=qa0]').check();
+ await page.locator('#choiceList input[data-option=qa1]').check();
+ await page.locator('#choiceList input[data-option=qa3]').check();
+ await expect(page.locator('#quoteTotal')).toContainText('原專案價');
+ await page.locator('#qualify').check();
+ await expect(page.locator('#quoteTotal')).toContainText('12,000 − 700 = NT$ 11,300');
+ await page.locator('#choiceList input[data-option=qa4]').check();
+ await expect(page.locator('#choiceList input[data-option=qa3]')).not.toBeChecked();
+ await expect(page.locator('#qualify')).not.toBeChecked();
+ await page.locator('button.marketing-extra').filter({hasText:'3項'}).click();
+ await expect(page.locator('#choiceList input')).toHaveCount(3);
+ await page.locator('#enterpriseSegmentBtn').click();
+ await expect(page.locator('button.marketing-extra')).toHaveCount(0);
+});
