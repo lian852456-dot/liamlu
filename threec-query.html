@@ -7,17 +7,19 @@
   <link rel="stylesheet" href="threec-query.css?v=20261116-layout-2">
 <link rel="stylesheet" href="tradein-area.css?v=20261009-public-1">
 <link rel="stylesheet" href="promotion-catalog.css?v=20261105-1">
+<link rel="stylesheet" href="marketing-quote.css?v=1">
 <link rel="stylesheet" href="tradein-reference.css?v=20261105-full-2">
 <link rel="stylesheet" href="query-workspace.css?v=20261105-export-1">
 <link rel="stylesheet" href="query-readability.css?v=20261105-release-1">
 <link rel="stylesheet" href="threec-price-overview.css?v=20261118-2">
-</head>
+<style>.quote[data-promo-quote]{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px}.promo-quote{border:1px solid #ddd6fe;border-radius:12px;padding:14px;margin:12px 0;background:#faf5ff}.promo-quote label{display:block;margin:8px 0}.promo-quote select{width:100%;font:inherit;padding:6px}.promo-quote [data-promo="estimate"]{font-size:1.1rem;color:#7c2d12;font-weight:900}</style></head>
 <body data-query-kind="shopping" data-query-release="6">
 <main>
   <section class="hero">
     <div class="topbar"><div><h1>手機專案價查詢</h1><p>查詢一般手機方案與企業用戶專案價</p></div><a class="home-link" href="home.html">← 智慧營運中心</a></div>
   </section>
   <nav class="area-nav" aria-label="價格查詢分區"><a class="active" aria-current="page" href="threec-query.html">手機專案價查詢</a><a href="tradein-query.html">舊換新專區</a></nav>
+<details id="reviewedMarketingQuote" class="promo-catalog"></details>
 <details id="promotionCatalog" class="promo-catalog"></details>
 <section class="card" id="queryCard">
     <div class="topbar"><h2 style="margin:0">手機專案價查詢</h2><div class="query-export-actions"><button class="secondary" id="downloadQueryHtml" type="button" disabled>匯出整合唯讀 HTML</button><button class="secondary" id="refreshBtn" type="button">重新整理</button></div></div>
@@ -59,15 +61,18 @@
 <script>if(location.hash==="#tradein")location.replace("tradein-query.html");</script>
 <script src="offline-html.js?v=20261105-html-export-2"></script>
 <script src="threec-readonly-export.js?v=20261118-price-style-1"></script>
-<script src="threec-query-ui.js?v=20261118-price-style-1"></script>
+<script src="marketing-public-core.js?v=1"></script>
+<script src="threec-query-ui.js?v=20261229-reviewed"></script>
 <script src="tradein-reference-core.js?v=20261105-full-2"></script>
 <script src="tradein-reference-ui.js?v=20261105-export-1"></script>
 <script src="query-workspace.js?v=20261118-overview-1"></script>
 <script src="query-readability.js?v=20261118-overview-1"></script>
 <script src="quote-reference-core.js?v=20261105-full-2"></script>
 <script src="quote-reference-ui.js?v=20261105-1"></script>
-<script src="promotion-catalog-core.js?v=20261105-1"></script>
-<script src="promotion-catalog-ui.js?v=20261105-full-2"></script>
+<script src="promotion-catalog-core.js?v=20261229-promo-quote"></script>
+<script src="marketing-quote-ui.js?v=2"></script>
+<script src="promotion-catalog-ui.js?v=20261229-legacy-review"></script>
 <script src="query-route-update.js?v=20261105-integrated-1"></script>
 </body>
 </html>
+

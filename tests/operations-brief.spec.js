@@ -487,3 +487,93 @@ test('optional genuine November marketing page files are read through local OCR 
   expect(unexpected).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+
+test('local marketing offer import uses native tables and does not send source bytes', async ({page})=>{
+  const session=await start(page,{destination:'marketing-offer-upload.html'});
+  const zip=await fixtures.marketingZip(JSZip);
+  const cell=text=>'<a:tc><a:txBody><a:p><a:r><a:t>'+text+'</a:t></a:r></a:p></a:txBody></a:tc>';
+  const row=values=>'<a:tr>'+values.map(cell).join('')+'</a:tr>';
+  zip.file('ppt/slides/slide2.xml','<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><a:p><a:r><a:t>5G指定專案購機享折價促案</a:t></a:r></a:p><a:p><a:r><a:t>活動期間 2026/11/01~2026/11/30</a:t></a:r></a:p></p:sp><p:graphicFrame><a:tbl>'+row(['品牌','機型','5G 999折價金額'])+row(['SYNTHETIC','測試機款','$200'])+'</a:tbl></p:graphicFrame></p:spTree></p:cSld></p:sld>');
+  await selectBytes(page.locator('#file'),'synthetic-marketing.pptx',await zip.generateAsync({type:'nodebuffer'}));
+  await expect(page.locator('#status')).toContainText('已讀取');
+  await expect(page.locator('#count')).toContainText('1 筆');
+  await expect(page.locator('#reviewList')).toBeVisible();
+  await expect(page.locator('#export')).toBeDisabled();
+  await page.locator('#all').click();
+  await page.locator('#verify').check();
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#export').click();
+  const download=await downloadPromise;
+  const content=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  expect(content.schema).toBe('marketing-reviewed/v1');
+  expect(content.offers[0].amount).toBe(200);
+  expect(content.offers[0].type).toBe('purchase');
+  expect(JSON.stringify(content)).not.toContain('synthetic-marketing.pptx');
+  expect(session.unexpected).toEqual([]);
+  expect(session.calls).toEqual([]);
+  expect(session.pageErrors).toEqual([]);
+});
+
+test('reviewed marketing package updates the local zone and produces a customer DM without network calls', async ({page})=>{
+  const {calls,unexpected,pageErrors}=await start(page,{destination:'marketing-zone.html'});
+  const date=await page.evaluate(()=>window.MarketingPublic.today()),month=date.slice(0,7);
+  const first=month+'-01',last=month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+  const pkg={schema:'marketing-reviewed/v1',month,start:first,end:last,offers:[],cards:[{id:'c1',section:'mobile',title:'合成門號方案',headline:'合成月租',lines:['合成優惠內容']}],secret:'SYNTHETIC-NOT-EXPORTED'};
+  await page.locator('details summary').first().click();
+  await selectBytes(page.locator('#import'),'synthetic-reviewed.json',Buffer.from(JSON.stringify(pkg)),'application/json');
+  await expect(page.locator('#accept')).toBeDisabled();
+  await page.locator('#confirm').check();await page.locator('#accept').click();
+  await expect(page.locator('#cards')).toContainText('合成門號方案');
+  const persisted=await page.evaluate(()=>localStorage.getItem(window.MarketingPublic.KEY));
+  expect(persisted).not.toContain('SYNTHETIC-NOT-EXPORTED');
+  const download=page.waitForEvent('download',{timeout:12000});await page.locator('[data-dm]').click();
+  expect((await download).suggestedFilename()).toMatch(/DM\.png$/);
+  await page.reload();await expect(page.locator('#cards')).toContainText('合成門號方案');
+  expect(calls).toEqual([]);expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
+});
+
+test('compare plans in one table, keep same-rent variants and export selected columns',async({page})=>{
+ const {pageErrors,unexpected}=await start(page,{destination:'marketing-zone.html'});
+ await page.evaluate(()=>{
+  const P=window.MarketingPublic,start=P.today(),month=start.slice(0,7);
+  const card=(id,section,title)=>({id,section,title,headline:'$888／月',lines:['合約：24個月','上網：'+id]});
+  P.store(localStorage,{schema:P.SCHEMA,start,end:start,month,offers:[],cards:[
+   card('a','mobile','影音多｜5G 888S'),card('b','mobile','mo幣多 888S'),card('c','broadband','一般好速成雙｜4G 888'),card('d','broadband','一般好速成雙｜5G 888'),card('e','broadband','全光速成雙｜5G 888'),card('f','insurance','測試機款')]});
+ });
+ await page.reload();await expect(page.locator('#cards table')).toHaveCount(1);
+ await expect(page.locator('#cards')).not.toContainText('mo幣多');
+ await page.locator('[data-key="broadband"]').click();
+ await expect(page.locator('#cards thead th')).toHaveCount(3);
+ await expect(page.locator('.commonNotes').first()).toContainText('24個月');
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.locator('#cards').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ await page.locator('#cards input').first().check();
+ const download=page.waitForEvent('download');await page.locator('#selectedDm').click();
+ const bytes=await fs.readFile(await (await download).path());expect(bytes.slice(1,4).toString()).toBe('PNG');
+ await page.locator('[data-key="全光速成雙"]').click();await expect(page.locator('#cards thead th')).toHaveCount(2);
+ await page.locator('[data-key="insurance"]').click();await expect(page.locator('#cards tbody')).toContainText('測試機款');
+ expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
+});
+
+test('好速同頁對照、影音圖示、跨表匯出與同仁圖分離',async({page})=>{
+ const {pageErrors}=await start(page,{destination:'marketing-zone.html'});
+ await page.evaluate(()=>{
+  const P=window.MarketingPublic,start=P.today();
+  const titles=['全光速成雙｜5G A','全光速加掛｜B','加掛影音雙享組｜C','加掛自由選 Mac｜D','Mac 選購價','加掛自由選｜E','【測試】A','加掛300Mbps自由選｜F','【測試】B','網路守護家'];
+  P.store(localStorage,{schema:P.SCHEMA,start,end:start,month:start.slice(0,7),offers:[],cards:titles.map((title,i)=>({section:'broadband',id:'demo'+i,title,headline:'測試',lines:[i===8?'300Mbps自由選':'服務']}))});
+ });
+ await page.reload();await page.click('[data-key=broadband]');
+ const buttons=page.locator('#projects button');await expect(buttons).toHaveCount(5);
+ for(const [i,n] of [2,3,2,2,1].entries()){
+  await buttons.nth(i).click();await expect(page.locator('#cards table')).toHaveCount(n);
+  if(i===1){
+   await page.locator('.stream img').evaluate(img=>img.decode());
+   await expect(page.locator('.stream')).toContainText('HBO Max');
+   await page.locator('#cards input').first().check();await page.locator('#cards input').last().check();
+   const wait=page.waitForEvent('download');await page.click('#selectedDm');expect((await wait).suggestedFilename()).toContain('影音雙享組＋Mac');
+  }
+ }
+ await expect(page.locator('#staffGuide')).toBeVisible();await expect(page.locator('#cards img')).toHaveCount(0);
+ expect(pageErrors).toEqual([]);
+});

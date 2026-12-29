@@ -206,7 +206,11 @@ export async function inspectMarketing(zip, {ocr, onProgress} = {}) {
   const rels = safeXml(await zip.file('ppt/_rels/presentation.xml.rels')?.async('string') || '');
   if (!presentation || !rels) throw Error('不是可讀取的 PPTX。舊版 PPT 請在自己的 PowerPoint 另存無巨集 PPTX。');
   const relationships = new Map(tags(rels, 'Relationship').map(rel => [attr(rel, 'Id'), rel]));
-  const slides = tags(presentation, 'sldId');
+  // The auxiliary Office section index also contains p14:sldId entries.
+  // Count only the presentation's own slide list, not section membership.
+  const prefix = presentation.match(/<([\w]+:)?presentation\b/)?.[1] || '';
+  const slideList = presentation.match(new RegExp('<' + prefix + 'sldIdLst\\b[^>]*>[\\s\\S]*?<\\/' + prefix + 'sldIdLst>'))?.[0] || '';
+  const slides = tags(slideList, 'sldId').filter(slide => attr(slide, 'r:id'));
   if (!slides.length || slides.length > 200) throw Error('行銷簡報需為 1–200 頁，請依當期章節分檔。');
   const size = tags(presentation, 'sldSz')[0] || '';
   const width = Number(attr(size, 'cx'));
@@ -314,3 +318,4 @@ export async function inspectMarketing(zip, {ocr, onProgress} = {}) {
   }
   return createSource(pages, 'operations-marketing-pptx-v2');
 }
+

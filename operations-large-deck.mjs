@@ -2,8 +2,8 @@
 // Read only the referenced slide parts. Hash the full original in small chunks
 // so the audit reference also covers unused media and embedded documents.
 import {BlobReader, ZipReader, Uint8ArrayWriter, sha256} from './assets/vendor/operations-import/reader-2.25.0-2.4.0.mjs';
-import {MAX_MARKETING_PPTX_BYTES} from './operations-brief-core.mjs?v=20261125-large-marketing';
-import {inspectMarketing, MAX_SLIDE_XML, MAX_IMAGE_BYTES} from './operations-marketing-core.mjs?v=20261125-large-marketing';
+import {MAX_MARKETING_PPTX_BYTES} from './operations-brief-core.mjs?v=20261229-section-index';
+import {inspectMarketing, MAX_SLIDE_XML, MAX_IMAGE_BYTES} from './operations-marketing-core.mjs?v=20261229-section-index';
 
 async function hashFile(file, onProgress) {
   const chunkSize = 4 * 1024 * 1024;
@@ -69,3 +69,4 @@ export async function inspectLocalDeck(file, options = {}) {
     await reader.close();
   }
 }
+
