@@ -9779,6 +9779,8 @@ function privateDashboardBPayload_(input) {
     employee_private_read:['action','deviceId','token'],employee_kpi_read:['action','deviceId','token'],
     employee_tradein_transactions_read:['action','deviceId','token','month'],
     employee_deputy_review_read:['action','deviceId','token'],
+    employee_marketing_read:['action','deviceId','token','month'],
+    employee_marketing_publish:['action','deviceId','token','month','catalogJson','sourceDate','sourceVersion','expectedRevision','confirmPublish'],
     employee_renewal_feedback_read:['action','deviceId','token','day','store'],
     employee_renewal_feedback_save:['action','deviceId','token','day','store','version','rows'],
     employee_tradein_sharing_list:['action','deviceId','token','month'],
@@ -10111,6 +10113,15 @@ function privateDashboardCreateGasB_(options) {
             result.feedbackExpiresAt=feedbackExpiresAt;
           return result;
         }
+        if(p.action==='employee_marketing_read'||p.action==='employee_marketing_publish') {
+          const user=privateDashboardUserByEmployeeId(s.employee).user;
+          if(!user||user.status!=='active'||now()>=s.expiresAt||now()>=config.authority.validUntil)throw Error('B_SESSION_DENIED');
+          const supervisor=privateDashboardIsTrustedEmployee(s.employee)&&user.role==='督導';
+          if(p.action==='employee_marketing_publish'&&!supervisor)throw Error('B_AUTH_DENIED');
+          const result=marketingCatalogOperation_(p,supervisor,function(){if(now()>=s.expiresAt||now()>=config.authority.validUntil)throw Error('B_SESSION_DENIED');});
+          if(now()>=s.expiresAt||now()>=config.authority.validUntil)throw Error('B_SESSION_DENIED');
+          return result;
+        }
         if(p.action==='employee_deputy_review_read') {
           const review=north12bDeputyReviewRead_(s.employee,profile);
           if(now()>=s.expiresAt || now()>=config.authority.validUntil)throw Error('B_SESSION_DENIED');
@@ -10277,6 +10288,7 @@ function privateDashboardBRequestLimit_(text) {
     const action=JSON.parse(text).action;
     if(action==='employee_tradein_sharing_save')return 1120000;
     if(action==='employee_renewal_feedback_save')return 100000;
+    if(action==='employee_marketing_publish')return 2000000;
   }catch(_){}
   return 16384;
 }
