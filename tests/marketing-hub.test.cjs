@@ -23,6 +23,6 @@ test('adopts upcoming month after asynchronous store read and never labels its D
  }
  ui.get('catalogMonth').onchange({target:{value:'2026-12'}});assert.equal(ui.get('catalogMonth').value,'2026-12');assert.match(ui.get('cards').innerHTML,/尚無所選月份/);assert(ui.get('selectedDm').disabled);
 });
-test('both existing MyVideo downloads remain intact; no raw private data or network dependency added',()=>{
- const html=source('marketing-zone.html');assert.match(html,/id="mv-download"[^>]+download=/);assert.match(html,/id="mv-channel-download"[^>]+download=/);assert.match(html,/connect-src 'none'/);assert.equal(ids.length,new Set(ids).size);
+test('both existing MyVideo downloads remain intact; no raw private data or unapproved endpoint added',()=>{
+ const html=source('marketing-zone.html');assert.match(html,/id="mv-download"[^>]+download=/);assert.match(html,/id="mv-channel-download"[^>]+download=/);assert.match(html,/connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com;/);assert.equal(ids.length,new Set(ids).size);
 });

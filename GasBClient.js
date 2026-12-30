@@ -210,6 +210,8 @@ function createDashboardBClient(ownerExecUrl, options={}) {
     },
     interimInsuranceRead:dataDate=>protectedPost('employee_interim_insurance_read',{dataDate}),
     readDeputyReview:()=>protectedPost('employee_deputy_review_read'),
+    marketingCatalogRead:month=>protectedPost('employee_marketing_read',{month}),
+    marketingCatalogPublish:({month,catalogJson,sourceDate,sourceVersion,expectedRevision})=>protectedPost('employee_marketing_publish',{month,catalogJson,sourceDate,sourceVersion,expectedRevision,confirmPublish:true}),
     validate:()=>protectedPost('employee_session'),
     restore(deviceId){suspend();lastDeviceId=deviceId;const value=savedSession(deviceId);if(!value)return null;session={deviceId:value.deviceId,token:value.token};expiresAt=options.feedbackView && feedbackDeadline(value) || options.battleView && battleDeadline(value) || value.expiresAt;lastPhoneToken=savedPhone(deviceId)?.phoneToken||'';return {expiresAt};},
     suspend,
