@@ -45,13 +45,13 @@ test('home navigation retains PR179 performance and PR181 lab removal', () => {
     'https://twm-store-inspection.liamlu245.chatgpt.site/',
     'marketing-zone.html', 'threec-query.html'
   ]);
-  assert.equal(cards(navigation('督導專區')).length, 11);
+  assert.equal(cards(navigation('督導專區')).length, 12);
   const city = cardFor(html, 'city-play.html');
   assert.match(city, /data-search="[^"]*小城/);
   const market = cardFor(html, 'https://north12b-telecom-market.liamlu245.chatgpt.site/');
   assert.match(market, /target="_blank" rel="noopener noreferrer"/);
   assert.match(market, /<h2>北一二B電信零售市場週報<\/h2>/);
-  assert.equal(cards(html).length, 6 + staffHrefs.length + 11 + 2);
+  assert.equal(cards(html).length, 6 + staffHrefs.length + 12 + 2);
   const hrefs = cards(html).map(card => card.match(/href="([^"]+)"/)[1]);
   assert.equal(new Set(hrefs).size, hrefs.length, 'Homepage cards must not duplicate exact destinations');
 });
@@ -134,3 +134,14 @@ test('trade-in presentation is a supervisor tool and explains the verification g
   assert.doesNotMatch(navigation('同仁大廳'), /href="tradein-brief\.html"/);
 });
 
+
+
+test('daily journal is a supervisor-only entry to a private Sites page', () => {
+  const href = 'https://north12b-supervisor-daily-journal.liamlu245.chatgpt.site/';
+  const card = cardFor(navigation('督導專區'), href);
+  assert.match(card, /<h3>日誌 E 化<\/h3>/);
+  assert.match(card, /督導本人登入/);
+  assert.match(card, /target="_blank" rel="noopener noreferrer"/);
+  assert.ok(!navigation('同仁大廳').includes(href));
+  assert.ok(!navigation('常用入口').includes(href));
+});

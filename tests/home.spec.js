@@ -20,12 +20,13 @@ const KEYS = { employeeId:'SYNTHETIC_EMPLOYEE', deviceId:'SYNTHETIC_DEVICE', tok
 const STORE_INSPECTION_URL = 'https://twm-store-inspection.liamlu245.chatgpt.site/';
 const MARKET_URL = 'https://north12b-telecom-market.liamlu245.chatgpt.site/';
 const UPLOAD_URL = 'quick-upload.html';
+const JOURNAL_URL = 'https://north12b-supervisor-daily-journal.liamlu245.chatgpt.site/';
 const EXPECTED_HREFS = [
   'kpi-battle.html', 'kpi-battle.html#awards', 'index.html', 'gold-medal.html',
   'tradein-progress.html', 'daily-log-dashboard.html', 'city-play.html', MARKET_URL,
   'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'audit-report.html', STORE_INSPECTION_URL, 'marketing-zone.html', 'threec-query.html',
   'access-management.html', 'department-ops.html', 'store-operations.html', 'deputy-review.html?view=supervisor', 'readonly-dashboard.html', 'patrol.html',
-  'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
+  JOURNAL_URL, 'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
   'phone-stock-dashboard.html'
 ];
 const DAILY_API = 'https://script.google.com/macros/s/AKfycbxVAnQy9VnKF03CwZlwCENHs-GVAwpS4yGXjhFIn-t0jAon5nKcp-pRVFBZjUBogdW6/exec';
@@ -146,7 +147,7 @@ test('首頁保留 PR179 個績入口與 PR181 測試入口移除，逐一核對
   await ready(page);
   await expect(page.locator('[aria-label="常用入口"] .card')).toHaveCount(6);
   await expect(page.locator('[aria-label="同仁大廳"] .card')).toHaveCount(8);
-  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(11);
+  await expect(page.locator('[aria-label="督導專區"] .card')).toHaveCount(12);
   expect(await page.locator('a.card').evaluateAll(cards => cards.map(card => card.getAttribute('href')))).toEqual(EXPECTED_HREFS);
   await expect(page.locator('.quick-card').first()).toHaveAttribute('href','kpi-battle.html');
   await expect(page.locator('.quick-card').first()).toContainText('KPI 戰情');
@@ -658,3 +659,15 @@ require('./helpers/personal-rank-ui-contract.cjs')({test,expect});
 
 require('./helpers/renewal-feedback-lobby-ui.cjs')({test,expect});
 
+
+
+test('日誌 E 化僅為督導入口並連往私人站', async ({ page }) => {
+  await start(page); await ready(page);
+  const journal=page.locator('[aria-label="督導專區"] a.card[href="'+JOURNAL_URL+'"]');
+  await expect(journal).toHaveCount(1);
+  await expect(journal).toHaveAttribute('target','_blank');
+  await expect(journal).toHaveAttribute('rel','noopener noreferrer');
+  await expect(page.locator('[aria-label="同仁大廳"] a[href="'+JOURNAL_URL+'"]')).toHaveCount(0);
+  await page.locator('#tool-search').fill('日誌 E 化');
+  await expect(journal).toBeVisible();
+});
