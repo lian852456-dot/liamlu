@@ -1,1 +1,104 @@
-<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><title>北一二B｜行銷專區</title><link rel="stylesheet" href="marketing-workspace.css"><link rel="stylesheet" href="marketing-compare.css?v=4"></head><body><header><div class="brand"><img src="app-assets/twm-logo.png" alt="台灣大哥大"><div><small>北一二B｜同仁大廳</small><h1>行銷專區</h1></div></div><nav><a href="home.html">同仁大廳</a><a href="threec-query.html">手機查價</a><a href="tradein-query.html">舊機回收估價</a></nav></header><main><section class="panel"><div class="row"><h2 id="monthTitle">本月優惠</h2><span id="period" class="muted"></span></div><details><summary>載入督導核對後的交流檔（本機）</summary><p class="muted">只接受已核對的對客資料，不接受原始簡報。此瀏覽器的手機查價將一併更新。</p><input id="import" type="file" accept=".json,application/json"><div id="pending" hidden><p id="pendingText"></p><label><input type="checkbox" id="confirm"> 確認這是督導核對後的可對客資料</label><button id="accept" disabled>載入本機</button></div><p id="importResult" class="status" role="status"></p></details></section><section id="catalog"><div class="tabs" id="tabs"></div><div id="projects"></div><div class="tools"><h2 id="projectName"></h2><input type="search" id="search" placeholder="搜尋本專案的資費或機款"><button class="secondary" id="resetPick" hidden>取消勾選</button><button id="selectedDm" data-dm disabled>匯出整表客戶 DM</button></div><p class="muted" id="count"></p><aside id="staffGuide" hidden><strong>同仁查閱｜內部教育圖，僅供本機查看，不列入 DM</strong><label>載入本機圖檔<input id="guideFile" type="file" accept="image/png,image/jpeg,image/webp"></label><img hidden id="guideImage" alt="K/T 好速網路守護家申辦與啟用說明"></aside><div id="cards" tabindex="0"></div></section></main><script src="marketing-public-core.js?v=3"></script><script src="marketing-local-store.js?v=20261230-idb"></script><script src="marketing-dm.js?v=1"></script><script src="marketing-matrix.js"></script><script src="marketing-table-dm.js?v=4"></script><script src="marketing-zone-ui.js?v=20261230-idb"></script></body></html>
+<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><title>北一二B｜行銷專區</title><link rel="stylesheet" href="marketing-workspace.css"><link rel="stylesheet" href="marketing-compare.css?v=4"><link rel="stylesheet" href="myvideo-january.css?v=20261230-v2"></head><body><header><div class="brand"><img src="app-assets/twm-logo.png" alt="台灣大哥大"><div><small>北一二B｜同仁大廳</small><h1>行銷專區</h1></div></div><nav><a href="home.html">同仁大廳</a><a href="threec-query.html">手機查價</a><a href="tradein-query.html">舊機回收估價</a></nav></header><main><section class="panel"><div class="row"><h2 id="monthTitle">本月優惠</h2><span id="period" class="muted"></span></div><details><summary>載入督導核對後的交流檔（本機）</summary><p class="muted">只接受已核對的對客資料，不接受原始簡報。此瀏覽器的手機查價將一併更新。</p><input id="import" type="file" accept=".json,application/json"><div id="pending" hidden><p id="pendingText"></p><label><input type="checkbox" id="confirm"> 確認這是督導核對後的可對客資料</label><button id="accept" disabled>載入本機</button></div><p id="importResult" class="status" role="status"></p></details></section><section class="panel myvideo-january" id="myvideo-tv-202701" aria-labelledby="mv-section-title">
+  <div class="mv-head">
+    <div>
+      <div class="mv-label">2027 年 1 月行銷｜公開資訊專區</div>
+      <h2 id="mv-section-title">MyVideo TV｜官方產品與銷售重點</h2>
+      <p>12/29 官方發表・資料查核 2026/12/30</p>
+    </div>
+    <div class="mv-actions">
+      <a class="mv-button" id="mv-download" href="assets/marketing/2027-01/myvideo-tv-sales-20261230-v2.png" download="MyVideo_TV_2027門市銷售重點圖卡_16x9.png">下載新版 16:9 圖卡</a>
+      <a class="mv-button mv-outline" href="assets/marketing/2027-01/myvideo-tv-sales-20261230-v2.png" target="_blank" rel="noopener noreferrer">開啟原圖</a>
+    </div>
+  </div>
+  <div class="mv-facts">
+    <span class="mv-chip">50+ 電視頻道</span><span class="mv-chip">1/4（含）前訂閱原價續扣</span><span class="mv-chip">1/5 起月訂 $199</span>
+  </div>
+  <div class="mv-warning">請勿混淆：$199 月訂僅為 MyVideo TV 頻道訂閱，不包含 MyVideo 豪華月租。</div>
+  <details id="mv-details">
+    <summary>展開查詢官方內容、完整資費及門市搭售重點</summary>
+    <div class="mv-content">
+      <div class="mv-two">
+        <article class="mv-block">
+          <h3>MyVideo 與 MyVideo TV 差異</h3>
+          <p><strong>MyVideo 豪華月租：</strong>電影、戲劇、動漫與兒童等隨選影音（VOD）。</p>
+          <p><strong>MyVideo TV：</strong>即時直播電視頻道，包括體育賽事、新聞財經、親子及娛樂；支援相容的智慧電視、手機、平板及電腦。</p>
+          <p class="mv-warning">兩項為不同訂閱服務，依實際訂購方案取得觀看權益。</p>
+        </article>
+        <article class="mv-block">
+          <h3>1/4（含）前｜把握原價優惠</h3>
+          <p>台灣大電信通路於 12/30 查核的方案：</p>
+          <div class="mv-plans">
+            <div class="mv-plan">12 個月<strong>$110/月</strong></div>
+            <div class="mv-plan">3 個月<strong>$120/月</strong></div>
+            <div class="mv-plan">單月<strong>$128/月</strong></div>
+          </div>
+          <p>2027/1/4（含）前已完成訂閱且未取消者，可享原價續扣。部分官網月訂會員若收到官方通知，須於 1/4（含）前完成優惠方案移轉；取消後重新申辦適用新資費。</p>
+          <p class="muted">以上通路資費依當時官方頁面查核，實際申辦以門市系統及正式公告為準。</p>
+        </article>
+      </div>
+      <div class="mv-two">
+        <article class="mv-block">
+          <h3>12/29 官方新增十大頻道</h3>
+          <ul class="mv-channels">
+            <li>緯來體育 PLUS（獨家上架）</li><li>愛爾達體育 2 台</li><li>愛爾達體育 3 台</li><li>愛爾達體育 4 台</li><li>愛爾達寵物運動台</li><li>INULTRA</li><li>寰宇新聞台</li><li>寰宇財經台</li><li>TVB 生活台</li><li>TVB 星河台</li>
+          </ul>
+          <p>其他代表性頻道：TVBS、東森新聞、民視新聞、三立 iNEWS、鏡電視、Bloomberg TV、CNBC、MOMO 親子台等。</p>
+        </article>
+        <article class="mv-block">
+          <h3>2027 年重點體育賽事</h3>
+          <p><strong>中華職棒：五隊共 300 場主場例行賽。</strong></p>
+          <ul class="mv-channels">
+            <li>NBA 美國職籃</li><li>MLB 美國職棒每日精選賽事</li><li>NFL 美式足球／超級盃</li><li>F1 世界一級方程式賽車</li><li>P.LEAGUE+ 台灣職籃</li><li>六大國際足球聯賽</li><li>法國網球公開賽</li><li>WTT 世界桌球</li>
+          </ul>
+          <p class="muted">各賽事依授權範圍及實際節目表播出。</p>
+        </article>
+      </div>
+      <div class="mv-two">
+        <article class="mv-block">
+          <h3>官網訂閱｜新舊資費比較</h3>
+          <p>新申辦價格自 2027/1/5 起調整。</p>
+          <div class="mv-prices">
+            <table aria-label="MyVideo TV 官網訂閱資費比較">
+              <thead><tr><th scope="col">方案</th><th scope="col">原訂閱額</th><th scope="col">新訂閱額</th><th scope="col">新平均月費</th></tr></thead>
+              <tbody><tr><th scope="row">月訂</th><td>$128</td><td>$199</td><td class="mv-price">$199</td></tr><tr><th scope="row">季訂</th><td>$360</td><td>$480*</td><td class="mv-price">$160*</td></tr><tr><th scope="row">年訂</th><td>$1,320</td><td>$1,560*</td><td class="mv-price">$130</td></tr></tbody>
+            </table>
+          </div>
+          <p class="muted">* 季訂及年訂新總額來自 12/29 發表會媒體報導；官方已確認月訂 $199 及年訂平均每月 $130 起，正式資費以 1/5 各平台方案頁為準。</p>
+        </article>
+        <article class="mv-block">
+          <h3>門市銷售｜好速／BB 搭售商機</h3>
+          <ul>
+            <li><strong>家庭影音：</strong>探詢家中上網與大螢幕收視需求，推薦適合的好速／BB 及影音服務。</li>
+            <li><strong>運動迷：</strong>主動介紹愛爾達、緯來及熱門賽事。</li>
+            <li><strong>第四台客群：</strong>詢問新聞、運動、親子及家庭收視需求。</li>
+          </ul>
+          <p class="mv-warning">主動詢問・展示・推薦，帶動好速／BB 締結。</p>
+          <p class="muted">這些為銷售應用建議，並非已公告的專屬搭售方案；資格、申辦費用與 KPI 認列依正式公告及門市系統。</p>
+        </article>
+      </div>
+      <article class="mv-block">
+        <h3>新版群組佈達圖卡｜1920 × 1080</h3>
+        <figure>
+          <a href="assets/marketing/2027-01/myvideo-tv-sales-20261230-v2.png" target="_blank" rel="noopener noreferrer"><img src="assets/marketing/2027-01/myvideo-tv-sales-20261230-v2.png" width="1920" height="1080" loading="lazy" alt="MyVideo TV 2027 年門市銷售重點圖卡：新增頻道、體育賽事、資費、服務差異、1月4日前優惠、好速與BB搭售"></a>
+          <figcaption>點選圖片可查看原尺寸，或使用「下載新版 16:9 圖卡」儲存 PNG。</figcaption>
+        </figure>
+        <div class="mv-actions"><a class="mv-button" href="assets/marketing/2027-01/myvideo-tv-sales-20261230-v2.png" download="MyVideo_TV_2027門市銷售重點圖卡_16x9.png">下載 PNG</a></div>
+      </article>
+      <article class="mv-block">
+        <h3>官方資料與查核來源</h3>
+        <ul class="mv-links">
+          <li><a href="https://www.myvideo.net.tw/info/announce/" target="_blank" rel="noopener noreferrer">MyVideo 12/29 服務公告</a></li>
+          <li><a href="https://www.myvideo.net.tw/myvideo-tv/" target="_blank" rel="noopener noreferrer">MyVideo TV 官方頻道總覽</a></li>
+          <li><a href="https://www.myvideo.net.tw/event/member/" target="_blank" rel="noopener noreferrer">MyVideo 官網訂閱方案</a></li>
+          <li><a href="https://www.taiwanmobile.com/events/MyVideo/index.html" target="_blank" rel="noopener noreferrer">台灣大電信服務專區</a></li>
+          <li><a href="https://www.cna.com.tw/business/chinese/454336" target="_blank" rel="noopener noreferrer">台灣大 12/29 官方供稿</a></li>
+          <li><a href="https://www.elta.com.tw/about/news/2026" target="_blank" rel="noopener noreferrer">愛爾達 12/29 新聞稿</a></li>
+          <li><a href="https://www.sogi.com.tw/articles/telecom-twm/6270442" target="_blank" rel="noopener noreferrer">SOGI 新資費報導（參考）</a></li>
+        </ul>
+        <p class="muted">資料日期：2026/12/30；適用日期依各方案公告。本區為公開資訊整理，不對應本機的已核對行銷交流檔，也不列入原客戶 DM 匯出。</p>
+      </article>
+    </div>
+  </details>
+</section>
+<section id="catalog"><div class="tabs" id="tabs"></div><div id="projects"></div><div class="tools"><h2 id="projectName"></h2><input type="search" id="search" placeholder="搜尋本專案的資費或機款"><button class="secondary" id="resetPick" hidden>取消勾選</button><button id="selectedDm" data-dm disabled>匯出整表客戶 DM</button></div><p class="muted" id="count"></p><aside id="staffGuide" hidden><strong>同仁查閱｜內部教育圖，僅供本機查看，不列入 DM</strong><label>載入本機圖檔<input id="guideFile" type="file" accept="image/png,image/jpeg,image/webp"></label><img hidden id="guideImage" alt="K/T 好速網路守護家申辦與啟用說明"></aside><div id="cards" tabindex="0"></div></section></main><script src="marketing-public-core.js?v=3"></script><script src="marketing-local-store.js?v=20261230-idb"></script><script src="marketing-dm.js?v=1"></script><script src="marketing-matrix.js"></script><script src="marketing-table-dm.js?v=4"></script><script src="marketing-zone-ui.js?v=20261230-idb"></script></body></html>
+
