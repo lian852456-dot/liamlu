@@ -22,7 +22,7 @@
 <details id="reviewedMarketingQuote" class="promo-catalog"></details>
 <details id="promotionCatalog" class="promo-catalog"></details>
 <section class="card" id="queryCard">
-    <div class="topbar"><h2 style="margin:0">手機專案價查詢</h2><div class="query-export-actions"><button class="secondary" id="downloadQueryHtml" type="button" disabled>匯出整合唯讀 HTML</button><button class="secondary" id="refreshBtn" type="button">重新整理</button></div></div>
+    <div class="topbar"><h2 style="margin:0">手機專案價查詢</h2><div class="query-export-actions"><button class="secondary" id="downloadQueryHtml" type="button" disabled>一鍵匯出整合 HTML（含核對優惠）</button><button class="secondary" id="refreshBtn" type="button">重新整理</button></div></div>
     <p id="queryExportStatus" class="hint" role="status" hidden></p>
     <div id="queryStatus" class="status" role="status">正在讀取正式價格…</div>
     <div class="tabs legacy-tabs" role="tablist" hidden><button class="tab active" id="shoppingTab" data-kind="shopping" type="button" role="tab" aria-selected="true">手機專案／3C</button><button class="tab" id="tradeinTab" data-kind="tradein" type="button" role="tab" aria-selected="false">舊換新</button></div>
@@ -60,9 +60,9 @@
 <script src="threec-price-diff-core.js?v=20261001-providers-1"></script>
 <script>if(location.hash==="#tradein")location.replace("tradein-query.html");</script>
 <script src="offline-html.js?v=20261105-html-export-2"></script>
-<script src="threec-readonly-export.js?v=20261118-price-style-1"></script>
-<script src="marketing-public-core.js?v=3"></script><script src="marketing-local-store.js?v=20261230-idb"></script>
-<script src="threec-query-ui.js?v=20261230-idb"></script>
+<script src="marketing-public-core.js?v=20261230-verified-price-month"></script><script src="marketing-local-store.js?v=20261230-idb"></script>
+<script src="threec-readonly-export.js?v=20261230-marketing-html"></script>
+<script src="threec-query-ui.js?v=20261230-marketing-html"></script>
 <script src="tradein-reference-core.js?v=20261105-full-2"></script>
 <script src="tradein-reference-ui.js?v=20261105-export-1"></script>
 <script src="query-workspace.js?v=20261118-overview-1"></script>
@@ -70,7 +70,7 @@
 <script src="quote-reference-core.js?v=20261105-full-2"></script>
 <script src="quote-reference-ui.js?v=20261105-1"></script>
 <script src="promotion-catalog-core.js?v=20261229-promo-quote"></script>
-<script src="marketing-quote-ui.js?v=20261230-idb"></script>
+<script src="marketing-quote-ui.js?v=20261230-marketing-html"></script>
 <script src="promotion-catalog-ui.js?v=20261229-legacy-review"></script>
 <script src="query-route-update.js?v=20261105-integrated-1"></script>
 </body>

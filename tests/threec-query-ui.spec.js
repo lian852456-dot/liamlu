@@ -523,3 +523,39 @@ test('standard 5G XH price rows show all conditional CBG choices and preserve qu
  await page.locator('#enterpriseSegmentBtn').click();
  await expect(page.locator('button.marketing-extra')).toHaveCount(0);
 });
+
+
+test('January one-click export opens approved promotional reference before start and renders price-cell eligibility offline after start',async({page,browser})=>{
+ const fs=require('node:fs/promises');
+ const month='2027-01',start='2027-01-01',end='2027-01-31';
+ const src={status:'ok',snapshot:{kind:'shopping',source_version_date:'2026-12-31',source_file_sha256:'a6e0647a2ec2cb19e97169cccf090579af23cae06f27f214ab1e402e06fe49d7',snapshot_hash:'b919ea3e27f1e59fd49c1ed77536110e',rows:[{brand:'Google',model:'Pixel QA (5G) 256GB',colorless_model:'Pixel QA (5G) 256GB',source_sheet:'synthetic',retail_price:'22900',project_prices:{'5G_XH(24)-新申裝/續約／1399H':'12000'}}]},changesDeferred:true};
+ await page.clock.setFixedTime(new Date('2026-12-30T07:00:00Z'));
+ await page.route('**/exec*',route=>{const p=publicPayload(route.request());return fulfillPublic(route,{contentType:'application/json',body:JSON.stringify(p.kind==='shopping'?src:response('tradein'))});});
+ await page.goto(PAGE_URL);await expect(page.locator('#downloadQueryHtml')).toBeEnabled();
+ await page.evaluate(async({month,start,end})=>{
+  const P=window.MarketingPublic,L=window.MarketingLocalStore,b={model:'Pixel QA',brand:'Google',ram:null,capacity:null,start,end,min:0,max:100000,rents:[1399],terms:[24],plan:'5g',exclude1399_48:false,condition:'合成測試',combo:'',cap:null};
+  await L.save({schema:P.SCHEMA,month,start,end,cards:[],offers:['purchase','tradein','loyalty','return','newfriend','upgrade','upgrade4','tst'].map((type,i)=>({...b,id:'offline-'+type,type,amount:(i+1)*100}))});
+ },{month,start,end});
+ await expect.poll(()=>page.evaluate(()=>window.MarketingLocalStore.state())).toBe('ready');
+ const pending=page.waitForEvent('download');await page.locator('#downloadQueryHtml').click();const download=await pending,html=await fs.readFile(await download.path(),'utf8');
+ expect(html).toContain('2027-01 已核對手機優惠 8 項');
+ const ctx=await browser.newContext({offline:true,viewport:{width:1280,height:900}}),o=await ctx.newPage(),errors=[],requests=[];
+ o.on('pageerror',e=>errors.push(e.message));o.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
+ await o.clock.setFixedTime(new Date('2026-12-30T07:00:00Z'));await o.setContent(html);
+ await expect(o.locator('#promoLocalStatus')).toContainText('將於 2027-01-01 生效');
+ await expect(o.locator('button.marketing-extra')).toHaveCount(0);
+ await o.locator('#reviewedMarketingQuote details > summary').click();
+ await expect(o.locator('#offlinePromoList')).toContainText('舊換新加碼');
+ await expect(o.locator('#offlinePromoList')).toContainText('老客戶續約');
+ await o.clock.setFixedTime(new Date('2027-01-01T07:00:00Z'));await o.setContent(html);
+ await expect(o.locator('#shoppingResults .marketing-included')).toContainText('已含5G購機優惠');
+ await expect(o.locator('button.marketing-extra')).toHaveCount(1);
+ for(const type of ['tradein','loyalty','return','newfriend','upgrade','upgrade4','tst']){
+  await o.locator('button.marketing-extra').click();
+  await o.locator('#choiceList input[data-option=offline-'+type+']').check();
+  await expect(o.locator('#quoteTotal')).toContainText('原專案價');
+  await o.locator('#qualify').check();
+  await expect(o.locator('#quoteTotal')).toContainText('12,000 −');
+ }
+ expect(errors).toEqual([]);expect(requests).toEqual([]);await ctx.close();
+});
