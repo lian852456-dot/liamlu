@@ -1,0 +1,21 @@
+/* Matching navigation tiles; full content is shown only after selection. */
+.hub{padding:clamp(16px,2.5vw,30px)}
+.hub-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hub-head h2{font-size:clamp(23px,2.4vw,30px);margin:0}.hub-head p{margin:4px 0 0}
+.hub-month{min-width:180px}.hub-month label{display:block;font-size:14px;color:#526578;margin-bottom:4px}
+.hub-status{background:#f1f5f8;border-left:4px solid #ed6b24;border-radius:6px;padding:12px 14px;margin:18px 0;display:flex;flex-direction:column;gap:3px;color:#213d59}
+.hub-status span{font-size:14px;font-weight:500;color:#526578;overflow-wrap:anywhere}
+.hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.hub-tile{min-width:0;min-height:164px;display:flex;align-items:flex-start;flex-direction:column;gap:6px;text-align:left;background:#fff;color:#163958;border:1px solid #d7dfe8;border-radius:12px;padding:19px;box-shadow:0 2px 7px #283c5010}
+.hub-tile:hover,.hub-tile[aria-pressed=true]{border-color:#ed6b24;background:#fff7ef;box-shadow:0 0 0 2px #ef6c2522}
+.hub-tile:focus-visible,.hub-detail-header button:focus-visible{outline:3px solid #12588c;outline-offset:3px}
+.tile-title{font-size:clamp(21px,2.2vw,27px);line-height:1.2;color:#182e45}
+.tile-desc{font-size:15px;font-weight:600;color:#45586b;line-height:1.4}
+.tile-status{font-size:13px;font-weight:500;color:#65778a;overflow-wrap:anywhere}
+.tile-open{margin-top:auto;font-size:15px;color:#a7400a;display:flex;width:100%;align-items:center;justify-content:space-between}
+.tile-open span{font-size:26px;line-height:1}
+.hub-detail-header{background:white;display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:10px;border:1px solid #dce1e7;margin:0 0 14px;scroll-margin-top:12px;}
+.hub-detail-header h2{margin:0;font-size:26px}.hub-import{margin-top:16px}.hub-import summary{color:#45586b;font-size:15px}
+@media(max-width:750px){.hub-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.hub-tile{padding:13px;min-height:165px}.tile-title{font-size:21px}.tile-desc{font-size:14px}.hub-month{min-width:150px}.hub-detail-header{gap:10px}.hub-detail-header h2{font-size:21px}.hub-detail-header button{font-size:14px;padding:8px 10px}}
+@media(max-width:360px){.hub-grid{grid-template-columns:1fr}.hub-tile{min-height:126px}}
+
