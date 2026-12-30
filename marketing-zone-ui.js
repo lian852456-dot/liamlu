@@ -2,20 +2,48 @@
 'use strict';
 const P=root.MarketingPublic,L=root.MarketingLocalStore,M=root.MarketingMatrix,$=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const preview=!!$('testDate'),today=()=>preview?$('testDate').value:P.today();
-let pending=null,section='mobile',name='影音多',catalog=null,shown=[],selected=new Set(),draft=null,saving=false;
+const CATEGORIES={myvideo:['MyVideo TV','官方產品、銷售重點及全頻道 DM'],mobile:['門號','門號優惠與資費方案'],media:['影音','影音多與影音方案'],broadband:['好速','寬頻、加掛與家電優惠'],insurance:['新復原者','適用機款與申辦回饋'],tradein:['舊換新','適用機款與加碼折抵']};
+let pending=null,section=/^#(?:myvideo-tv-202701|mv-)/.test(root.location.hash)?'myvideo':'',name='',catalog=null,shown=[],selected=new Set(),draft=null,saving=false,chosenMonth='',monthExplicit=false;
+const monthOf=d=>d.slice(0,7);
+function nextMonth(d){const [y,m]=monthOf(d).split('-').map(Number);return m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0');}
+function pretty(m){return m.replace('-','年')+'月';}
+function category(k,items){return items[0].section==='mobile'?(/影音/.test(k)?'media':'mobile'):items[0].section;}
+function dateFor(c,d){return d<c.start?c.start:d>c.end?c.end:d;}
+function dateStatus(c,d){return d<c.start?'尚未生效':d>c.end?'已到期':'有效期間內';}
+function localCatalog(){
+ if(draft)return draft;
+ const rows=L.readAll(),now=today(),months=[...new Set([monthOf(now),nextMonth(now),...rows.map(c=>c.month)])].sort().reverse();
+ if(!monthExplicit){const active=rows.find(c=>P.active(c,now));const upcoming=rows.filter(c=>c.start>now).sort((a,b)=>a.start.localeCompare(b.start))[0];chosenMonth=(active||upcoming)?.month||monthOf(now);}
+ if($('catalogMonth')){$('catalogMonth').innerHTML=months.map(m=>'<option value="'+E(m)+'">'+E(pretty(m))+'</option>').join('');$('catalogMonth').value=chosenMonth;}
+ return rows.find(c=>c.month===chosenMonth)||null;
+}
+function isPreview(){return preview||!!catalog&&!P.active(catalog,today())||!!draft;}
+function categoryCards(groups){
+ return Object.entries(CATEGORIES).map(([key,[label,description]])=>{
+ const n=[...groups].filter(([k,v])=>category(k,v)===key).reduce((s,[k,v])=>s+v.length,0);
+ const status=key==='myvideo'?'官方公開資訊｜可查閱及下載':catalog?(n? n+' 項資料・'+dateStatus(catalog,today()):'本機版本未列此分類'):L.state()==='loading'?'讀取中…':L.state()==='error'?'讀取失敗':'本機尚未載入此月份';
+ return '<button class="hub-tile" type="button" data-key="'+E(key)+'" aria-pressed="'+(section===key)+'"><span class="tile-title">'+E(label)+'</span><span class="tile-desc">'+E(description)+'</span><span class="tile-status">'+E(status)+'</span><span class="tile-open">查看內容 <span aria-hidden="true">›</span></span></button>';
+ }).join('');
+}
 function button(k,v,active){return '<button data-key="'+E(k)+'" aria-pressed="'+(active===k)+'">'+E(v)+'</button>';}
 function choose(c,label){return '<label><input type="checkbox" data-id="'+E(c.id)+'" '+(selected.has(c.id)?'checked':'')+'>'+E(label)+'</label>';}
 function update(){
  $('count').textContent=shown.length?'共 '+shown.length+' 項　'+(selected.size?'已選 '+selected.size+' 項':'勾選要比較的項目，或直接匯出整表')+'　｜　— 表示資料未列':'';
- $('selectedDm').disabled=!shown.length;$('selectedDm').textContent=(selected.size?'匯出所選':'匯出整表')+(preview?'預覽 DM':'客戶 DM');
+ $('selectedDm').disabled=!shown.length;$('selectedDm').textContent=(selected.size?'匯出所選':'匯出整表')+(isPreview()?'預覽 DM':'客戶 DM');
  $('resetPick').hidden=!selected.size;
 }
 function render(){
- catalog=draft||L.current(today());
- $('monthTitle').textContent=catalog?catalog.month.replace('-','年')+'月行銷優惠':L.state()==='loading'?'正在讀取本機行銷優惠…':'本月尚無核對後優惠';
- $('period').textContent=catalog?(draft?'待核對草稿　':'')+catalog.start+' ～ '+catalog.end:L.state()==='error'?'本機資料庫無法讀取：'+L.error()+'。請保留交流檔後重試。':L.state()==='loading'?'請稍候…':'請載入已核對的交流檔。';
- const groups=catalog?M.groups(catalog,draft?draft.start:today()):new Map();
- $('tabs').innerHTML=Object.entries({mobile:'門號與影音',broadband:'好速',insurance:'新復原者',tradein:'舊換新'}).map(([k,v])=>button(k,v,section)).join('');
+ catalog=localCatalog();
+ $('monthTitle').textContent=catalog?pretty(catalog.month)+'行銷優惠｜'+dateStatus(catalog,today()):pretty(chosenMonth||monthOf(today()))+'行銷優惠';
+ $('period').textContent=catalog?(draft?'待核對草稿｜':'本機核對版（尚未跨裝置同步）｜')+catalog.start+' ～ '+catalog.end:L.state()==='error'?'本機資料庫無法讀取。請保留交流檔後重試。':L.state()==='loading'?'正在讀取本機核對資料…':'尚未載入此月份的核對資料，目前其他裝置不會自動同步。';
+ const groups=catalog?M.groups(catalog,dateFor(catalog,today())):new Map();
+ $('tabs').innerHTML=categoryCards(groups);
+ const active=!!section;
+ $('detailHeader').hidden=!active;
+ $('detailTitle').textContent=active?CATEGORIES[section][0]:'';
+ $('myvideo-tv-202701').hidden=section!=='myvideo';
+ $('catalog').hidden=!active||section==='myvideo';
+ if(!active||section==='myvideo'){shown=[];update();return;}
  const bundles=[
   ['全光速','全光速成雙','全光速加掛'],
   ['影音雙享組＋自由選 Mac','加掛影音雙享組','加掛自由選・Mac','Mac 選購價'],
@@ -24,7 +52,7 @@ function render(){
  ];
  const menus=new Map();
  for(const [k,list] of groups){
-  if(list[0].section!==section)continue;
+  if(category(k,list)!==section)continue;
   const bundle=bundles.find(b=>b.slice(1).includes(k));
   const keys=bundle?bundle.slice(1).filter(v=>groups.has(v)):[k];
   menus.set(keys[0],{label:keys.length>1?bundle[0]:keys[0],keys});
@@ -32,7 +60,7 @@ function render(){
  if(!menus.has(name))name=menus.keys().next().value||'';
  $('projects').innerHTML=menus.size>1?[...menus].map(([n,b])=>button(n,b.label,name)).join(''):'';
  const menu=menus.get(name);
- $('projectName').textContent=menu?.label||'';
+ $('projectName').textContent=menu?.label||CATEGORIES[section][0];
  $('staffGuide').hidden=name!=='網路守護家';
  const term=$('search').value.trim().toLowerCase();
  const parts=[];
@@ -49,7 +77,7 @@ function render(){
  update();
  $('cards').classList.toggle('bundle',!!menu&&menu.keys.length>1);
  $('cards').replaceChildren();
- if(!parts.length){$('cards').innerHTML='<div class="empty">目前沒有符合條件的資料。</div>';return;}
+ if(!parts.length){const note=!catalog?'此裝置尚無所選月份的核對資料。請等待正式共用版本，或匯入督導核對後的交流檔。':!menu?'所選核對版本未列此分類，請向督導確認。':'目前沒有符合搜尋條件的資料。';$('cards').innerHTML='<div class="empty" role="status">'+E(note)+'</div>';return;}
  for(const {key,items,match} of parts){
   const pane=document.createElement('section');
   pane.className='groupPanel';
@@ -86,21 +114,23 @@ $('guideFile').onchange=async e=>{
  img.src=URL.createObjectURL(f);img.hidden=false;
 };
 function fresh(){selected.clear();$('search').value='';render();}
-$('tabs').onclick=e=>{const k=e.target.dataset.key;if(k){section=k;name=k==='mobile'?'影音多':k==='broadband'?'一般好速成雙':'';fresh();}};
+$('tabs').onclick=e=>{const k=e.target.closest('button[data-key]')?.dataset.key;if(k&&CATEGORIES[k]){section=k;if(root.location.hash)root.history.replaceState(null,'',root.location.pathname+root.location.search);name=k==='media'?'影音多':k==='mobile'?'mo幣多':k==='broadband'?'一般好速成雙':'';fresh();$('detailTitle').focus({preventScroll:true});$('detailHeader').scrollIntoView({block:'start'});}};
+$('backHub').onclick=()=>{const key=section;section='';name='';if(root.location.hash)root.history.replaceState(null,'',root.location.pathname+root.location.search);fresh();$('tabs').querySelector('[data-key="'+key+'"]')?.focus();$('tabs').scrollIntoView({block:'start'});};
+$('catalogMonth').onchange=e=>{chosenMonth=e.target.value;monthExplicit=true;fresh();};
 $('projects').onclick=e=>{if(e.target.dataset.key){name=e.target.dataset.key;fresh();}};
 $('search').oninput=()=>{selected.clear();render();};
 $('cards').onchange=e=>{const id=e.target.dataset.id;if(id){if(e.target.checked)selected.add(id);else selected.delete(id);update();}};
 $('resetPick').onclick=()=>{selected.clear();render();};
 $('selectedDm').onclick=async()=>{try{
- if(!catalog||!draft&&!P.active(catalog,today()))throw Error('優惠已失效，請重新查詢。');
+ if(!catalog)throw Error('優惠尚未載入，請重新查詢。');
  const list=shown.filter(x=>!selected.size||selected.has(x.id));
  if(!list.length)return;
  if(list.some(c=>/KPI|專案屬性|拉選|內部|機密|請通路|待核對|待確認|漲價|業績|獎金/i.test([c.title,c.headline,...c.lines].join(' '))))throw Error('選取內容含內部或待核對文字，請先修正。');
- await root.MarketingTableDM(name,list,catalog.start+' ～ '+catalog.end,preview);
+ await root.MarketingTableDM(name,list,catalog.start+' ～ '+catalog.end,isPreview());
  }catch(e){alert(e.message);}};
 $('import').onchange=async()=>{pending=null;$('pending').hidden=true;$('confirm').checked=false;$('accept').disabled=true;const f=$('import').files[0];if(!f)return;try{if(f.size>2*1024*1024)throw Error('交流檔過大');pending=P.validate(JSON.parse(await f.text()));$('pendingText').textContent=pending.month+'｜'+pending.offers.length+'筆手機優惠／'+pending.cards.length+'筆對客專案｜'+pending.start+'～'+pending.end;$('pending').hidden=false;}catch(e){$('importResult').textContent='未載入：'+e.message;}finally{$('import').value='';}};
 $('confirm').onchange=()=>{$('accept').disabled=saving||!pending||!$('confirm').checked;};
-$('accept').onclick=async()=>{if(saving||!pending||!$('confirm').checked)return;const next=pending;saving=true;$('accept').disabled=true;$('import').disabled=true;$('confirm').disabled=true;try{$('importResult').textContent='正在匯入本機資料庫…';const existing=await L.refresh();if(!existing)throw Error(L.error()||'本機核對資料讀取失敗');if(existing.some(x=>x.month===next.month)&&!confirm('是否取代本機同月份資料？')){$('importResult').textContent='已取消，本機資料保持不變。';return;}const c=await L.save(next);$('importResult').textContent='已寫入並讀回 '+c.month+' 本機核對資料。';pending=null;draft=null;$("pending").hidden=true;fresh();}catch(e){$('importResult').textContent='未完成載入：'+L.message(e)+'。請保留原交流檔。';}finally{saving=false;$('import').disabled=false;$('confirm').disabled=false;$('accept').disabled=!pending||!$('confirm').checked;}};
+$('accept').onclick=async()=>{if(saving||!pending||!$('confirm').checked)return;const next=pending;saving=true;$('accept').disabled=true;$('import').disabled=true;$('confirm').disabled=true;try{$('importResult').textContent='正在匯入本機資料庫…';const existing=await L.refresh();if(!existing)throw Error(L.error()||'本機核對資料讀取失敗');if(existing.some(x=>x.month===next.month)&&!confirm('是否取代本機同月份資料？')){$('importResult').textContent='已取消，本機資料保持不變。';return;}const c=await L.save(next);$('importResult').textContent='已寫入並讀回 '+c.month+' 本機核對資料。';chosenMonth=c.month;monthExplicit=true;pending=null;draft=null;$("pending").hidden=true;fresh();}catch(e){$('importResult').textContent='未完成載入：'+L.message(e)+'。請保留原交流檔。';}finally{saving=false;$('import').disabled=false;$('confirm').disabled=false;$('accept').disabled=!pending||!$('confirm').checked;}};
 root.addEventListener('marketing:updated',()=>{draft=null;fresh();});
 if(preview){
  $('testDate').onchange=()=>{draft=null;fresh();};
@@ -108,3 +138,4 @@ if(preview){
 }
 render();
 })(window);
+

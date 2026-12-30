@@ -4,7 +4,7 @@ const amount=n=>'NT$ '+n.toLocaleString('en-US');
 const clean=x=>String(x||'').replace(/AQ\s*\/\s*NP\s*\/\s*RT/g,'新申辦／攜碼／續約').replace(/BB\s*AQ/g,'寬頻新申辦').replace(/\*\s*(\d+)M\b/g,' $1個月').replace(/好速成双/g,'好速成雙').replace(/\+\s*\+/g,'＋').trim();
 function project(c){
  const t=clean(c.title),f=t.split('｜')[0];
- if(c.section==='mobile')return /mo幣多/i.test(t)?'mo幣多':'影音多';
+ if(c.section==='mobile')return /mo幣多/i.test(t)?'mo幣多':/影音多/.test(t)||c.lines.some(x=>/^方案：.*影音多/.test(x))?'影音多':f;
  if(c.section==='insurance')return '新復原者';
  if(c.section==='tradein')return '舊換新';
  if(/網路守護家/.test(f))return '網路守護家';
@@ -69,3 +69,4 @@ function matrix(name,items){
 }
 root.MarketingMatrix={groups,matrix,project};
 })(globalThis);
+
