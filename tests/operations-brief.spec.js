@@ -558,18 +558,19 @@ test('reviewed marketing package updates the local zone and produces a customer 
   const date=await page.evaluate(()=>window.MarketingPublic.today()),month=date.slice(0,7);
   const first=month+'-01',last=month+'-'+new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
   const pkg={schema:'marketing-reviewed/v1',month,start:first,end:last,offers:[],cards:[{id:'c1',section:'mobile',title:'合成門號方案',headline:'合成月租',lines:['合成優惠內容']}],secret:'SYNTHETIC-NOT-EXPORTED'};
-  const second=await page.context().newPage();await second.goto(base+'marketing-zone.html');await expect(second.locator('#monthTitle')).toContainText('本月尚無');
-  await page.locator('details summary').first().click();
+  const second=await page.context().newPage();await second.goto(base+'marketing-zone.html');await expect(second.locator('#period')).toContainText('尚未載入');
+  await page.locator('.hub-import details summary').click();
   await selectBytes(page.locator('#import'),'synthetic-reviewed.json',Buffer.from(JSON.stringify(pkg)),'application/json');
   await expect(page.locator('#accept')).toBeDisabled();
   await page.locator('#confirm').check();await page.locator('#accept').click();
+  await page.locator('#tabs [data-key="mobile"]').click();
   await expect(page.locator('#cards')).toContainText('合成門號方案');
   const persisted=await page.evaluate(()=>JSON.stringify(window.MarketingLocalStore.readAll()));
   expect(persisted).toContain('合成門號方案');expect(persisted).not.toContain('SYNTHETIC-NOT-EXPORTED');
-  await expect(second.locator('#cards')).toContainText('合成門號方案');await second.close();
+  await second.locator('#tabs [data-key="mobile"]').click();await expect(second.locator('#cards')).toContainText('合成門號方案');await second.close();
   const download=page.waitForEvent('download',{timeout:12000});await page.locator('#selectedDm').click();
   expect((await download).suggestedFilename()).toMatch(/DM\.png$/);
-  await page.reload();await expect(page.locator('#cards')).toContainText('合成門號方案');
+  await page.reload();await page.locator('#tabs [data-key="mobile"]').click();await expect(page.locator('#cards')).toContainText('合成門號方案');
   expect(calls).toEqual([]);expect(unexpected).toEqual([]);expect(pageErrors).toEqual([]);
 });
 
@@ -581,7 +582,7 @@ test('compare plans in one table, keep same-rent variants and export selected co
   P.store(localStorage,{schema:P.SCHEMA,start,end:start,month,offers:[],cards:[
    card('a','mobile','影音多｜5G 888S'),card('b','mobile','mo幣多 888S'),card('c','broadband','一般好速成雙｜4G 888'),card('d','broadband','一般好速成雙｜5G 888'),card('e','broadband','全光速成雙｜5G 888'),card('f','insurance','測試機款')]});
  });
- await page.reload();await expect(page.locator('#cards table')).toHaveCount(1);
+ await page.reload();await page.locator('#tabs [data-key="media"]').click();await expect(page.locator('#cards table')).toHaveCount(1);
  await expect(page.locator('#cards')).not.toContainText('mo幣多');
  await page.locator('[data-key="broadband"]').click();
  await expect(page.locator('#cards thead th')).toHaveCount(3);
@@ -616,4 +617,41 @@ test('好速同頁對照、影音圖示、跨表匯出與同仁圖分離',async(
  }
  await expect(page.locator('#staffGuide')).toBeVisible();await expect(page.locator('#cards img')).toHaveCount(0);
  expect(pageErrors).toEqual([]);
+});
+
+
+test('行銷首頁六張圖卡一致、獨立 MyVideo TV、手機版及未生效月份可預覽',async({page})=>{
+ const {pageErrors,unexpected}=await start(page,{destination:'marketing-zone.html'});
+ const tiles=page.locator('#tabs .hub-tile');
+ await expect(tiles).toHaveCount(6);
+ await expect(page.locator('#myvideo-tv-202701')).toBeHidden();
+ await expect(page.locator('#catalog')).toBeHidden();
+ for(const size of [{width:1440,height:900},{width:390,height:844}]){
+  await page.setViewportSize(size);
+  const boxes=await tiles.evaluateAll(els=>els.map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height})));
+  for(const b of boxes){expect(Math.abs(b.w-boxes[0].w)).toBeLessThan(2);expect(Math.abs(b.h-boxes[0].h)).toBeLessThan(2);}
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await page.screenshot({path:test.info().outputPath('marketing-hub-'+size.width+'.png'),fullPage:true});
+ }
+ await page.locator('#tabs [data-key="myvideo"]').click();
+ await expect(page.locator('#myvideo-tv-202701')).toBeVisible();
+ await expect(page.locator('#catalog')).toBeHidden();
+ await expect(page.locator('#mv-download')).toBeVisible();
+ await expect(page.locator('#mv-channel-download')).toBeVisible();
+ await page.locator('#mv-channel-dm img').evaluate(img=>img.decode());
+ const download=page.waitForEvent('download');await page.locator('#mv-channel-download').click();
+ expect((await download).suggestedFilename()).toMatch(/\.png$/);
+ await page.locator('#backHub').click();await expect(page.locator('#myvideo-tv-202701')).toBeHidden();
+ await page.evaluate(async()=>{
+   const [y,m]=MarketingPublic.today().split('-').map(Number),month=new Date(Date.UTC(y,m,1)).toISOString().slice(0,7),end=new Date(Date.UTC(y,m+1,0)).toISOString().slice(0,10);
+   await MarketingLocalStore.save({schema:MarketingPublic.SCHEMA,month,start:month+'-01',end,offers:[],cards:[{id:'fake',section:'mobile',title:'mo幣多｜合成方案',headline:'合成資費',lines:['合成資料']} ]});
+ });
+ await expect(page.locator('#monthTitle')).toContainText('尚未生效');
+ await page.locator('#tabs [data-key="mobile"]').click();
+ await expect(page.locator('#selectedDm')).toContainText('預覽 DM');
+ await expect(page.locator('#selectedDm')).toBeEnabled();
+ await page.locator('#tabs [data-key="media"]').click();
+ await expect(page.locator('#cards')).toContainText('未列此分類');
+ await expect(page.locator('#selectedDm')).toBeDisabled();
+ expect(pageErrors).toEqual([]);expect(unexpected).toEqual([]);
 });
