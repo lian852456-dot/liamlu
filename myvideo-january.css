@@ -1,0 +1,38 @@
+/* Public-source January reference; intentionally independent of local offer storage. */
+.myvideo-january{border-top:4px solid #e86119;scroll-margin-top:14px}
+.myvideo-january .mv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.myvideo-january .mv-label{color:#a74819;font-size:15px;font-weight:800;letter-spacing:.025em}
+.myvideo-january h2{margin:3px 0 5px;font-size:26px;line-height:1.3}
+.myvideo-january .mv-head p{margin:0;color:#475569;font-weight:600}
+.myvideo-january .mv-facts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.myvideo-january .mv-chip{display:inline-flex;align-items:center;gap:5px;padding:8px 12px;border:1px solid #f3c9b3;background:#fff5ed;border-radius:8px;color:#9a3e10;font-size:16px}
+.myvideo-january .mv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.myvideo-january .mv-button{display:inline-flex;min-height:43px;align-items:center;justify-content:center;text-decoration:none;white-space:normal;text-align:center;border-radius:9px;padding:9px 15px;font-weight:800;background:#e86119;color:white;border:1px solid #e86119}
+.myvideo-january .mv-button.mv-outline{background:#fff;border-color:#cbd5e1;color:#243447}
+.myvideo-january details{margin:16px 0 0;border-top:1px solid #e3e8ef;padding-top:12px}
+.myvideo-january summary{display:list-item;cursor:pointer;color:#a74819;font-weight:800;padding:6px 0;min-height:42px}
+.myvideo-january .mv-content{display:grid;gap:15px;margin-top:8px}
+.myvideo-january .mv-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.myvideo-january .mv-block{padding:16px;border:1px solid #e4e8ee;background:#fff;border-radius:12px;min-width:0}
+.myvideo-january .mv-block h3{font-size:20px;margin:0 0 9px;color:#172b45}
+.myvideo-january .mv-block p,.myvideo-january .mv-block li{font-size:16px;line-height:1.65;font-weight:600}
+.myvideo-january .mv-block ul{padding-left:20px;margin:6px 0}
+.myvideo-january .mv-warning{padding:12px 14px;background:#fff3e7;border-radius:10px;border-left:4px solid #e86119;color:#82370c;font-weight:800}
+.myvideo-january .mv-channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.myvideo-january .mv-prices{overflow-x:auto}
+.myvideo-january .mv-prices table{width:100%;min-width:440px}
+.myvideo-january .mv-prices th,.myvideo-january .mv-prices td{text-align:center;white-space:nowrap;padding:9px 8px}
+.myvideo-january .mv-prices th{position:static;background:#f0f3f6;color:#172b45}
+.myvideo-january .mv-prices tr:last-child{background:#fff4e9}
+.myvideo-january .mv-prices .mv-price{color:#a74819;font-weight:900}
+.myvideo-january .mv-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.myvideo-january .mv-plan{background:#f4f6f9;border-radius:9px;padding:10px 6px;text-align:center;font-size:15px;font-weight:700}
+.myvideo-january .mv-plan strong{display:block;color:#b54812;font-size:22px;white-space:nowrap;line-height:1.35}
+.myvideo-january figure{margin:0}
+.myvideo-january figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #dce1e7}
+.myvideo-january figcaption{color:#627080;font-size:14px;margin-top:5px;font-weight:500}
+.myvideo-january .mv-links{display:flex;flex-wrap:wrap;gap:8px 16px;padding:0;list-style:none}
+.myvideo-january .mv-links a{text-decoration:underline;text-underline-offset:3px}
+.myvideo-january a:focus-visible,.myvideo-january summary:focus-visible{outline:3px solid #1763a0;outline-offset:3px}
+@media(max-width:760px){.myvideo-january .mv-two{grid-template-columns:minmax(0,1fr)}.myvideo-january h2{font-size:23px}.myvideo-january .mv-block{padding:12px}.myvideo-january .mv-head{gap:9px}.myvideo-january .mv-actions{width:100%}.myvideo-january .mv-button{flex:1 1 145px}.myvideo-january .mv-plan strong{font-size:18px}.myvideo-january .mv-plan{padding:8px 3px}.myvideo-january .mv-channels{gap:0 8px}.myvideo-january .mv-chip{font-size:14px;padding:6px 8px}}
+@media(max-width:390px){.myvideo-january .mv-channels{grid-template-columns:minmax(0,1fr)}.myvideo-january .mv-plan strong{font-size:16px}}
