@@ -171,8 +171,8 @@
   function cellHtml(row,col){
     if(!Compare.hasQuote(row,col))return '';
     const cell=Compare.cell(row,col),value=Number(String(cell.value).replace(/,/g,''));
-    const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',project:col.project,raw:col.raw,plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:state.shopping?.snapshot?.source_version_date||''};
-    let offers=[];try{if(P&&!offline&&!state.shopping?.localReference&&Number.isSafeInteger(value)&&value>=0&&cell.kind!=='missing'&&cell.kind!=='absent')offers=P.eligible(marketingCatalog,q);}catch{}
+    const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',project:col.project,raw:col.raw,plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:offline?.marketing&&offline.marketing.priceHash===state.shopping?.snapshot?.snapshot_hash&&offline?.marketing?.priceDate===state.shopping?.snapshot?.source_version_date?offline.marketing.priceMonth+'-01':(P?.priceMonth(state.shopping?.snapshot)||'')+'-01'};
+    let offers=[];try{if(P&&(!offline||offline.marketing)&&!state.shopping?.localReference&&Number.isSafeInteger(value)&&value>=0&&cell.kind!=='missing'&&cell.kind!=='absent')offers=P.eligible(marketingCatalog,q);}catch{}
     const included=offers.filter(r=>r.type==='purchase'),extra=offers.filter(r=>r.type!=='purchase');
     const props=extra.length?` tabindex="0" role="button" title="選取此專案價試算優惠" data-reviewed-quote="${esc(JSON.stringify(q))}"`:'';
     const labels=included.length?`<span class="marketing-included">已含5G購機優惠 NT$ ${esc([...new Set(included.map(r=>r.amount))].map(x=>x.toLocaleString('en-US')).join('／'))}</span>`:'';

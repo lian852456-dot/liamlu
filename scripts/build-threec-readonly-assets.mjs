@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
-const scripts=['price-model-view.js','threec-query-core.js','threec-comparison-core.js','threec-price-diff-core.js','tradein-brand-query.js','tradein-official-workspace.js','threec-query-ui.js','tradein-reference-core.js','tradein-reference-ui.js','query-workspace.js','query-readability.js'];
+const scripts=['marketing-public-core.js','price-model-view.js','threec-query-core.js','threec-comparison-core.js','threec-price-diff-core.js','tradein-brand-query.js','tradein-official-workspace.js','threec-query-ui.js','tradein-reference-core.js','tradein-reference-ui.js','query-workspace.js','query-readability.js','marketing-quote-ui.js'];
 let ui=read('threec-query-ui.js');
 for(const tag of ['OFFLINE_NETWORK_CONSTANT','OFFLINE_NETWORK']){
   const re=new RegExp('  // '+tag+'_START[\\s\\S]*?  // '+tag+'_END');
@@ -14,18 +14,20 @@ const script='window.ThreecPriceTransport={};\n'+scripts.map(name=>{
   let source=name==='threec-query-ui.js'?ui:read(name);
   // Both panes coexist only in the offline document; live routes remain separate.
   if(['tradein-brand-query.js','tradein-official-workspace.js','query-workspace.js'].includes(name))source=source.replaceAll("dataset.queryKind==='tradein'","dataset.queryKind!=='shopping'").replaceAll("dataset.queryKind!=='tradein'","dataset.queryKind==='shopping'");
+  if(name==='marketing-public-core.js')source+='\n;window.MarketingLocalStore={current:()=>{const c=window.ThreecReadonlyPayload?.marketing?.catalog;return window.MarketingPublic.active(c)?c:null;},readAll:()=>window.ThreecReadonlyPayload?.marketing?[window.ThreecReadonlyPayload.marketing.catalog]:[],state:()=>"ready"};';
   return source;
 }).join('\n;\n');
 if(/script\.google|fetch\(|XMLHttpRequest|serviceWorker|localStorage|sessionStorage|\.submit\(/.test(script))throw Error('Network or storage code in offline display bundle');
 const assets={};
 for(const [kind,name] of [['shopping','threec-query.html'],['tradein','tradein-query.html']]){
-  const html=read(name),css=[...html.matchAll(/<link rel="stylesheet" href="([^?"]+)/g)].map(m=>read(m[1])).join('\n');
+  const html=read(name),css=read('marketing-quote.css')+'\n'+[...html.matchAll(/<link rel="stylesheet" href="([^?"]+)/g)].map(m=>read(m[1])).join('\n');
   let body=html.match(/<body[^>]*>([\s\S]*)<\/body>/)[1].replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
   body=body.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/g,'').replace(/<a\b[^>]*>[\s\S]*?<\/a>/g,'');
   body=body.replace(/<details id="promotionCatalog"[^>]*><\/details>/,'').replace(/<button[^>]*id="downloadQueryHtml"[^>]*>[\s\S]*?<\/button>/,'');
   body=body.replace('id="refreshBtn"','hidden id="refreshBtn"').replace('id="changeCard"','hidden id="changeCard"');
   body=body.replace(/<p class="privacy">[\s\S]*?<\/p>/,'<p class="privacy">本檔含此分類的完整來源價格；篩選只改變檢視。資料不自動更新，報價仍須核對來源日期、有效期及完整條件。</p>');
   body=body.replace('<main>','<main><!--QUERY_OFFLINE_INFO-->');
+  if(!body.includes('id="reviewedMarketingQuote"'))body=body.replace('<main><!--QUERY_OFFLINE_INFO-->','<main><!--QUERY_OFFLINE_INFO--><details id="reviewedMarketingQuote" class="promo-catalog"></details>');
   body=body.replace(/<h1>[\s\S]*?<\/h1>/,'<h1>手機專案與舊換新查價</h1>').replace(/<h2 style="margin:0">[\s\S]*?<\/h2>/,'<h2 style="margin:0">整合唯讀版</h2>').replace('class="tabs legacy-tabs" role="tablist" hidden','class="tabs legacy-tabs" role="tablist"').replace('>手機專案／3C</button>','>手機專案查詢</button>').replace('>舊換新</button>','>舊換新回收價</button>');
   if(/<(?:script|link|iframe|form)\b|type="file"/.test(body))throw Error('Unexpected external or writable surface');
   assets[kind]={body,css:css+'\n[hidden]{display:none!important}.query-history,#refreshBtn,#queryExportStatus{display:none!important}.offline-info{font-size:13px;font-weight:650;color:#334155;margin:8px 0}#queryCard>.topbar{flex-wrap:wrap}#downloadQueryHtml{white-space:nowrap}body[data-price-mode=offline] .legacy-tabs{display:flex!important;flex-wrap:wrap}body[data-price-mode=offline] .legacy-tabs button{white-space:nowrap}',script};

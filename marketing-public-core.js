@@ -53,6 +53,12 @@ function matches(r,q,date){
  if(r.plan==='5g'&&!/5\s*G|CBG/i.test(plan))return false;
  return true;
 }
+// Supervisor confirmed this exact 12/31-published price snapshot is the
+// January 2027 official price table. Leave the original source date intact.
+function priceMonth(snapshot){
+ if(snapshot?.source_version_date==='2026-12-31'&&snapshot.snapshot_hash==='b919ea3e27f1e59fd49c1ed77536110e'&&snapshot.source_file_sha256==='a6e0647a2ec2cb19e97169cccf090579af23cae06f27f214ab1e402e06fe49d7')return '2027-01';
+ return String(snapshot?.source_version_date||'').slice(0,7);
+}
 function eligible(c,q,d=today()){if(!active(c,d)||!q.versionDate||q.versionDate.slice(0,7)!==c.month)return [];return c.offers.filter(r=>matches(r,q,d));}
 function compatible(rows){if(rows.length<2)return true;if(new Set(rows.map(r=>r.type)).size!==rows.length)return false;
  const types=rows.map(r=>r.type),groups=rows.map(r=>r.combo);
@@ -71,5 +77,5 @@ function quote(c,q,ids,confirmed,d=today()){
  if(discount>q.price)throw Error('折價超過原價格，請核對正式報價');
  return {base:q.price,discount,after:q.price-discount,capped:discount<sum};
 }
-return {KEY,SCHEMA,brand,TYPES,SECTIONS,spec,canonical,size,today,validate,active,readAll,store,current,matches,cbgMode,eligible,compatible,quote};
+return {KEY,SCHEMA,brand,TYPES,SECTIONS,spec,canonical,size,today,validate,active,readAll,store,current,matches,cbgMode,priceMonth,eligible,compatible,quote};
 });
