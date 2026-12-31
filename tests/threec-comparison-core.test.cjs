@@ -179,3 +179,17 @@ test('卡片全部條件仍依品牌／機款／容量／資費／約期／版�
  assert.deepEqual(consumer.columns.map(c=>c.key),[f.consumerLast]);
  assert.equal(Compare.buildView(index,{...filters,capacity:'128GB'},{cardConditionKey:renew}).columns.length,0);
 });
+
+
+test('屬性優惠依有價條件在分頁前篩選，卡片、橫向比較與原價索引保持一致',()=>{
+ const columns=Array.from({length:16},(_,i)=>'一般5G_XH('+(24+i)+')-續約／1399H');
+ const index=Compare.buildIndex({rows:Array.from({length:26},(_,i)=>row({model:'合成機 '+i+' 256G',colorless_model:'合成機 '+i+' 256G',project_prices:Object.fromEntries(columns.map((col,j)=>[col,j===15&&i===25?'':1000+i]))}))});
+ const before=JSON.stringify(index);
+ const options={includeOptions:false,quotePredicate:(row,col)=>row.model==='合成機 24'&&col.raw===columns[15]};
+ const table=Compare.buildView(index,{rent:'1399'},options);
+ assert.equal(table.totalRows,1);assert.equal(table.totalColumns,1);assert.equal(table.rows[0].model,'合成機 24');assert.equal(table.columns[0].raw,columns[15]);
+ const card=Compare.buildView(index,{rent:'1399'},{...options,cardConditionKey:''});
+ assert.equal(card.totalRows,1);assert.equal(card.cardConditionKey,columns[15]);
+ assert.equal(Compare.buildView(index,{rent:'1399'},{quotePredicate:(r,c)=>r.model==='合成機 25'&&c.raw===columns[15]}).totalRows,0);
+ assert.equal(JSON.stringify(index),before);
+});

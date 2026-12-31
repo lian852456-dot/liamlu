@@ -110,7 +110,7 @@
   async function fetchAllChanges(kind,search){const requestGeneration=generation;const response=state[kind];if(!response||!response.snapshot||response.localReference)return null;const query=String(search==null?$('changeSearch').value.trim():search);const hash=response.snapshot.snapshot_hash||'';let offset=0;let first=null;let next=null;const records=[];do{const result=await invokeChanges(kind,offset,1000,hash,query);if(requestGeneration!==generation||state[kind]!==response)return null;next=result.changeSet||{};if(next.firstRelease&&DiffCore){const local=DiffCore.diffSnapshots(kind,null,response.snapshot,{limit:Infinity,search:query});return {set:local,records:changeRows(local),search:query};}if(!first)first=next;records.push(...changeRows(next));offset+=Number(next.limit||1000);}while(next.hasMore);return {set:first||{},records,search:query};}
   async function downloadChanges(kind,format){const fetched=await fetchAllChanges(kind);if(!fetched)return;const set=fetched.set;const records=fetched.records;const body=format==='json'?JSON.stringify({unit:'報價條件',snapshotHash:state[kind].snapshot.snapshot_hash||'',search:fetched.search,totalChangeCount:Number(set.totalChangeCount!=null?set.totalChangeCount:(set.changeCount||records.length)),changeCount:Number(set.changeCount!=null?set.changeCount:records.length),counts:changeCounts(set),changes:records},null,2):[['unit','status','model_or_capacity','condition','provider','grade','before','after'],...records.map(record=>['報價條件',record.status,record.modelCapacity||record.model,record.plan||record.condition,record.provider,record.grade,changePrice(record.before),changePrice(record.after)])].map(row=>row.map(value=>`"${String(value==null?'':value).replace(/"/g,'""')}"`).join(',')).join('\n');const url=URL.createObjectURL(new Blob([format==='json'?body:'\ufeff'+body],{type:format==='json'?'application/json;charset=utf-8':'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='threec-'+kind+'-changes.'+format;link.click();setTimeout(()=>URL.revokeObjectURL(url),0);}
   function shoppingFilters(){return {segment:shoppingSegment,query:$('shoppingSearch').value,brand:$('shoppingBrand').value,model:$('shoppingModel').value,capacity:$('shoppingCapacity').value,project:$('shoppingProject').value,version:$('shoppingVersion').value,rent:$('shoppingRent').value,term:$('shoppingTerm').value,rowPage,columnPage};}
-  function setShoppingSegment(segment){shoppingSegment=segment;$('consumerSegmentBtn').setAttribute('aria-pressed',String(segment==='consumer'));$('enterpriseSegmentBtn').setAttribute('aria-pressed',String(segment==='enterprise'));$('shoppingSectionTitle').textContent=segment==='enterprise'?'企業用戶專區':'一般手機方案';$('shoppingSectionDescription').textContent=segment==='enterprise'?'僅顯示所選機款原表有報價的企業、員工及眷屬方案；資格與申辦條件請開啟「完整原表條件」核對。':'一般申辦方案；企業、員工與眷屬優惠請切換「企業用戶專區」。';['shoppingProject','shoppingVersion','shoppingTerm'].forEach(id=>$(id).value='');$('shoppingRent').value=segment==='enterprise'?'':'common';rowPage=0;columnPage=0;renderKind('shopping');}
+  function setShoppingSegment(segment){shoppingSegment=segment;if(segment==='enterprise')$('shoppingAttribute').value='';$('consumerSegmentBtn').setAttribute('aria-pressed',String(segment==='consumer'));$('enterpriseSegmentBtn').setAttribute('aria-pressed',String(segment==='enterprise'));$('shoppingSectionTitle').textContent=segment==='enterprise'?'企業用戶專區':'一般手機方案';$('shoppingSectionDescription').textContent=segment==='enterprise'?'僅顯示所選機款原表有報價的企業、員工及眷屬方案；資格與申辦條件請開啟「完整原表條件」核對。':'一般申辦方案；企業、員工與眷屬優惠請切換「企業用戶專區」。';['shoppingProject','shoppingVersion','shoppingTerm'].forEach(id=>$(id).value='');$('shoppingRent').value=segment==='enterprise'?'':'common';rowPage=0;columnPage=0;renderKind('shopping');}
   function fillSelect(id,values,label){const select=$(id),prior=select.value;select.innerHTML=(id==='shoppingRent'?'<option value="common">999＋1399</option>':'')+`<option value="">${esc(label)}</option>`+values.map(value=>`<option value="${esc(value)}">${id==='shoppingTerm'?'('+esc(value)+')':esc(value)}</option>`).join('');select.value=(prior==='common'&&id==='shoppingRent')||values.includes(prior)?prior:'';}
   function updateShoppingOptions(){
     if(!shoppingIndex)return;
@@ -168,24 +168,61 @@
     return new Set(Array.from(specs).filter(([,spec])=>spec.split).map(([key])=>key));
   }
   function specHtml(row){const variant=splitSpecKeys.has(specIdentity(row))?(variantLabel(row)||[row.models.join('／'),row.codes.join('／')].filter(Boolean).join(' · ')):'';return `<strong>${esc(row.model||'未命名機款')}</strong><span class="spec-tags">${esc([row.capacity,row.ram?'RAM '+row.ram:''].filter(Boolean).join(' · ')||'依原表規格')}</span>${variant?`<span class="variant-label">${esc(variant)}</span>`:''}<span class="brand-label">${Compare.hasPrice(row.retailPrice)?'單機 '+esc(Core.formatPrice(row.retailPrice)):esc(row.brand)}</span><details><summary>來源</summary><span>${row.models.map(esc).join('<br>')}</span><span class="hint">${esc(row.brand)} · ${esc(row.sourceSheet)}${row.codes.length?' · '+row.codes.map(esc).join(' / '):''}</span></details>`;}
-  function cellHtml(row,col){
-    if(!Compare.hasQuote(row,col))return '';
+  function priceQuote(row,col){
     const cell=Compare.cell(row,col),value=Number(String(cell.value).replace(/,/g,''));
     const P=scope.MarketingPublic, q={price:value,model:row.model||'',brand:row.brand||'',ram:row.ram||'',capacity:row.capacity||'',project:col.project,raw:col.raw,plan:[col.project,col.raw,col.version].filter(Boolean).join(' '),rent:col.rents?.length===1?col.rents[0]:'',term:col.term||'',enterprise:shoppingSegment==='enterprise',versionDate:offline?.marketing&&offline.marketing.priceHash===state.shopping?.snapshot?.snapshot_hash&&offline?.marketing?.priceDate===state.shopping?.snapshot?.source_version_date?offline.marketing.priceMonth+'-01':(P?.priceMonth(state.shopping?.snapshot)||'')+'-01'};
+    return {cell,value,q};
+  }
+  function reviewedAttribute(){
+    const select=$('shoppingAttribute'),status=$('shoppingAttributeStatus'),P=scope.MarketingPublic,L=scope.MarketingLocalStore;
+    const type=select.value, snapshot=state.shopping?.snapshot;
+    select.disabled=shoppingSegment==='enterprise';
+    if(select.disabled){status.textContent='企業用戶依原表專案資格查價，不套用一般客戶屬性優惠。';return null;}
+    if(!snapshot){status.textContent='等候正式價表；選擇屬性即可查看適用條件。';return null;}
+    const month=offline?.marketing&&offline.marketing.priceHash===snapshot.snapshot_hash&&offline.marketing.priceDate===snapshot.source_version_date?offline.marketing.priceMonth:P?.priceMonth(snapshot);
+    const date=P?.today();
+    if(!P||state.shopping.localReference||!marketingCatalog||marketingCatalog.month!==month||!P.active(marketingCatalog,date)){
+      const next=L?.readAll?.().find(c=>c.month===month&&c.start>date);
+      status.textContent=state.shopping.localReference?'本機參考價不套用正式屬性優惠；目前僅顯示原價。':next?month+' 優惠 '+next.start+' 生效，生效前僅顯示原價。':L?.state?.()==='loading'?'核對優惠讀取中，目前僅顯示原價。':'尚無同月份已生效核對優惠；目前僅顯示原價，不自動折抵。';
+      return null;
+    }
+    if(!type){status.textContent=month+' 核對優惠已載入。選擇客戶屬性，直接篩出適用機款與試算價。';return null;}
+    status.textContent=P.TYPES[type]+'｜只列已核對且適用的機款／資費；試算須確認客戶資格、原價未含折抵及活動有效日。';
+    const byModel=new Map(),cache=new WeakMap();
+    for(const r of marketingCatalog.offers){if(r.type!==type)continue;const key=P.canonical(r.model);if(!byModel.has(key))byModel.set(key,[]);byModel.get(key).push(r);}
+    const offers=(row,col)=>{
+      let rowCache=cache.get(row);if(!rowCache){rowCache=new Map();cache.set(row,rowCache);}
+      if(rowCache.has(col.key))return rowCache.get(col.key);
+      const key=P.canonical(row.model),rules=[...(byModel.get(key)||[]),...(key.endsWith('5g')?byModel.get(key.slice(0,-2))||[]:[])];
+      let found=[];if(rules.length){const {cell,value,q}=priceQuote(row,col);if(Number.isSafeInteger(value)&&value>=0&&cell.kind!=='absent'&&cell.kind!=='missing')found=P.eligible({...marketingCatalog,offers:rules},q,date);}
+      rowCache.set(col.key,found);return found;
+    };
+    return {type,offers};
+  }
+  function cellHtml(row,col){
+    if(!Compare.hasQuote(row,col))return '';
+    const {cell,value,q}=priceQuote(row,col),P=scope.MarketingPublic;
+    const selected=attributeContext?.offers(row,col);
+    if(attributeContext&&!selected.length)return '';
     let offers=[];try{if(P&&(!offline||offline.marketing)&&!state.shopping?.localReference&&Number.isSafeInteger(value)&&value>=0&&cell.kind!=='missing'&&cell.kind!=='absent')offers=P.eligible(marketingCatalog,q);}catch{}
+    if(attributeContext)q.preferredAttribute=attributeContext.type;
     const included=offers.filter(r=>r.type==='purchase'),extra=offers.filter(r=>r.type!=='purchase');
     const props=extra.length?` tabindex="0" role="button" title="選取此專案價試算優惠" data-reviewed-quote="${esc(JSON.stringify(q))}"`:'';
     const labels=included.length?`<span class="marketing-included">已含5G購機優惠 NT$ ${esc([...new Set(included.map(r=>r.amount))].map(x=>x.toLocaleString('en-US')).join('／'))}</span>`:'';
-    return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>${labels}${extra.length?`<button type="button" class="marketing-extra" data-reviewed-quote="${esc(JSON.stringify(q))}">可勾選額外優惠（${new Set(extra.map(r=>r.type)).size}項）</button>`:''}`;
+    const preview=selected&&attributeContext.type!=='purchase'?selected.map(r=>{
+      const result=r.amount<=value?'NT$ '+(value-r.amount).toLocaleString('zh-TW'):'待人工核對';
+      return `<div class="attribute-price"><small>${esc(P.TYPES[r.type])}｜最高折 ${esc(r.amount.toLocaleString('zh-TW'))}</small><strong>${esc(result)}</strong><small>資格成立試算，非確認報價</small>${r.plan==='cbg'?'<small class="attribute-warning">需確認 5G CBG 資格</small>':''}<details><summary>適用資格</summary><small>${esc(r.condition)}；${esc(r.start)}～${esc(r.end)}</small></details></div>`;
+    }).join(''):'';
+    return `<span class="quote ${cell.kind}" aria-label="${esc(cell.text)}"${props}><span class="price-value">${esc(cell.text.replace(/ 元$/,''))}</span> <span class="price-unit">元</span></span>${labels}${preview}${extra.length?`<button type="button" class="marketing-extra" data-reviewed-quote="${esc(JSON.stringify(q))}">可勾選額外優惠（${new Set(extra.map(r=>r.type)).size}項）</button>`:''}`;
   }
   function setReadingMode(mode){readingMode=mode;rowPage=0;$('tableModeBtn').setAttribute('aria-pressed',String(mode==='table'));$('cardModeBtn').setAttribute('aria-pressed',String(mode==='card'));$('cardConditionField').classList.toggle('hidden',mode!=='card');renderShopping();}
-  let marketingCatalog=null;
+  let marketingCatalog=null, attributeContext=null;
   function renderShopping(){
     try{marketingCatalog=scope.MarketingLocalStore?.current()||null;}catch{marketingCatalog=null;}
-    const target=$('shoppingResults'),response=state.shopping;
+    const target=$('shoppingResults'),response=state.shopping;attributeContext=reviewedAttribute();
     if(!response||!response.snapshot){$('shoppingMeta').innerHTML='';$('shoppingSummary').textContent='';target.innerHTML=`<div class="empty">${response?'尚未發布正式資料：手機專案／3C。':'尚未讀取正式手機專案資料。'}</div>`;['columnPrev','columnNext','rowPrev','rowNext'].forEach(id=>$(id).disabled=true);return;}
     $('shoppingMeta').innerHTML=metaHtml(Core.sourceMeta(response.snapshot,response.registry,'shopping'),response.localReference);
-    const viewOptions={includeOptions:false,...(readingMode==='card'?{cardConditionKey:$('shoppingCardCondition').value}:{})};
+    const viewOptions={includeOptions:false,...(attributeContext?{quotePredicate:(row,col)=>attributeContext.offers(row,col).length>0}:{}),...(readingMode==='card'?{cardConditionKey:$('shoppingCardCondition').value}:{})};
     shoppingView=Compare.buildView(shoppingIndex,shoppingFilters(),viewOptions);
     if(rowPage>=shoppingView.rowPages||columnPage>=shoppingView.columnPages){rowPage=0;columnPage=0;shoppingView=Compare.buildView(shoppingIndex,shoppingFilters(),viewOptions);}
     const view=shoppingView;
@@ -194,7 +231,7 @@
     $('rowPrev').disabled=rowPage===0;$('rowNext').disabled=rowPage+1>=view.rowPages;$('columnPrev').disabled=columnPage===0;$('columnNext').disabled=columnPage+1>=view.columnPages;
     const select=$('shoppingCardCondition'),prior=select.value;select.innerHTML=view.columns.map(col=>`<option value="${esc(col.key)}">${esc(col.project+' · '+columnLabel(col))}</option>`).join('');if(view.cardConditionKey)select.value=view.cardConditionKey;else if(view.columns.some(col=>col.key===prior))select.value=prior;
     $('cardConditionField').classList.toggle('hidden',readingMode!=='card');
-    if(!view.rows.length||!view.columns.length){target.innerHTML='<div class="empty">沒有符合搜尋或資費篩選的正式報價。請調整條件或重設篩選。</div>';return;}
+    if(!view.rows.length||!view.columns.length){target.innerHTML=attributeContext?'<div class="empty">沒有符合此客戶屬性及目前機款、資費條件的已核對優惠。可改選全部月租、約期或不限定屬性查看原價。</div>':'<div class="empty">沒有符合搜尋或資費篩選的正式報價。請調整條件或重設篩選。</div>';return;}
     if(readingMode==='card'){
       const col=view.columns.find(col=>col.key===select.value)||view.columns[0];
       target.innerHTML=`<p class="scroll-hint">一次閱讀一個方案；可切換「橫向比較」對照其他期數。</p><div class="quote-cards">`+view.rows.map(row=>`<article class="quote-card"><div class="spec-cell">${specHtml(row)}</div><div class="card-plan"><span>${esc(col.project)}</span><strong><span class="tariff-contract">${esc(tariffLabel(col))}</span>${versionLabel(col)?' '+esc(versionLabel(col)):''}${detailLabel(col)?' '+esc(detailLabel(col)):''}</strong>${cellHtml(row,col)}<details><summary>完整原表條件</summary><p>${esc(col.raw)}</p></details></div></article>`).join('')+'</div>';
@@ -275,18 +312,19 @@
     $('changeLoadBtn').addEventListener('click',async()=>{const kind=state.active,readGeneration=generation;if(changeLoading[kind])return;changeLoading[kind]=true;renderChanges(kind);try{await loadChangePage(kind,0,$('changeSearch').value.trim());}catch(error){if(readGeneration!==generation||kind!==state.active)return;$('changeSummary').textContent='異動明細讀取失敗：'+error.message+'；正式價格仍可查詢。';}finally{if(readGeneration===generation){changeLoading[kind]=false;$('changeLoadBtn').disabled=false;}}});
     document.querySelectorAll('[data-kind]').forEach(button=>button.addEventListener('click',()=>showKind(button.dataset.kind)));
     ['shoppingBrand','shoppingModel','shoppingCapacity','shoppingProject','shoppingVersion','shoppingRent','shoppingTerm'].forEach(id=>$(id).addEventListener('change',()=>{rowPage=0;columnPage=0;renderKind('shopping');}));
+    $('shoppingAttribute').addEventListener('change',()=>{rowPage=0;columnPage=0;renderShopping();});
     // Catalog options do not depend on the search query; keep select updates on filter changes.
     $('shoppingSearch').addEventListener('input',()=>{rowPage=0;columnPage=0;renderShopping();renderChanges('shopping');});
     const quoteSelected=event=>{const button=event.target.closest('[data-reviewed-quote]');if(!button)return;if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;if(event.type==='keydown')event.preventDefault();try{scope.dispatchEvent(new CustomEvent('north12b:reviewed-quote',{detail:JSON.parse(button.dataset.reviewedQuote)}));}catch{}};
     $('shoppingResults').addEventListener('click',quoteSelected);$('shoppingResults').addEventListener('keydown',quoteSelected);
 
     ['tradeinSearch','tradeinModel','tradeinProvider','tradeinGrade'].forEach(id=>$(id).addEventListener(id.endsWith('Search')?'input':'change',()=>renderKind('tradein')));
-    $('shoppingReset').addEventListener('click',()=>{['shoppingSearch','shoppingBrand','shoppingModel','shoppingCapacity','shoppingProject','shoppingVersion','shoppingTerm'].forEach(id=>$(id).value='');$('shoppingRent').value=shoppingSegment==='enterprise'?'':'common';rowPage=0;columnPage=0;renderKind('shopping');});
+    $('shoppingReset').addEventListener('click',()=>{['shoppingSearch','shoppingBrand','shoppingModel','shoppingCapacity','shoppingProject','shoppingVersion','shoppingTerm','shoppingAttribute'].forEach(id=>$(id).value='');$('shoppingRent').value=shoppingSegment==='enterprise'?'':'common';rowPage=0;columnPage=0;renderKind('shopping');});
     document.querySelectorAll('[data-shortcut]').forEach(button=>button.addEventListener('click',()=>{const value=button.dataset.shortcut;const [rent,term]=value.split('-');$('shoppingRent').value=rent;$('shoppingTerm').value=term||'';$('shoppingVersion').value='';rowPage=0;columnPage=0;renderKind('shopping');}));
     $('tableModeBtn').addEventListener('click',()=>setReadingMode('table'));$('cardModeBtn').addEventListener('click',()=>setReadingMode('card'));$('shoppingCardCondition').addEventListener('change',()=>{rowPage=0;renderShopping();});
     [['rowPrev','row',-1],['rowNext','row',1],['columnPrev','column',-1],['columnNext','column',1]].forEach(([id,axis,direction])=>$(id).addEventListener('click',()=>{if(axis==='row')rowPage+=direction;else{columnPage+=direction;rowPage=0;}renderShopping();}));
     if(scope.matchMedia('(max-width:700px)').matches)document.querySelector('.filter-details').open=false;
-    scope.addEventListener('marketing:updated',renderShopping);
+    scope.addEventListener('marketing:updated',()=>{rowPage=0;columnPage=0;renderShopping();});
     setShoppingSegment(shoppingSegment);setReadingMode(readingMode);
     let changeSearchTimer=0;
     $('changeSearch').addEventListener('input',()=>{const kind=state.active;const query=$('changeSearch').value.trim();state.changePage[kind]=null;renderChanges(kind);clearTimeout(changeSearchTimer);changeSearchTimer=setTimeout(()=>loadChangePage(kind,0,query).catch(error=>setStatus(error.message,'bad')),250);});

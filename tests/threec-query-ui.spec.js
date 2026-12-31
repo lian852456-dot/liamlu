@@ -539,11 +539,28 @@ test('January one-click export opens approved promotional reference before start
  await expect.poll(()=>page.evaluate(()=>window.MarketingLocalStore.state())).toBe('ready');
  const pending=page.waitForEvent('download');await page.locator('#downloadQueryHtml').click();const download=await pending,html=await fs.readFile(await download.path(),'utf8');
  expect(html).toContain('2027-01 已核對手機優惠 8 項');
+ // The same control is available on the real online entry, not only offline.
+ await page.clock.setFixedTime(new Date('2027-01-01T07:00:00Z'));
+ await page.evaluate(()=>dispatchEvent(new Event('marketing:updated')));
+ await page.locator('#shoppingAttribute').selectOption('upgrade');
+ await expect(page.locator('.attribute-price strong')).toHaveText('NT$ 11,400');
+ await expect(page.locator('#shoppingResults .price-value')).toHaveText('12,000');
+ await page.locator('#shoppingAttribute').selectOption('purchase');
+ await expect(page.locator('.attribute-price')).toHaveCount(0);
+ await page.setViewportSize({width:390,height:900});
+ await page.locator('#shoppingAttribute').selectOption('tradein');
+ await expect(page.locator('#shoppingAttribute')).toBeVisible();
+ await expect(page.locator('.attribute-price strong')).toHaveText('NT$ 11,800');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  const ctx=await browser.newContext({offline:true,viewport:{width:1280,height:900}}),o=await ctx.newPage(),errors=[],requests=[];
  o.on('pageerror',e=>errors.push(e.message));o.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
  await o.clock.setFixedTime(new Date('2026-12-30T07:00:00Z'));await o.setContent(html);
  await expect(o.locator('#promoLocalStatus')).toContainText('將於 2027-01-01 生效');
  await expect(o.locator('button.marketing-extra')).toHaveCount(0);
+ await expect(o.locator('#shoppingAttribute')).toBeVisible();
+ await o.locator('#shoppingAttribute').selectOption('tradein');
+ await expect(o.locator('#shoppingAttributeStatus')).toContainText('生效前僅顯示原價');
+ await expect(o.locator('.attribute-price')).toHaveCount(0);
  await o.locator('#reviewedMarketingQuote details > summary').click();
  await expect(o.locator('#offlinePromoList')).toContainText('舊換新加碼');
  await expect(o.locator('#offlinePromoList')).toContainText('老客戶續約');
@@ -557,5 +574,28 @@ test('January one-click export opens approved promotional reference before start
   await o.locator('#qualify').check();
   await expect(o.locator('#quoteTotal')).toContainText('12,000 −');
  }
+ for(const [i,type] of ['tradein','loyalty','return','newfriend','upgrade','upgrade4','tst'].entries()){
+  await o.locator('#shoppingAttribute').selectOption(type);
+  await expect(o.locator('.attribute-price strong')).toHaveText('NT$ '+(12000-(i+2)*100).toLocaleString('zh-TW'));
+  await expect(o.locator('.attribute-price')).toContainText('資格成立試算');
+  await o.locator('button.marketing-extra').click();
+  await expect(o.locator('#choiceList input[data-option=offline-'+type+']')).toBeChecked();
+  await expect(o.locator('#qualify')).not.toBeChecked();
+  await expect(o.locator('#quoteTotal')).toContainText('原專案價');
+ }
+ await o.locator('#shoppingAttribute').selectOption('purchase');
+ await expect(o.locator('.attribute-price')).toHaveCount(0);
+ await expect(o.locator('.marketing-included').first()).toContainText('已含5G購機優惠');
+ await o.locator('#shoppingAttribute').selectOption('tradein');
+ await o.locator('#cardModeBtn').click();
+ await expect(o.locator('.quote-card .attribute-price strong')).toHaveText('NT$ 11,800');
+ await o.setViewportSize({width:390,height:900});
+ await expect(o.locator('#shoppingAttribute')).toBeVisible();
+ expect(await o.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await o.locator('#shoppingReset').click();
+ await expect(o.locator('#shoppingAttribute')).toHaveValue('');
+ await expect(o.locator('.attribute-price')).toHaveCount(0);
+ await o.locator('#enterpriseSegmentBtn').click();
+ await expect(o.locator('#shoppingAttribute')).toBeDisabled();
  expect(errors).toEqual([]);expect(requests).toEqual([]);await ctx.close();
 });
