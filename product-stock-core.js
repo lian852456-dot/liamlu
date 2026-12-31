@@ -8,21 +8,22 @@ const text=v=>String(v??'').normalize('NFKC').trim();
 const norm=v=>text(v).replace(/[\s_／/()（）:：-]/g,'').toUpperCase();
 const qty=v=>{
   if(v===null||v===undefined||text(v)==='')return null;
-  const s=text(v).replace(/,/g,'');return /^-?\d+$/.test(s)&&Number.isSafeInteger(Number(s))?Number(s):null;
+  const s=text(v).replace(/,/g,'');return /^-?\d+(?:\.0+)?$/.test(s)&&Number.isSafeInteger(Number(s))?Number(s):null;
 };
 const date=v=>Base.normalizeDate(v);
 const add=Base.addDays;
 const aliases={
-  store:['店點名稱','門市名稱','營業點名稱','營業據點','據點名稱','店點','門市','營業點'],
+  store:['SIM_Bc_Nm','店點名稱','門市名稱','營業點名稱','營業據點','據點名稱','店點','門市','營業點'],
   model:['料號名稱','品名','商品名稱','商品型號','手機型號','產品名稱','機型','型號','商品'],
-  sale:['銷售數','銷售量','銷售台數','銷量','成交台數','實銷','申裝數','數量','銷貨數量'],
+  sale:['銷售數','銷售量','銷售台數','銷量','成交台數','實銷','申裝數','數量','銷貨數量','筆數'],
   stock:['庫存合計','庫存數','庫存','庫存台數','總庫存','現有庫存','可售庫存','可用庫存','盤點數','數量','台數'],
-  saleDate:['銷貨日期','銷售日期','交易日期','成交日期','申裝日期','日期','銷售日'],
+  saleDate:['統計日期','銷貨日期','銷售日期','交易日期','成交日期','申裝日期','日期','銷售日'],
   stockDate:['庫存日期','盤點日期','資料日期','日期','盤點日'],
   onHand:['現貨','現貨庫存','現貨數','實體庫存','可售現貨','現貨台數'],
   transit:['在途','在途庫存','在途數','在途台數'],
   reserved:['保留','保留庫存','保留數','保留台數'],
-  channel:['銷售類型','銷售管道','交易類型','申裝類型','業務類型','業務別','交易別','業務類別','AQ/RT/POS','通路類別'],
+  channel:['資料來源註記','銷售類型','銷售管道','交易類型','申裝類型','業務類型','業務別','交易別','業務類別','AQ/RT/POS','通路類別'],
+  warehouse:['倉別','庫別'],warehouseQuantity:['數量','庫存數量'],region:['業務分區','區域名稱'],itemCode:['料號','商品料號'],
   status:['申裝狀態','交易狀態','NP狀態','狀態'],
   capacity:['容量','儲存容量','ROM'],color:['顏色','色系','色彩'],brand:['品牌','廠牌']
 };
@@ -77,18 +78,51 @@ function parse(matrix,type,asOf){
   }
   if(!d)return {rows:[],errors:['找不到可驗證表頭，需要店點、機型、日期與數量；庫存可用總數或完整現貨／在途／保留。'],warnings:[]};
   const result=[],issues=[];let unknown=0,other=0,bad=0;
+  const warehouseReport=type==='stock'&&d.map.warehouse>=0&&d.map.warehouseQuantity>=0&&norm(matrix[d.n][d.map.stock])==='庫存合計';
+  const officialSales=type==='sales'&&norm(matrix[d.n][d.map.store])==='SIMBCNM'&&norm(matrix[d.n][d.map.sale])==='筆數';
+  let footerTotal=null,reportTotal=0,footerSeen=false;
+  const warehouseKeys=new Set();
+  const missingOfficialCodes=new Set();
   const push=(store,sd,payload,sp)=>{result.push({store,date:sd,product:sp,key:keyFor(sp),...payload});if(!sp)other++;};
   for(let i=d.n+1;i<matrix.length;i++){
     const row=matrix[i]||[],get=k=>d.map[k]>=0?row[d.map[k]]:undefined;
     const store=Base.canonicalStore(get('store')),raw=plain(get('model'));
-    if(!store){if(raw)unknown++;continue;}if(!raw)continue;
-    const sp=sku(raw,get('capacity'),get('color'),get('brand'));
+    const region=text(get('region'));
+    if(warehouseReport&&!store&&row.some(v=>/^合計[:：]?$/.test(text(v)))){
+      if(footerSeen){bad++;continue;}footerSeen=true;footerTotal=qty(get('stock'));if(footerTotal===null)bad++;continue;
+    }
+    if(warehouseReport&&raw){const q=qty(get('warehouseQuantity'));if(q!==null)reportTotal+=q;}
+    if(!store||(region&&norm(region)!=='北一二B')){if(raw)unknown++;continue;}
+    // 公司的全機款報表會附列無商品名的好速或附掛營收；只保留店日覆蓋，不計入手機銷量。
+    if(!raw){
+      if(officialSales&&/^(好速案銷售數|配件及其他營收)$/.test(text(get('channel')))){
+        const sd=date(get('saleDate')),q=qty(get('sale'));
+        if(!sd||q===null){bad++;continue;}push(store,sd,{quantity:q,channel:'未分渠道'},null);continue;
+      }
+      if(officialSales||warehouseReport)bad++;
+      continue;
+    }
+    // INVRC101 的顏色欄是商用色系，品名的括號色名才與銷售明細一致。
+    const fromName=warehouseReport?sku(raw,get('capacity'),'',get('brand')):null;
+    const sp=fromName&&fromName.color!=='未提供'?fromName:sku(raw,get('capacity'),get('color'),get('brand'));
     if(type==='sales'){
       const ch=channel(get('channel'),get('status'));
       const cells=d.wide.length?d.wide.map(x=>[x.date,qty(row[x.i])]):[[date(get('saleDate')),qty(get('sale'))]];
       for(const [sd,q] of cells){if(!sd||q===null){bad++;continue;}push(store,sd,{quantity:q,channel:ch},sp);}
     }else{
       const sd=d.map.stockDate<0?date(asOf):date(get('stockDate'));
+      if(warehouseReport){
+        const category=norm(get('warehouse')),q=qty(get('warehouseQuantity')),total=qty(get('stock'));
+        const wh={'新品倉':'onHand','現貨倉':'onHand','在途倉':'transit','保留倉':'reserved'}[category];
+        // 分倉明細各列的庫存合計須等於本列數量；不能把重覆商品總庫存加總。
+        if(!sd||q===null||q<0||total!==q||!wh){bad++;continue;}
+        const code=text(get('itemCode')).replace(/^="([^"]+)"$/,'$1');
+        if(!code&&sp)missingOfficialCodes.add(store+'|'+sd);
+        const lineKey=code?JSON.stringify([store,sd,code,category]):null;
+        if(lineKey&&warehouseKeys.has(lineKey)){bad++;continue;}if(lineKey)warehouseKeys.add(lineKey);
+        const parts={onHand:0,transit:0,reserved:0};parts[wh]=q;
+        push(store,sd,{quantity:q,...parts},sp);continue;
+      }
       const onHand=qty(get('onHand')),transit=qty(get('transit')),reserved=qty(get('reserved')),parts=[onHand,transit,reserved];
       const explicit=qty(get('stock')),complete=parts.every(v=>v!==null);
       const total=explicit!==null?explicit:complete?parts.reduce((a,b)=>a+b,0):null;
@@ -96,6 +130,12 @@ function parse(matrix,type,asOf){
       push(store,sd,{quantity:total,onHand,transit,reserved},sp);
     }
   }
+  if(warehouseReport){
+    if(footerSeen&&footerTotal!==null&&reportTotal!==footerTotal){bad++;issues.push('庫存明細數量合計與原報表末列合計不符，須查核。');}
+    if(missingOfficialCodes.size){bad+=missingOfficialCodes.size;issues.push('分倉明細缺料號，無法完整驗證重複列。');}
+    issues.push('已辨識 INVRC 分倉格式：新品倉／在途倉／保留倉按明細數量加總，顏色以品名為準。');
+  }
+  if(officialSales)issues.push('已辨識全機款銷售明細：統計日期與筆數（含退貨負數），資料來源註記對應 AQ／RT／POS／NP；未列店日不補零。');
   if(unknown)issues.push('略過 '+unknown+' 列非北一二B店點（未納入區資料）。');
   if(other)issues.push(other+' 列未識別為 Apple iPhone，不列入商品金額或銷量；僅用於已核對報表覆蓋檢查。');
   if(bad)issues.push(bad+' 列數量、日期或總數不一致，已排除；此來源不可確認為完整。');
@@ -147,7 +187,7 @@ function summarize(versions,opts){
       daily[d]={value:net,complete:b?.complete===true};
     }
     const sb=sd?stockMap.get(store+'|'+sd):null;const sr=(sb?.rows||[]).filter(r=>matches(r.product,filter));
-    if(sr.length||sb?.complete){stock=sr.reduce((a,r)=>a+r.quantity,0);for(const k of Object.keys(components))components[k]=sr.length&&sr.every(x=>x[k]!==null)?sr.reduce((a,r)=>a+r[k],0):null;}
+    if(sr.length||sb?.complete){stock=sr.reduce((a,r)=>a+r.quantity,0);for(const k of Object.keys(components))components[k]=sr.length&&sr.every(x=>x[k]!==null)?sr.reduce((a,r)=>a+r[k],0):sb?.complete&&!sr.length&&sb.rows.every(x=>x[k]!==null)?0:null;}
     const saleValue=knownSales?sales:null;
     const salesComplete=days.length>0&&n===days.length;
     const stockComplete=!!sb?.complete;

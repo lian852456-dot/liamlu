@@ -47,3 +47,36 @@ test('區去化為總售÷(總售＋總庫存)而非各店比率平均',()=>{
  let data=[s([[first,M,'2026/12/30',1,'RT',''],[second,M,'2026/12/30',9,'RT','']]),k([[first,M,'2026/12/31',1,1,0,0],[second,M,'2026/12/31',1,1,0,0]])];
  assert.equal(C.summarize(data,{...opts,stores:[first,second]}).total.rate,10/12);
 });
+
+test('公司全機款銷售明細：專用表頭、負數、NP、非手機列及店日覆蓋',()=>{
+  const model='APPLE iPhone 15 Pro_128G-(紫色)(5G)';
+  const p=C.parse([['業務分區','SIM_Bc_Nm','統計日期','料號','商品名稱','資料來源註記','筆數'],
+    ['北一二B',first,'2025/03/03','FICT-A1',model,'AQ新申裝',3],
+    ['北一二B',first,'2025/03/03','FICT-A1',model,'NP已申請',2],
+    ['北一二B',first,'2025/03/03','FICT-A1',model,'NP申請中',1],
+    ['北一二B',first,'2025/03/03','FICT-A1',model,'POS',-1],
+    ['北一二B',first,'2025/03/04','','','好速案銷售數',8],
+    ['其他區',first,'2025/03/03','FICT-A1',model,'RT',99],
+  ],'sales','2025-03-04');
+  assert.deepEqual(p.errors,[]);assert.equal(p.invalid,0);assert.equal(p.rows.length,5);
+  const q=C.summarize([{id:'v',type:'sales',active:true,complete:true,rows:p.rows}],{start:'2025-03-03',end:'2025-03-04',stores:[first]});
+  assert.equal(q.total.sales,4);assert.equal(q.rows[0].channels.AQ,5);assert.equal(q.rows[0].channels.POS,-1);assert.equal(q.rows[0].channels['待確認NP'],1);assert.equal(q.rows[0].coveredDays,2);
+  assert.equal(q.rows[0].daily['2025-03-04'].value,0);
+});
+test('INVRC 分倉格式：民國日期、整數小數、品名色、重複品分倉及末列合計',()=>{
+  const model='APPLE iPhone 15 Pro_128G-(紫色)(5G)',head=['門市名稱','區域名稱','日期','料號','品名','顏色','倉別','數量','庫存合計'];
+  const source=[['庫存明細表'],head,[first,'北一二B',1140304,'="FICT-A1"',model,'其他色','新品倉','4.0',4],
+    [first,'北一二B',1140304,'FICT-A1',model,'其他色','在途倉',2,2],
+    [first,'北一二B',1140304,'FICT-A1',model,'其他色','保留倉',1,1],
+    ['','','','','','合計:','','',7]];
+  const p=C.parse(source,'stock','2025-03-04');
+  assert.deepEqual(p.errors,[]);assert.equal(p.invalid,0);assert.equal(p.rows.length,3);assert.equal(p.rows[0].date,'2025-03-04');
+  assert.equal(p.rows[0].product.color,'紫色');assert.equal(p.rows[0].key,C.keyFor(C.sku(model)));
+  const v={id:'v',type:'stock',active:true,complete:true,rows:p.rows};
+  const q=C.summarize([v],{start:'2025-03-04',end:'2025-03-04',basis:'same',stores:[first,second]});
+  assert.equal(q.total.stock,7);assert.equal(q.rows[0].onHand,4);assert.equal(q.rows[0].transit,2);assert.equal(q.rows[0].reserved,1);assert.equal(q.rows[1].stock,null);
+  assert.equal(q.total.stockComplete,false);
+  assert.ok(C.parse([...source.slice(0,-1),['','','','','','合計:','','',8]],'stock','2025-03-04').invalid);
+  assert.ok(C.parse([...source.slice(0,-1),source[2],['','','','','','合計:','','',11]],'stock','2025-03-04').invalid);
+  assert.ok(C.parse([head,[first,'北一二B',1140304,'FICT-A1',model,'其他色','不明倉',1,1],[first,'北一二B',1140304,'FICT-B1',model,'其他色','新品倉',1,1]],'stock','2025-03-04').invalid);
+});

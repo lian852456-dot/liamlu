@@ -30,3 +30,20 @@ test('Apple dashboard: synthetic import, proof, dates, tabs, downloads and mobil
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.reload();await expect(page.locator('#kRate')).toHaveText('—');expect(errors).toEqual([]);
 });
+
+test('Apple dashboard: official-header warehouse CSV and sales channel columns',async({page})=>{
+  const mock='APPLE iPhone 15 Pro_128G-(紫色)(5G)';
+  if(process.env.TEST_BASE_URL)await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
+  await page.goto(url);
+  const sales=['業務分區,SIM_Bc_Nm,統計日期,料號,商品名稱,資料來源註記,筆數','北一二B,台北酒泉,2025/03/03,FICT-A1,'+mock+',NP已申請,2'].join('\n');
+  const stock=['庫存明細表','門市名稱,區域名稱,日期,料號,品名,顏色,倉別,數量,庫存合計','台北酒泉,北一二B,1140304,FICT-A1,'+mock+',其他色,新品倉,3.0,3','台北酒泉,北一二B,1140304,FICT-A1,'+mock+',其他色,在途倉,1,1',',,,,,合計:,,,4'].join('\n');
+  await page.locator('#salesFile').setInputFiles({name:'synthetic-official-sales.csv',mimeType:'text/csv',buffer:Buffer.from(sales)});
+  await expect(page.locator('#versionRows')).toContainText('全機款銷售明細');
+  await page.locator('#stockFile').setInputFiles({name:'synthetic-official-stock.csv',mimeType:'text/csv',buffer:Buffer.from(stock)});
+  await expect(page.locator('#versionRows')).toContainText('INVRC 分倉格式');
+  await page.locator('#period').selectOption('single');await page.locator('#store').selectOption('台北酒泉');
+  for(const box of await page.locator('[data-action=complete]').all())await box.check();
+  await expect(page.locator('#kSales')).toHaveText('2');await expect(page.locator('#kStock')).toHaveText('4');await expect(page.locator('#kRate')).toHaveText('33.33%');
+  await page.getByRole('button',{name:'銷售明細',exact:true}).click();await expect(page.locator('#reportTable')).toContainText('紫色');await expect(page.locator('#reportTable')).not.toContainText('其他色');
+  await page.locator('#store').selectOption('');await expect(page.locator('#kRate')).toHaveText('—');
+});
