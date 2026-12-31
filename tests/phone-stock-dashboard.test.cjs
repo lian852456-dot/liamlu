@@ -134,7 +134,8 @@ test('督導入口包含手機本機雙檔工具，日誌檢查不再位於同�
   const home = fs.readFileSync(path.join(root, 'home.html'), 'utf8');
   const supervisor = home.slice(home.indexOf('aria-label="督導專區"'), home.indexOf('</nav>', home.indexOf('aria-label="督導專區"')));
   const staff = home.slice(home.indexOf('aria-label="同仁大廳"'), home.indexOf('</nav>', home.indexOf('aria-label="同仁大廳"')));
-  assert.match(supervisor, /href="phone-stock-dashboard\.html"[\s\S]*手機近三日銷售與庫存/);
+  assert.match(supervisor, /href="product-stock-dashboard\.html"[\s\S]*商品庫存與去化/);
+  assert.match(fs.readFileSync(path.join(root,"product-stock-dashboard.html"),"utf8"),/href="phone-stock-dashboard\.html"/);
   const quick = home.match(/<nav class="quick-grid" aria-label="常用入口">([\s\S]*?)<\/nav>/)[1];
   assert.doesNotMatch(supervisor, /daily-log-dashboard\.html/);
   assert.match(quick, /href="daily-log-dashboard\.html"[\s\S]*每日日誌檢查/);
