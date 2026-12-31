@@ -36,7 +36,7 @@ function renderVersions(){
   if(!versions.length){body.innerHTML='<tr><td colspan="5" class="empty">尚未匯入正式資料。</td></tr>';return;}
   for(const v of [...versions].reverse()){
     const tr=document.createElement('tr'),dates=[...new Set(v.rows.map(r=>r.date))].sort(),stores=new Set(v.rows.map(r=>r.store)).size,hasApple=v.rows.some(r=>r.product);
-    tr.innerHTML='<td><input type="checkbox" aria-label="採用 '+safe(v.fileName)+'" '+(v.active?'checked':'')+' data-action="active"></td><td><strong>'+safe(v.type==='sales'?'銷售':'庫存')+'｜'+safe(v.fileName)+'</strong><br>'+safe(v.sheetName)+'<br><small>版本 '+safe(v.id)+' · '+safe(v.importedAt)+'</small></td><td>'+safe(dates[0])+' ～ '+safe(dates.at(-1))+'<br>'+v.rows.length+' 列／'+stores+' 店<br>'+(hasApple?'含 Apple iPhone':'未找到 iPhone')+'</td><td><label><input type="checkbox" data-action="complete" '+(v.complete?'checked':'')+(v.invalid?' disabled':'')+'> 已核對此檔所列店日完整</label></td><td>'+safe(v.warnings.join('；')||'待督導覆核')+'</td>';
+    tr.innerHTML='<td><input type="checkbox" aria-label="採用 '+safe(v.fileName)+'" '+(v.active?'checked':'')+' data-action="active"></td><td><strong>'+safe(v.type==='sales'?'銷售':'庫存')+'｜'+safe(v.fileName)+'</strong><br>'+safe(v.sheetName)+'<br><small>版本 '+safe(v.id)+' · '+safe(v.importedAt)+'</small></td><td>'+safe(dates[0])+' ～ '+safe(dates.at(-1))+'<br>'+v.rows.length+' 列／'+stores+' 店<br>'+(hasApple?'含 Apple iPhone':'未找到 iPhone')+'</td><td><label><input type="checkbox" data-action="complete" '+(v.complete?'checked':'')+(v.invalid?' disabled':'')+'> 已核對所列店日及全部 iPhone 規格完整</label></td><td>'+safe(v.warnings.join('；')||'待督導覆核')+'</td>';
     tr.dataset.id=v.id;body.append(tr);
   }
 }
