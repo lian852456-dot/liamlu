@@ -62,6 +62,9 @@ on:
       - 'scripts/build-tradein-gas.mjs'
       - 'tests/tradein-owner-fence.test.cjs'
       - 'tests/phone-stock-sync-contract.test.cjs'
+      - 'product-stock-*'
+      - 'tests/product-stock-*'
+      - 'tests/phone-stock-dashboard.test.cjs'
       - 'tests/department-ops.test.cjs'
       - 'playwright.config.js'
       - 'package.json'
@@ -106,7 +109,7 @@ jobs:
           node --check tradein-compact-view.js
           node --test tests/home-reminder-model.test.cjs tests/home-navigation-contract.test.cjs tests/department-ops.test.cjs tests/patrol-question-versions.test.cjs tests/patrol-dashboard-contract.test.cjs tests/patrol-dashboard-client.test.cjs tests/tradein-performance.test.cjs
           node -e "new Function(require('fs').readFileSync('gas/Code.gs', 'utf8'))"
-          node --test tests/tradein-owner-fence.test.cjs tests/tradein-models.test.cjs tests/tradein-targets-brief.test.cjs tests/phone-stock-sync-contract.test.cjs tests/threec-private-runtime.test.cjs
+          node --test tests/product-stock-core.test.cjs tests/phone-stock-dashboard.test.cjs tests/tradein-owner-fence.test.cjs tests/tradein-models.test.cjs tests/tradein-targets-brief.test.cjs tests/phone-stock-sync-contract.test.cjs tests/threec-private-runtime.test.cjs
       - name: Validate operations source contracts
         run: node --test tests/operations-*.test.mjs tests/marketing-public.test.cjs
       - name: Run isolated homepage browser checks
@@ -124,7 +127,7 @@ jobs:
           npx playwright test tests/home.spec.js --grep '提醒每 5 秒輪播|提醒滑鼠停留|滑鼠點擊可暫停' --repeat-each=5 --workers=1 --reporter=list --output=test-results/rotation-stability
           npx playwright test tests/home.spec.js tests/tradein-performance-ui.spec.js tests/threec-query-ui.spec.js tests/tradein-brand-query.spec.js tests/tradein-compact-view.spec.js tests/tradein-brief-auth.spec.js --workers=1 --reporter=list,html
           npx playwright test tests/dashboard-b-navigation.spec.js tests/loading-state.spec.js tests/business-login-recovery.spec.js tests/awards-person-ranking-ui.spec.js --workers=2 --reporter=list
-          npx playwright test tests/operations-brief.spec.js --workers=1 --reporter=list
+          npx playwright test tests/operations-brief.spec.js tests/product-stock-ui.spec.js --workers=1 --reporter=list
       - name: Save screenshots and browser test report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -135,3 +138,4 @@ jobs:
             playwright-report/
           if-no-files-found: warn
           retention-days: 7
+

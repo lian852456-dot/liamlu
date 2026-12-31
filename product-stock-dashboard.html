@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#fff">
+  <title>北一二B｜Apple 庫存與去化</title>
+  <script src="portal-logout.js?v=20261128-entry"></script>
+  <link rel="stylesheet" href="product-stock-dashboard.css?v=20261231-1">
+  <script src="workbook-reader.js?v=20261128-1"></script>
+  <script src="phone-stock-core.js?v=20261004-stock-only"></script>
+  <script src="product-stock-core.js?v=20261231-1"></script>
+</head>
+<body>
+<header class="top"><div class="top-brand"><img src="assets/brand/twm-logo.png" alt="台灣大哥大" width="58" height="38"><div><a href="home.html#zone-supervisor">營運中心・督導專區</a><h1>北一二B 商品庫存與去化</h1></div></div><span class="pill">督導工作區 · 本機資料</span></header>
+<main>
+  <section class="intro"><div><h2>Apple iPhone 管理</h2><p>依正式報表分析九店銷售、規格庫存、日週去化及異常。品牌架構保留後續擴充。</p></div><a class="secondary" href="phone-stock-dashboard.html">原手機庫存／同步 APP</a></section>
+  <details id="importPanel" open><summary>報表匯入與版本管理 <span id="versionCount" class="muted">尚無資料</span></summary>
+    <div class="import-grid">
+      <label>銷售報表（可多選）<input type="file" id="salesFile" accept=".xlsx,.xls,.csv,.tsv" multiple><small>店點、品名、銷售日期、數量；可附 AQ／RT／POS 或申裝狀態。</small></label>
+      <label>庫存報表（可多選）<input type="file" id="stockFile" accept=".xlsx,.xls,.csv,.tsv" multiple><small>店點、品名、庫存合計，或現貨／在途／保留三項完整欄位。</small></label>
+      <label>原庫存檔未有日期時使用<input type="date" id="manualStockDate"><small>會註記手動指定日期，不視為原檔日期。</small></label>
+    </div>
+    <p id="importStatus" class="status" role="status" aria-live="polite">請使用已授權的北一二B報表；原檔只在本瀏覽器記憶體解析，不上傳。</p>
+    <div class="scroll"><table><thead><tr><th>採用</th><th>版本與來源</th><th>資料日期／列數</th><th>完整性覆核</th><th>注意事項</th></tr></thead><tbody id="versionRows"><tr><td colspan="5" class="empty">尚未匯入正式資料。</td></tr></tbody></table></div>
+    <p class="helper">同店同日重疊版本，以最近匯入且勾選採用者為準；取消採用可回復前版。完整性須由督導核對：僅已核對完整的店日資料，未列商品才視為零；沒有店日紀錄仍視為缺報。</p>
+    <div class="actions"><button id="saveSnapshot" type="button" class="secondary" disabled>下載本機版本備份 JSON</button><label class="file-button">匯入本機版本備份<input id="restoreSnapshot" type="file" accept=".json"></label><button id="clearData" type="button" class="secondary">清除本次畫面資料</button></div>
+    <p class="helper">備份僅包含標準化商品數量及版本，不含原檔、交易識別、同仁或客戶資料。重新整理／登出即清除記憶體；需要保留請先下載至核准的私人位置。跨裝置庫存同步仍走原有入口。</p>
+  </details>
+  <section class="filters" aria-label="報表篩選">
+    <div class="filter-grid">
+      <label>品牌<select id="brand"><option value="Apple">Apple</option></select></label>
+      <label>區間<select id="period"><option value="single">單日</option><option value="three">近三日</option><option value="month" selected>月累計</option><option value="custom">自訂區間</option></select></label>
+      <label>銷售起日<input id="startDate" type="date"></label><label>銷售迄日<input id="endDate" type="date"></label>
+      <label>庫存基準<select id="basis"><option value="prefer">當日優先／指定快照</option><option value="fixed">固定指定日</option><option value="same">僅用當日</option></select></label>
+      <label>指定庫存日期<select id="stockDate"><option value="">尚無庫存資料</option></select></label>
+      <label>機型<select id="family"><option value="">所有 iPhone</option></select></label>
+      <label>容量<select id="capacity"><option value="">全部容量</option></select></label>
+      <label>顏色<select id="color"><option value="">全部顏色</option></select></label>
+      <label>門市<select id="store"><option value="">全區九店</option></select></label>
+    </div>
+    <p class="status" id="dataStatus" role="status" aria-live="polite">尚未匯入正式資料，所有數值顯示未提供。</p>
+  </section>
+  <div class="stats" aria-label="摘要">
+    <article><span>銷售淨數</span><strong id="kSales">—</strong><small id="kSalesNote">待匯入</small></article>
+    <article><span>帳面庫存</span><strong id="kStock">—</strong><small id="kStockNote">待匯入</small></article>
+    <article class="accent"><span>整體去化率</span><strong id="kRate">—</strong><small>淨售 ÷（淨售＋庫存）</small></article>
+    <article><span>有貨未售店</span><strong id="kAlert">—</strong><small>須有已覆核完整資料</small></article>
+  </div>
+  <nav class="tabs" aria-label="功能頁">
+    <button data-tab="overview" aria-pressed="true">九店總覽</button><button data-tab="sku" aria-pressed="false">規格庫存</button><button data-tab="daily" aria-pressed="false">每日報表</button><button data-tab="trend" aria-pressed="false">日週去化</button><button data-tab="sales" aria-pressed="false">銷售明細</button><button data-tab="alerts" aria-pressed="false">庫存異常</button>
+  </nav>
+  <section class="report">
+    <div class="report-head"><div><h2 id="reportTitle">九店銷售與去化總覽</h2><p id="reportNote" class="helper"></p></div><div class="actions"><button class="secondary" id="csvExport">CSV</button><button class="secondary" id="excelExport">Excel</button><button class="secondary" id="pngExport">一頁 PNG</button><button class="secondary" id="briefExport">16:9 戰報</button><button class="primary" id="copySummary">群組摘要</button></div></div>
+    <div class="actions suboptions" id="tabOptions" hidden></div>
+    <p id="exportStatus" class="status" role="status" aria-live="polite"></p>
+    <div class="scroll report-scroll"><table id="reportTable"><thead></thead><tbody></tbody></table></div>
+    <p class="helper" id="footnote">— 代表未提供／未完整覆核／分母為零；標註「部分」為已提供列加總，不納入去化率、排名與異常。非 iPhone 配件及其他品牌不納入本階段。</p>
+  </section>
+</main>
+<footer>北一二B 智慧營運中心｜內部工作輔助入口 · 原始報表保留本機</footer>
+<script src="product-stock-dashboard.js?v=20261231-1"></script>
+</body>
+</html>

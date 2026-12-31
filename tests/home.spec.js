@@ -27,7 +27,7 @@ const EXPECTED_HREFS = [
   'renewal-feedback.html', 'deputy-review.html', 'kpi.html', 'kpitry.html', 'audit-report.html', STORE_INSPECTION_URL, 'marketing-zone.html', 'threec-query.html',
   'access-management.html', 'department-ops.html', 'store-operations.html', 'deputy-review.html?view=supervisor', 'readonly-dashboard.html', 'patrol.html',
   JOURNAL_URL, 'operations-brief.html', 'tradein-brief.html', 'live-battle.html', UPLOAD_URL,
-  'phone-stock-dashboard.html'
+  'product-stock-dashboard.html'
 ];
 const DAILY_API = 'https://script.google.com/macros/s/AKfycbxVAnQy9VnKF03CwZlwCENHs-GVAwpS4yGXjhFIn-t0jAon5nKcp-pRVFBZjUBogdW6/exec';
 const PATROL_API = 'https://script.google.com/macros/s/AKfycbxqBtW2yQw_u4qqJ9Knz6CK34hAiunaa6lIQu4pMa8Ff2voJZCWKEh8MXTJ6qAoGTax/exec';

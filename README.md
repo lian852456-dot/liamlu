@@ -44,6 +44,14 @@
 - 尚未到期的週／月表不列入需追蹤；點擊門市可展開長細項、填寫人及最後填寫時間。第五週與失分計算仍待規則確認。
 - 候選版只在瀏覽器解析並保存目前裝置預覽，尚未建立正式日誌 API、中央寫入、readback、權限或 Pages 部署。資料契約與發布條件見 [`docs/DAILY-LOG-DASHBOARD.md`](docs/DAILY-LOG-DASHBOARD.md)。
 
+## 北一二B 商品庫存與去化（Apple iPhone 第一階段）
+
+- 督導專區由 `product-stock-dashboard.html` 進入；原 `phone-stock-dashboard.html` 由新版「原手機庫存／同步 APP」進入，既有資料契約及 APP 同步權限不變。
+- 新版支援多檔 Excel／CSV／TSV 本機解析，Apple iPhone 機型、容量、顏色、各日各店版本，九店總覽、規格庫存、每日、日週、渠道明細與異常；不使用其他區資料或預填營運數字。後續品牌以商品辨識擴充，沿用共用聚合。
+- 同店同日採最新啟用的來源；版本仍可停用回復，需對來源所列完整店日人工覆核，缺報不得補零，未完整的數字標為部分。區率由淨售與庫存總和計算，跨日標出快照日；待確認 NP 不計已售。不能辨識渠道就標未分渠道。
+- 原始檔不離開瀏覽器。資料僅保留當次記憶體；可主動下載標準化版本 JSON 到核准私人位置後再匯入，還原須重新覆核。不新增私有 API、授權、持久雲端銷售資料或自動發布。CSV、Excel、完整 PNG 與 16:9 戰報僅由使用者下載。實際報表表頭仍需正式樣本逐項驗收。
+- 回歸：`node --test tests/product-stock-core.test.cjs tests/phone-stock-dashboard.test.cjs`；瀏覽器測試 `tests/product-stock-ui.spec.js` 僅採合成報表，禁止正式資料寫入。
+
 ## 手機近三日銷售與庫存（本機）
 
 - `home.html` 的督導專區提供 `phone-stock-dashboard.html`；使用者上傳銷售與庫存檔後，瀏覽器在本機解析北一二B九店資料。按「同步庫存到 APP」才會將機款、店點、庫存數送至既有私有 GAS；APP「戰情 → 庫存」以同一套核准裝置識別讀取。
