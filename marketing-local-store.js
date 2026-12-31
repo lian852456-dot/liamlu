@@ -7,6 +7,16 @@ if(!P)return;
 const DB='north12b-marketing-reviewed-v2', TABLE='catalogs';
 let connection=null, opening=null, dbRows=[], rows=[], state='loading', failure='', generation=0, channel=null;
 function legacy(){try{return P.readAll(root.localStorage);}catch{return [];}}
+const labels={mobile:'門號',media:'影音',broadband:'好速',insurance:'新復原者',tradein:'舊換新',phone:'手機優惠'};
+function coverage(c){
+ const counts={};for(const r of c.offers){const key=r.type==='tradein'?'tradein':'phone';counts[key]=(counts[key]||0)+1;}
+ for(const r of c.cards){const key=r.section==='mobile'&&(/影音多/.test(r.title)||r.lines.some(x=>/^方案：.*影音多/.test(x)))?'media':r.section;counts[key]=(counts[key]||0)+1;}return counts;
+}
+function assertCoverage(prior,next){
+ if(!prior||prior.month!==next.month)return;
+ const before=coverage(prior),after=coverage(next),missing=Object.keys(labels).filter(k=>before[k]&&!after[k]);
+ if(missing.length)throw Error('本次核對檔缺少既有分類：'+missing.map(k=>labels[k]).join('、')+'。已阻止覆蓋；請使用完整月份交流檔，勿將手機專用檔當整月更新');
+}
 function sort(a){return a.sort((a,b)=>b.month.localeCompare(a.month));}
 function merged(records){const m=new Map(legacy().map(c=>[c.month,c]));for(const c of records)m.set(c.month,c);return sort([...m.values()]);}
 function open(){
@@ -73,7 +83,14 @@ async function save(raw){
   req.onsuccess=()=>{try{
    const existing=new Set(req.result);
    for(const c of old)if(c.month!==value.month&&!existing.has(c.month))table.put(P.validate(c));
-   table.put(value);done(value);
+   // Check the current committed row inside the same write transaction; do
+   // not let a phone-only or other partial import silently erase reviewed sections.
+   const current=table.get(value.month);
+   current.onsuccess=()=>{try{
+    if(current.result)assertCoverage(P.validate(current.result),value);
+    for(const c of old)if(c.month===value.month)assertCoverage(c,value);
+    table.put(value);done(value);
+   }catch(e){fail(e);}};
   }catch(e){fail(e);}};
  });
  // Verify committed content against the normalized payload; never report success on a failed readback.
@@ -83,7 +100,7 @@ async function save(raw){
  try{channel?.postMessage('updated');}catch{}
  return actual;
 }
-root.MarketingLocalStore={DB,TABLE,readAll,current,refresh,save,state:()=>state,error:()=>failure,message};
+root.MarketingLocalStore={DB,TABLE,readAll,current,refresh,save,coverage,assertCoverage,state:()=>state,error:()=>failure,message};
 try{if(root.BroadcastChannel){channel=new root.BroadcastChannel(DB);channel.onmessage=e=>{if(e.data==='updated')refresh();};}}catch{}
 root.addEventListener('storage',e=>{if(e.key===P.KEY||e.key===null)refresh();});
 root.addEventListener('focus',refresh);
