@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="threec-query.css?v=20261116-layout-2">
 <link rel="stylesheet" href="tradein-area.css?v=20261009-public-1">
 <link rel="stylesheet" href="promotion-catalog.css?v=20261105-1">
-<link rel="stylesheet" href="marketing-quote.css?v=2">
+<link rel="stylesheet" href="marketing-quote.css?v=20261231-attribute">
 <link rel="stylesheet" href="tradein-reference.css?v=20261105-full-2">
 <link rel="stylesheet" href="query-workspace.css?v=20261105-export-1">
 <link rel="stylesheet" href="query-readability.css?v=20261105-release-1">
@@ -30,6 +30,15 @@
       <div class="segment-switch" role="group" aria-label="方案專區"><button id="consumerSegmentBtn" type="button" aria-pressed="true">一般手機方案</button><button id="enterpriseSegmentBtn" type="button" aria-pressed="false">企業用戶專區</button></div>
       <h3 id="shoppingSectionTitle">一般手機方案</h3><p id="shoppingSectionDescription" class="hint">一般申辦方案；企業、員工與眷屬優惠請切換「企業用戶專區」。</p>
       <div id="shoppingMeta" class="meta"></div>
+      <div class="shopping-attribute-panel" id="shoppingAttributePanel">
+        <label class="field" for="shoppingAttribute">客戶屬性／優惠<select id="shoppingAttribute" aria-describedby="shoppingAttributeStatus">
+          <option value="">不限定（一般專案價）</option>
+          <option value="loyalty">老客戶續約</option><option value="newfriend">新朋友</option><option value="return">回娘家</option>
+          <option value="upgrade">升轉</option><option value="upgrade4">4G升5G</option><option value="tst">指定續約優惠</option>
+          <option value="tradein">舊換新加碼</option><option value="purchase">5G購機優惠（原價已含）</option>
+        </select></label>
+        <p id="shoppingAttributeStatus" role="status" class="hint">選擇客戶屬性，直接查看適用機款、資費與資格成立後的試算價。</p>
+      </div>
       <div class="shopping-toolbar">
         <label class="field search-field">搜尋機款或原始條件<input id="shoppingSearch" type="search" autocomplete="off" placeholder="例如：iPhone、256GB、續約"></label>
         <label class="field">品牌<select id="shoppingBrand"><option value="">全部品牌</option></select></label>
@@ -56,13 +65,13 @@
 <script src="threec-price-transport.js?v=20261001-load-1"></script>
 <script src="price-model-view.js?v=20261015-color-groups-1"></script>
 <script src="threec-query-core.js?v=20261015-color-groups-1"></script>
-<script src="threec-comparison-core.js?v=20261028-enterprise-1"></script>
+<script src="threec-comparison-core.js?v=20261231-attribute"></script>
 <script src="threec-price-diff-core.js?v=20261001-providers-1"></script>
 <script>if(location.hash==="#tradein")location.replace("tradein-query.html");</script>
 <script src="offline-html.js?v=20261105-html-export-2"></script>
 <script src="marketing-public-core.js?v=20261230-verified-price-month"></script><script src="marketing-local-store.js?v=20261231-protect"></script>
-<script src="threec-readonly-export.js?v=20261230-marketing-html"></script>
-<script src="threec-query-ui.js?v=20261230-marketing-html"></script>
+<script src="threec-readonly-export.js?v=20261231-attribute"></script>
+<script src="threec-query-ui.js?v=20261231-attribute"></script>
 <script src="tradein-reference-core.js?v=20261105-full-2"></script>
 <script src="tradein-reference-ui.js?v=20261105-export-1"></script>
 <script src="query-workspace.js?v=20261118-overview-1"></script>
@@ -70,7 +79,7 @@
 <script src="quote-reference-core.js?v=20261105-full-2"></script>
 <script src="quote-reference-ui.js?v=20261105-1"></script>
 <script src="promotion-catalog-core.js?v=20261229-promo-quote"></script>
-<script src="marketing-quote-ui.js?v=20261230-marketing-html"></script>
+<script src="marketing-quote-ui.js?v=20261231-attribute"></script>
 <script src="promotion-catalog-ui.js?v=20261229-legacy-review"></script>
 <script src="query-route-update.js?v=20261105-integrated-1"></script>
 </body>

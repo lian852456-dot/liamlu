@@ -78,7 +78,9 @@
     const searchColumns=scopeColumns(index.columns,filters);
     const rows=scopeRows(index,filters).filter(row=>(!filters.brand||row.brand===filters.brand)&&(!filters.model||row.model===filters.model)&&(!filters.capacity||row.capacity===filters.capacity)&&(!query||[row.brand,row.model,row.capacity,row.ram,row.sourceSheet,...row.models,...row.codes,...searchColumns.filter(col=>hasQuote(row,col)).map(col=>col.raw)].join(' ').toLocaleLowerCase().includes(query)||[row.model,...row.models].some(model=>model.toLocaleLowerCase().replace(/\s+/g,'').includes(modelQuery))));
     const keys=new Set(rows.flatMap(row=>Object.keys(row.prices)));
-    const columns=selectColumns(scopeColumns(index.columns,filters).filter(col=>keys.has(col.key)&&rows.some(row=>hasQuote(row,col))),filters);
+    // An optional reviewed-offer predicate narrows priced cells before pagination, not just the visible page.
+    const priced=(row,col)=>hasQuote(row,col)&&(!viewOptions.quotePredicate||viewOptions.quotePredicate(row,col));
+    const columns=selectColumns(scopeColumns(index.columns,filters).filter(col=>keys.has(col.key)),filters).filter(col=>rows.some(row=>priced(row,col)));
     const rowOffset=Math.max(0,Number(filters.rowPage||0))*20, columnOffset=Math.max(0,Number(filters.columnPage||0))*12;
     const pageColumns=columns.slice(columnOffset,columnOffset+12);
     const cardMode=viewOptions.cardConditionKey!=null;
@@ -86,14 +88,14 @@
     // belong only to the horizontal comparison table.
     let cardColumn=cardMode?columns.find(col=>col.key===viewOptions.cardConditionKey):null;
     if(cardMode&&!cardColumn){
-      const counts=new Map(columns.map(col=>[col.key,rows.filter(row=>hasQuote(row,col)).length]));
+      const counts=new Map(columns.map(col=>[col.key,rows.filter(row=>priced(row,col)).length]));
       cardColumn=columns.slice().sort((a,b)=>counts.get(b.key)-counts.get(a.key))[0];
     }
     // Match before row pagination so card counts and pages include priced rows only.
-    const matching=rows.filter(row=>cardMode?(cardColumn&&hasQuote(row,cardColumn)):pageColumns.some(col=>hasQuote(row,col)));
+    const matching=rows.filter(row=>cardMode?(cardColumn&&priced(row,cardColumn)):pageColumns.some(col=>priced(row,col)));
     const pageRows=matching.slice(rowOffset,rowOffset+20);
     // Keep keyed cell positions; omit columns with no quotes on this row page.
-    const visibleColumns=cardMode?columns:pageColumns.filter(col=>pageRows.some(row=>hasQuote(row,col)));
+    const visibleColumns=cardMode?columns:pageColumns.filter(col=>pageRows.some(row=>priced(row,col)));
     return {rows:pageRows,columns:visibleColumns,cardConditionKey:cardColumn?cardColumn.key:null,totalRows:matching.length,totalColumns:columns.length,rowPages:Math.max(1,Math.ceil(matching.length/20)),columnPages:cardMode?1:Math.max(1,Math.ceil(columns.length/12)),options:viewOptions.includeOptions===false?null:options(index,filters)};
   }
   function cell(row,column){
