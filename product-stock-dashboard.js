@@ -1,7 +1,8 @@
 (() => {
 'use strict';
 const C=window.ProductStockCore,B=window.PhoneStockCore,$=id=>document.getElementById(id);
-let versions=[],tab='overview',current=null,tableData={headers:[],rows:[]},counter=0,threshold=5,lowRate=.2,trendMode='sales',busy=false,generation=0;
+let versions=[],tab='daily',current=null,tableData={headers:[],rows:[]},counter=0,threshold=5,lowRate=.2,trendMode='sales',busy=false,generation=0;
+let daySelection='',dailyReports=[],dailyView='stores';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const num=v=>v===null||v===undefined?'—':new Intl.NumberFormat('zh-TW').format(v);
 const percent=v=>v===null||v===undefined?'—':(v*100).toFixed(2)+'%';
@@ -28,7 +29,51 @@ function refreshFilters(resetDate=false){
   if(!$('stockDate').value&&dates.length)$('stockDate').value=dates.at(-1);
   const sales=C.datesFor(active(),'sales');if(resetDate&&(sales.length||dates.length)){$('endDate').value=sales.at(-1)||dates.at(-1);setPeriod();}
 }
-function opts(){return {start:$('startDate').value,end:$('endDate').value,stockDate:$('stockDate').value,basis:$('basis').value,stores:selectedStore(),filter:{family:$('family').value,capacity:$('capacity').value,color:$('color').value}};}
+function rangeOpts(){return {start:$('startDate').value,end:$('endDate').value,stockDate:$('stockDate').value,basis:$('basis').value,stores:selectedStore(),filter:{family:$('family').value,capacity:$('capacity').value,color:$('color').value}};}
+function opts(){const o=rangeOpts();return tab==='daily'&&daySelection?{...o,start:daySelection,end:daySelection}:o;}
+function prepareDaily(o,days,resetDate){
+  if(tab!=='daily'){dailyReports=[];return;}
+  if(resetDate)daySelection='';
+  if(!days.includes(daySelection)){
+    // Use actual source dates for the initial selection, never treat an absent day as zero.
+    const sales=C.datesFor(active(),'sales').filter(d=>days.includes(d));
+    const stock=C.datesFor(active(),'stock').filter(d=>days.includes(d));
+    daySelection=sales.at(-1)||stock.at(-1)||days.at(-1)||'';
+  }
+  dailyReports=active().length?[...days].reverse().map(date=>({date,result:C.summarize(active(),{...o,start:date,end:date})})):[];
+}
+function renderHistory(o,valid=true){
+  const visible=tab==='daily';$('dailyHistory').hidden=!visible;$('viewLayout').classList.toggle('has-history',visible);
+  if(!visible)return;
+  $('historyRange').textContent=valid?o.start+' ～ '+o.end:'請修正區間';
+  $('historyCount').textContent=dailyReports.length?dailyReports.length+' 日':'';
+  const list=$('historyList'),scroll=list.scrollTop,focused=list.contains(document.activeElement)?document.activeElement?.dataset?.day:null;
+  list.replaceChildren();
+  if(!dailyReports.length){const msg=document.createElement('p');msg.className='empty';msg.textContent=valid?'尚無採用報表，請先匯入。':'區間無效。';list.append(msg);}
+  for(const {date,result:r} of dailyReports){
+    const complete=r.rows.filter(row=>row.salesComplete).length,stockComplete=r.rows.filter(row=>row.stockComplete).length;
+    const btn=document.createElement('button');btn.type='button';btn.className='history-day';btn.dataset.day=date;
+    btn.setAttribute('aria-label',date);
+    if(date===daySelection)btn.setAttribute('aria-current','date');
+    const day=document.createElement('span');day.className='day-date';day.textContent=date;
+    const net=document.createElement('span');net.className='day-sales'+(r.total.salesComplete?'':' day-missing');net.textContent=num(r.total.sales);
+    const status=document.createElement('span');status.className='day-meta'+(!r.total.salesComplete||!r.total.stockComplete?' day-missing':'');
+    const salesText=r.total.sales===null?'銷售未提供':r.total.salesComplete?'銷售完整':'部分／待覆核';
+    status.textContent=salesText+' '+complete+'/'+o.stores.length+' 店｜庫存 '+(r.stockDate?(r.crossDate?'跨日 '+r.stockDate.slice(5):r.stockDate.slice(5)):'未提供')+' · '+stockComplete+'/'+o.stores.length;
+    btn.append(day,net,status);
+    btn.addEventListener('click',()=>{daySelection=date;renderAll();const sel=list.querySelector('[aria-current=date]');sel?.focus({preventScroll:true});});
+    list.append(btn);
+  }
+  list.scrollTop=scroll;
+  if(focused){const el=[...list.querySelectorAll('button')].find(b=>b.dataset.day===focused);el?.focus({preventScroll:true});}
+  $('historyCsv').disabled=$('historyExcel').disabled=!dailyReports.length;
+}
+function channelCells(rows,complete){
+  const known=rows.filter(r=>r.sales!==null),unclassified=known.some(r=>r.unclassified);
+  if(!known.length)return ['—','—','—','—','—'];
+  return ['AQ','RT','POS','待確認NP','未分渠道'].map(k=>{const v=known.reduce((n,r)=>n+r.channels[k],0);return v===0&&unclassified&&k!=='未分渠道'?'—':partial(v,complete);});
+}
+const coverageText=(r)=>r.salesComplete&&r.stockComplete?'完整':!r.salesComplete&&!r.stockComplete?'銷售／庫存待覆核':!r.salesComplete?'銷售待覆核／缺報':'庫存待覆核／缺報';
 function renderVersions(){
   $('versionCount').textContent=versions.length?versions.filter(v=>v.active).length+' 個採用版本／共 '+versions.length+' 個':'尚無資料';
   $('saveSnapshot').disabled=!versions.length;
@@ -72,7 +117,7 @@ function headersFor(t){
   return {
     overview:['門市','銷售淨數','帳面庫存','去化率','銷售覆蓋','庫存狀態','排名'],
     sku:['機型','容量','顏色',...selectedStore().map(s=>s.replace(/^台北/,'')),'庫存加總'],
-    daily:['日期','庫存日期',...selectedStore().map(s=>s.replace(/^台北/,'')),'全區銷量','區去化率'],
+    daily:dailyView==='sku'?['機型','容量','顏色','銷售淨數','帳面庫存','去化率','AQ','RT','POS','待確認 NP','未分渠道','完整性']:['門市','銷售淨數','帳面庫存','去化率','AQ','RT','POS','待確認 NP','未分渠道','完整性'],
     trend:['門市',...current.days.map(d=>d.slice(5)),...weekGroups(current.days).map(w=>w.name),'區間銷量','目前庫存','去化率'],
     sales:['門市','機型','容量','顏色','AQ','RT','POS','待確認 NP','未分渠道','銷售淨數','現貨','在途','保留','帳面庫存','去化率'],
     alerts:['門市','機型','容量','顏色','狀態','銷售淨數','庫存','去化率','調貨建議（人工確認）']
@@ -83,7 +128,7 @@ function filteredCatalog(o){return C.catalog(active()).filter(p=>(!o.filter.fami
 function formatRow(r){return [r.store,partial(r.sales,r.salesComplete),partial(r.stock,r.stockComplete),percent(r.rate),r.coveredDays+'/'+r.days+' 日',r.stockComplete?'已覆核':'缺報／未覆核'];}
 function buildTable(o){
   const r=current,hs=headersFor(tab),rows=[];
-  if(!versions.length)return {headers:hs,rows:[],note:'尚無正式資料，請先匯入。'};
+  if(!active().length)return {headers:hs,rows:[],note:'尚無採用的正式資料，請先匯入。'};
   if(tab==='overview'){
     const rank=r.rows.filter(x=>x.rate!==null).sort((a,b)=>b.rate-a.rate);const ranked=[...r.rows].sort((a,b)=>(b.rate??-1)-(a.rate??-1));
     for(const row of ranked)rows.push({values:[...formatRow(row),row.rate===null?'—':rank.findIndex(x=>x.store===row.store)+1]});
@@ -95,8 +140,18 @@ function buildTable(o){
       rows.push({values:[p.family,p.capacity,p.color,...v.rows.map(x=>partial(x.stock,x.stockComplete)),partial(v.total.stock,v.total.stockComplete)]});
     }
   }else if(tab==='daily'){
-    for(const d of [...r.days].reverse()){
-      const v=C.summarize(active(),{...o,start:d,end:d});rows.push({date:d,values:[d,v.stockDate||'—',...v.rows.map(x=>partial(x.sales,x.salesComplete)),partial(v.total.sales,v.total.salesComplete),percent(v.total.rate)]});
+    if(dailyView==='sku'){
+      for(const p of filteredCatalog(o)){
+        const v=C.summarize(active(),{...o,filter:{key:p.key}}),t=v.total;
+        if((t.sales===null&&t.stock===null)||(t.sales===0&&t.stock===0&&t.salesComplete&&t.stockComplete))continue;
+        rows.push({values:[p.family,p.capacity,p.color,partial(t.sales,t.salesComplete),partial(t.stock,t.stockComplete),percent(t.rate),...channelCells(v.rows,t.salesComplete),coverageText(t)]});
+      }
+      const t=r.total;
+      rows.push({total:true,values:['合計','—','—',partial(t.sales,t.salesComplete),partial(t.stock,t.stockComplete),percent(t.rate),...channelCells(r.rows,t.salesComplete),coverageText(t)]});
+    }else{
+      for(const x of r.rows)rows.push({values:[x.store,partial(x.sales,x.salesComplete),partial(x.stock,x.stockComplete),percent(x.rate),...channelCells([x],x.salesComplete),coverageText(x)]});
+      const t=r.total;
+      rows.push({total:true,values:[o.stores.length===9?'全區合計':'所選門市合計',partial(t.sales,t.salesComplete),partial(t.stock,t.stockComplete),percent(t.rate),...channelCells(r.rows,t.salesComplete),coverageText(t)]});
     }
   }else if(tab==='trend'){
     const dayReports=r.days.map(d=>C.summarize(active(),{...o,start:d,end:d}));const weeks=weekGroups(r.days).map(w=>C.summarize(active(),{...o,start:w.days[0],end:w.days.at(-1)}));
@@ -118,25 +173,37 @@ function buildTable(o){
   }
   return {headers:hs,rows,note:rows.length?'':'無符合條件的已提供資料（或尚未完成覆核）。'};
 }
-const titles={overview:'九店銷售與去化總覽',sku:'九店規格庫存',daily:'每日報表（點選日期查看單日）',trend:'日銷量／日去化・W1～W5・區間累計',sales:'單店／規格銷售明細',alerts:'庫存異常與調貨建議'};
+const titles={overview:'九店銷售與去化總覽',sku:'九店規格庫存',daily:'每日單日報表',trend:'日銷量／日去化・W1～W5・區間累計',sales:'單店／規格銷售明細',alerts:'庫存異常與調貨建議'};
 function renderTable(){
-  const o=opts();$('reportTitle').textContent=titles[tab];$('reportNote').textContent=o.start+' ～ '+o.end+'｜庫存：'+(current.stockDate||'未提供')+(current.crossDate?'（跨日比較）':'')+'｜部分資料不列入正式去化。';
-  const sub=$('tabOptions');sub.replaceChildren();sub.hidden=!['trend','alerts'].includes(tab);
+  const o=opts();$('reportTitle').textContent=tab==='daily'?(dailyView==='sku'?'當日機型與規格明細':'單日門市明細'):titles[tab];$('reportNote').textContent=(tab==='daily'?o.end:o.start+' ～ '+o.end)+'｜庫存：'+(current.stockDate||'未提供')+(current.crossDate?'（跨日比較）':'')+'｜部分資料不列入正式去化。';
+  document.querySelector('.report').dataset.view=tab;
+  const sub=$('tabOptions');sub.replaceChildren();sub.hidden=!['daily','trend','alerts'].includes(tab);
+  if(tab==='daily'){for(const [value,name] of [['stores','門市總覽'],['sku','機型／規格']]){const b=document.createElement('button');b.type='button';b.textContent=name;b.className=dailyView===value?'primary':'secondary';b.setAttribute('aria-pressed',String(dailyView===value));b.onclick=()=>{dailyView=value;renderTable();};sub.append(b);}}
   if(tab==='trend'){for(const [value,name] of [['sales','每日銷量'],['rate','每日去化率']]){const b=document.createElement('button');b.type='button';b.textContent=name;b.className=trendMode===value?'primary':'secondary';b.addEventListener('click',()=>{trendMode=value;renderTable();});sub.append(b);}}
   if(tab==='alerts'){const label=document.createElement('label');label.textContent='高庫存門檻（台）';const input=document.createElement('input');input.type='number';input.min=1;input.max=999;input.value=threshold;input.addEventListener('change',()=>{threshold=Math.max(1,Math.min(999,Math.round(Number(input.value)||5)));renderTable();});label.append(input);sub.append(label);const label2=document.createElement('label');label2.textContent='低去化門檻（%）';const low=document.createElement('input');low.type='number';low.min=0;low.max=100;low.value=Math.round(lowRate*100);low.addEventListener('change',()=>{lowRate=Math.max(0,Math.min(100,Number(low.value)||0))/100;renderTable();});label2.append(low);sub.append(label2);}
   tableData=buildTable(o);
   const thead=$('reportTable').tHead,tbody=$('reportTable').tBodies[0];thead.replaceChildren();tbody.replaceChildren();
   const hr=thead.insertRow();for(const h of tableData.headers){const th=document.createElement('th');th.scope='col';th.textContent=h;hr.append(th);}
   if(!tableData.rows.length){const td=tbody.insertRow().insertCell();td.colSpan=tableData.headers.length;td.className='empty';td.textContent=tableData.note;}
-  for(const item of tableData.rows){const tr=tbody.insertRow();if(item.total)tr.className='row-total';item.values.forEach((v,i)=>{const td=tr.insertCell();if(i===0&&item.date){const b=document.createElement('button');b.className='action-link';b.type='button';b.textContent=v;b.onclick=()=>{$('endDate').value=item.date;$('period').value='single';setPeriod();selectTab('overview');renderAll();};td.append(b);}else td.textContent=v;if(String(v).includes('部分'))td.classList.add('partial');});}
+  for(const item of tableData.rows){const tr=tbody.insertRow();if(item.total)tr.className='row-total';item.values.forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(String(v).includes('部分'))td.classList.add('partial');else if(v==='—')td.classList.add('missing');
+    if(tab==='daily'&&i===item.values.length-1)td.classList.add('coverage-cell');
+    if(tab==='daily'&&(dailyView==='sku'?[3,4,5]:[1,2,3]).includes(i))td.classList.add('numeric-emphasis');});}
   $('csvExport').disabled=$('excelExport').disabled=$('pngExport').disabled=$('briefExport').disabled=$('copySummary').disabled=!tableData.rows.length;
 }
 function renderAll(resetDate=false){
-  renderVersions();refreshFilters(resetDate);setPeriod();const o=opts(),days=C.dayRange(o.start,o.end);
-  if(!days.length||days.length>62||days.at(-1)!==o.end){
-    $('dataStatus').textContent='請設定有效銷售區間（最多 62 日）。';$('reportNote').textContent='區間無效，請更正篩選。';current=C.summarize([],{...o,start:today(),end:today()});tableData={headers:[],rows:[]};for(const id of ['kSales','kStock','kRate','kAlert'])$(id).textContent='—';$('reportTable').tHead.replaceChildren();$('reportTable').tBodies[0].replaceChildren();for(const id of ['csvExport','excelExport','pngExport','briefExport','copySummary'])$(id).disabled=true;return;
+  renderVersions();refreshFilters(resetDate);setPeriod();const range=rangeOpts(),days=C.dayRange(range.start,range.end);
+  $('activeFilters').textContent=[range.filter.capacity,range.filter.color,range.basis==='same'?'僅當日庫存':range.basis==='fixed'?'固定庫存日期':null,range.stockDate?'指定 '+range.stockDate:null].filter(Boolean).join(' · ');
+  if(!days.length||days.length>62||days.at(-1)!==range.end){
+    daySelection='';dailyReports=[];renderHistory(range,false);
+    $('scopeHeading').textContent='請選擇有效日期';$('scopeBadge').hidden=true;
+    $('dataStatus').textContent='請設定有效銷售區間（最多 62 日）。';$('reportNote').textContent='區間無效，請更正篩選。';current=C.summarize([],{...range,start:today(),end:today()});tableData={headers:[],rows:[]};for(const id of ['kSales','kStock','kRate','kAlert'])$(id).textContent='—';$('reportTable').tHead.replaceChildren();$('reportTable').tBodies[0].replaceChildren();for(const id of ['csvExport','excelExport','pngExport','briefExport','copySummary'])$(id).disabled=true;return;
   }
-  current=C.summarize(active(),o);
+  prepareDaily(range,days,resetDate);renderHistory(range);
+  const o=opts();
+  current=tab==='daily'?dailyReports.find(x=>x.date===daySelection)?.result||C.summarize(active(),o):C.summarize(active(),o);
+  $('scopeHeading').textContent=tab==='daily'?(active().length?daySelection+'｜每日報表':'每日報表'):titles[tab];
+  const badge=$('scopeBadge');badge.hidden=!active().length;badge.classList.toggle('ok',current.total.salesComplete&&current.total.stockComplete&&!current.crossDate);
+  badge.textContent=current.crossDate?'跨日庫存・'+current.stockDate:current.total.salesComplete&&current.total.stockComplete?'資料完整':'缺漏／待覆核';
   const saleComplete=current.rows.filter(x=>x.salesComplete).length,stockComplete=current.rows.filter(x=>x.stockComplete).length;
   $('kSales').textContent=partial(current.total.sales,current.total.salesComplete);$('kStock').textContent=partial(current.total.stock,current.total.stockComplete);$('kRate').textContent=percent(current.total.rate);
   $('kSalesNote').textContent='完整覆核 '+saleComplete+'/'+o.stores.length+' 店';$('kStockNote').textContent=(current.stockDate||'未提供')+(current.crossDate?' · 跨日':'')+'｜完整 '+stockComplete+'/'+o.stores.length+' 店';
@@ -151,9 +218,18 @@ for(const id of ['period','startDate','endDate','basis','stockDate','family','ca
 $('salesFile').addEventListener('change',e=>{const f=Array.from(e.target.files||[]);e.target.value='';if(f.length)importFiles(f,'sales');});
 $('stockFile').addEventListener('change',e=>{const f=Array.from(e.target.files||[]);e.target.value='';if(f.length)importFiles(f,'stock');});
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function fileBase(){return '北一二B_Apple_'+titles[tab].replace(/[／・（）]/g,'_')+'_'+opts().end;}
+function fileBase(){const name=tab==='daily'?(dailyView==='sku'?'每日單日規格':'每日單日門市'):titles[tab];return '北一二B_Apple_'+name.replace(/[／・（）]/g,'_')+'_'+opts().end;}
 function cellText(v){const s=String(v??'');return /^[=+@\-]/.test(s)&&!/^[-]?\d+(?:\.\d+)?%?$/.test(s)?"'"+s:s;}
-function rowsExport(){const o=opts();return [['北一二B Apple '+titles[tab]],['銷售區間',o.start+' ～ '+o.end,'庫存日期',current.stockDate||'未提供','跨日',current.crossDate?'是':'否'],['部分資料不計去化；分母零或淨售為負顯示 —。'],['採用版本',active().map(v=>v.id+' '+v.fileName+'／'+v.sheetName).join('；')],tableData.headers,...tableData.rows.map(r=>r.values)];}
+function historyRowsExport(){
+  const o=rangeOpts();
+  return [['北一二B Apple 歷日報表清單'],['查閱區間',o.start+' ～ '+o.end,'庫存基準',o.basis],['跨日庫存使用實際快照日期；部分資料不列去化。'],['採用版本',active().map(v=>v.id+' '+v.fileName+'／'+v.sheetName).join('；')],
+    ['日期','庫存日期',...o.stores.map(x=>x.replace(/^台北/,'')),'銷售淨數','帳面庫存','區去化率','銷售覆核店數','庫存覆核店數'],
+    ...dailyReports.map(({date,result:r})=>[date,r.stockDate||'—',...r.rows.map(x=>partial(x.sales,x.salesComplete)),partial(r.total.sales,r.total.salesComplete),partial(r.total.stock,r.total.stockComplete),percent(r.total.rate),r.rows.filter(x=>x.salesComplete).length+'/'+o.stores.length,r.rows.filter(x=>x.stockComplete).length+'/'+o.stores.length])];
+}
+function historyName(){return '北一二B_Apple_歷日報表_'+rangeOpts().start+'_'+rangeOpts().end;}
+$('historyCsv').onclick=()=>{const csv=historyRowsExport().map(r=>r.map(v=>'"'+cellText(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),historyName()+'.csv');};
+$('historyExcel').onclick=async()=>{try{const X=await window.loadWorkbookReader(),wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(historyRowsExport().map(r=>r.map(cellText))),'歷日報表');X.writeFile(wb,historyName()+'.xlsx');}catch(e){exportStatus('歷日 Excel 匯出失敗：'+e.message,'error');}};
+function rowsExport(){const o=opts();return [['北一二B Apple '+$('reportTitle').textContent],['銷售區間',o.start+' ～ '+o.end,'庫存日期',current.stockDate||'未提供','跨日',current.crossDate?'是':'否'],['部分資料不計去化；分母零或淨售為負顯示 —。'],['採用版本',active().map(v=>v.id+' '+v.fileName+'／'+v.sheetName).join('；')],tableData.headers,...tableData.rows.map(r=>r.values)];}
 $('csvExport').onclick=()=>{const csv=rowsExport().map(r=>r.map(v=>'"'+cellText(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),fileBase()+'.csv');};
 $('excelExport').onclick=async()=>{try{const X=await window.loadWorkbookReader(),wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rowsExport().map(r=>r.map(cellText))),'去化報表');const meta=[['報表類別','版本','檔名','工作表','匯入時間','採用','完整覆核','警告'],...versions.map(v=>[v.type,v.id,v.fileName,v.sheetName,v.importedAt,v.active?'是':'否',v.complete?'是':'否',v.warnings.join('；')])];X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(meta.map(r=>r.map(cellText))),'來源版本');X.writeFile(wb,fileBase()+'.xlsx');}catch(e){exportStatus('Excel 匯出失敗：'+e.message,'error');}};
 $('pngExport').onclick=()=>{try{
@@ -196,7 +272,7 @@ function verifyBackup(data){
   });
 }
 $('restoreSnapshot').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const run=generation;try{if(file.size>50*1024*1024)throw Error('備份檔超過 50 MB。');const data=verifyBackup(JSON.parse(await file.text()));if(run!==generation)return;versions.push(...data);status('已還原 '+data.length+' 個版本，請重新覆核完整性。','success');renderAll(true);}catch(err){status('備份還原失敗：'+err.message,'error');}};
-function clear(){generation++;versions=[];counter=0;current=null;$('salesFile').value=$('stockFile').value=$('restoreSnapshot').value='';status('本次畫面資料已清除。');renderAll();}
+function clear(){generation++;versions=[];counter=0;current=null;daySelection='';dailyReports=[];$('salesFile').value=$('stockFile').value=$('restoreSnapshot').value='';status('本次畫面資料已清除。');renderAll();}
 $('clearData').onclick=()=>{if(versions.length&&!confirm('將清除本次記憶體內的報表版本。若需要留存，請先下載備份；是否繼續？'))return;clear();};
 window.addEventListener('portal-before-logout',clear);
 window.PortalLogout?.registerMemoryRevoker(()=>{clear();return Promise.resolve(true);});
