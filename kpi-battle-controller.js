@@ -26,6 +26,32 @@
   const KPI_TARGET_STORES = Object.freeze(['酒泉','永吉','復興南','杭州南','萬大','通化','大稻埕','三創','六張犁']);
   const KPI_MONEY_TARGETS = new Set(['預付卡開卡面額','換約淨新增金額','空機、3C、物聯網及門市購營收','配件及其他營收','包膜與保貼營收']);
   const KPI_COUNT_TARGETS = new Set(KPI_DETAIL_GROUPS.flatMap(group=>group.keys));
+  // This formal supervisor KPI is a single district metric repeated on each
+  // store row for store scoring; unlike individual NP OUT, it is not additive.
+  const KPI_SHARED_DISTRICT_KEYS = new Set(['解約後NP OUT(督導績)']);
+
+  function kpiBattleSharedDistrictEntry(stores, key) {
+    const byStore = new Map();
+    stores.forEach(store => {
+      const name = kpiBattleStoreKey(store.name);
+      if (!byStore.has(name)) byStore.set(name, []);
+      byStore.get(name).push(store);
+    });
+    const entries = KPI_TARGET_STORES.map(name => {
+      const matches = byStore.get(name) || [];
+      return matches.length === 1 ? matches[0].items?.[key] : null;
+    });
+    const number = value => {
+      if (!(typeof value === 'number' || (typeof value === 'string' && /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())))) return null;
+      const numeric = Number(value);
+      return Number.isFinite(numeric) && numeric >= 0 && numeric <= Number.MAX_SAFE_INTEGER ? numeric : null;
+    };
+    const agree = field => {
+      const values = entries.map(entry => number(entry?.[field]));
+      return values.every(value => value !== null && value === values[0]) ? values[0] : null;
+    };
+    return {a:agree('a'),t:agree('t'),known:entries.filter(entry=>number(entry?.t)!==null).length,total:KPI_TARGET_STORES.length};
+  }
 
   function kpiBattleTargetMonth(meta = {}) {
     const match = typeof meta.month === 'string' && meta.month.match(/^([1-9]\d{3})-(0[1-9]|1[0-2])$/);
@@ -58,6 +84,14 @@
   }
 
   function kpiBattleDistrictDailyTarget(stores, key, calendar) {
+    if (KPI_SHARED_DISTRICT_KEYS.has(key)) {
+      const shared = kpiBattleSharedDistrictEntry(stores,key);
+      const target = kpiBattleDailyTarget(shared.t,key,calendar);
+      const coverage = {known:shared.known,total:shared.total,noTarget:shared.t===0?shared.known:0};
+      // Reject incomplete/conflicting copies rather than summing or choosing one.
+      if (shared.t === null) return {...target,status:'partial',value:null,...coverage};
+      return {...target,...coverage};
+    }
     const byStore=new Map();
     stores.forEach(store=>{
       const name=kpiBattleStoreKey(store.name);
@@ -301,6 +335,11 @@
     const aggregateItems = {};
     const aggregateRates = safeData.aggregateRates || {};
     (safeData.items || []).forEach(item => {
+      if (KPI_SHARED_DISTRICT_KEYS.has(item.key)) {
+        const shared = kpiBattleSharedDistrictEntry(safeData.stores || [],item.key);
+        aggregateItems[item.key] = kpicalcMetric({a:shared.a,t:shared.t,reportRate:aggregateRates[item.key]},meta);
+        return;
+      }
       let actual = 0;
       let target = 0;
       let seen = false;
